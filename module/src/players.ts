@@ -52,6 +52,30 @@ export const setPlayMode = (mode: PlayMode) => game.settings.set(MODULE_ID, PLAY
 /** In Table play, only the GM who runs the mixer plays sound. */
 export const silencedHere = (): boolean => playMode() === "table" && !game.users.activeGM?.isSelf;
 
+/**
+ * Called first in our PlaylistSound#sync. A muted client doesn't load the file at all: muting alone still makes
+ * every phone download and decode each track, and a long battle track can take hundreds of MB, enough for a mobile
+ * browser to reload the tab. Stops anything already playing here. True means sync should go no further.
+ */
+export function holdSilencedSound(ps: { sound?: { playing?: boolean; stop(): unknown } | null }, silenced = silencedHere()): boolean {
+  if (!silenced) return false;
+  if (ps.sound?.playing) ps.sound.stop();
+  return true;
+}
+
+let wasSilenced: boolean | undefined;
+
+/** When this client goes from muted to not (or back), start or stop what's playing, since sync skipped it. */
+function resyncIfSilenceChanged(): void {
+  const silenced = silencedHere();
+  const changed = wasSilenced !== undefined && silenced !== wasSilenced;
+  wasSilenced = silenced;
+  if (!changed || game.audio.locked) return;
+  for (const playlist of game.playlists ?? []) {
+    for (const ps of playlist.sounds ?? []) if (ps.playing || ps.sound?.playing) ps.sync();
+  }
+}
+
 export function registerPlayerSettings(): void {
   game.settings.register(MODULE_ID, PLAY_MODE, {
     name: "Where you're playing",
@@ -67,6 +91,7 @@ export function registerPlayerSettings(): void {
 
 function refresh(): void {
   applyMute();
+  resyncIfSilenceChanged();
   updateBanner();
   syncTableNotes();
   Hooks.callAll(HEARING_HOOK);
@@ -105,6 +130,7 @@ export function startPlayers(): void {
   }
   Hooks.on("renderPlaylistDirectory", (_app: any, html: HTMLElement) => addTableNote(html));
 
+  wasSilenced = silencedHere();
   game.audio.unlock.then(() => {
     applyMute();
     updateBanner();
