@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SocketMessageSchema } from "@music-deck/shared/protocol";
-import { hearingSummary } from "../src/players";
+import { hearingSummary, holdSilencedSound } from "../src/players";
 
 const hears = { locked: false };
 const locked = { locked: true };
@@ -48,5 +48,25 @@ describe("socket messages", () => {
 
   it("rejects a malformed report", () => {
     expect(SocketMessageSchema.safeParse({ type: "hearing", userId: "u1", hearing: { locked: "no" } }).success).toBe(false);
+  });
+});
+
+describe("holdSilencedSound, our PlaylistSound#sync guard", () => {
+  const sound = (playing: boolean) => ({ playing, stops: 0, stop() { this.stops++; this.playing = false; } });
+
+  it("stops sync on a muted client before any file loads", () => {
+    expect(holdSilencedSound({ sound: null }, true)).toBe(true);
+  });
+
+  it("stops a sound already playing on a muted client", () => {
+    const s = sound(true);
+    expect(holdSilencedSound({ sound: s }, true)).toBe(true);
+    expect(s.stops).toBe(1);
+  });
+
+  it("lets sync go on where the client isn't muted", () => {
+    const s = sound(true);
+    expect(holdSilencedSound({ sound: s }, false)).toBe(false);
+    expect(s.stops).toBe(0);
   });
 });

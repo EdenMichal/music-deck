@@ -16,7 +16,7 @@ import { createCueSound, startCuePlayer } from "./cue-player";
 import { clipsFor } from "./cue-clips";
 import { getSheet, registerCueSettings, removeSheet, saveSheet } from "./cue-sheets";
 import * as mixer from "./mixer";
-import { registerPlayerSettings, startPlayers } from "./players";
+import { holdSilencedSound, registerPlayerSettings, startPlayers } from "./players";
 import { startPreload } from "./preload";
 import { registerSceneSound, startSceneSound } from "./scene-sound";
 import * as scenes from "./scenes";
@@ -60,6 +60,8 @@ Hooks.once("init", () => {
     }
 
     sync() {
+      // Table play: a muted client neither loads nor plays the file (players.ts).
+      if (holdSilencedSound(this as any)) return;
       // A file that failed to load gets one fresh try per play request (failed-sound.ts).
       retryFailedSound(this as any);
       return super.sync();
