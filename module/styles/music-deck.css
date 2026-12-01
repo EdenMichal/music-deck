@@ -151,8 +151,23 @@
 .md-deck-view .md-deck[data-state=cued] .md-readout { color: var(--md-accent); }
 .md-deck-view .md-deck[data-state=empty] .md-readout { color: var(--md-muted); font-size: var(--md-fs-meta); font-weight: 400; }
 .md-deck-view .md-deck[data-state=empty] .md-title { color: var(--md-text-2); font-weight: 400; }
-.md-deck-view .md-bar { height: 4px; background: var(--md-line); border-radius: 2px; margin-top: 5px; overflow: hidden; }
-.md-deck-view .md-bar i { display: block; height: 100%; background: var(--md-deck); transition: width .9s linear; }
+/* The progress bar is also the scrubber: its 4px track sits in a 16px hit area that takes no more room than the
+   track did (the negative margins). With a track to move through, hovering, dragging or focusing it thickens the
+   track and shows a Lamp White cap at the playhead, like the fader's. */
+.md-deck-view .md-bar { position: relative; height: 16px; margin: -1px 0 -6px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.md-deck-view .md-bar::before,
+.md-deck-view .md-bar i { position: absolute; left: 0; top: 6px; height: 4px; border-radius: 2px; transition: top .12s ease, height .12s ease; }
+.md-deck-view .md-bar::before { content: ""; right: 0; background: var(--md-line); }
+.md-deck-view .md-bar i { display: block; max-width: 100%; background: var(--md-deck); transition: width .9s linear, top .12s ease, height .12s ease; }
+.md-deck-view .md-bar i::after { content: ""; position: absolute; right: -2px; top: 50%; width: 4px; height: 12px; margin-top: -6px; border-radius: 2px; background: var(--md-text); opacity: 0; transition: opacity .12s ease; }
+.md-deck-view .md-bar[tabindex] { cursor: pointer; }
+.md-deck-view .md-bar[tabindex]:is(:hover, :focus-visible, .is-scrubbing)::before,
+.md-deck-view .md-bar[tabindex]:is(:hover, :focus-visible, .is-scrubbing) i { top: 5px; height: 6px; border-radius: 3px; }
+.md-deck-view .md-bar[tabindex]:is(:hover, :focus-visible, .is-scrubbing)::before { background: color-mix(in srgb, var(--md-muted) 35%, var(--md-line)); }
+.md-deck-view .md-bar[tabindex]:is(:hover, :focus-visible, .is-scrubbing) i::after { opacity: 1; }
+/* Dragging, or just let go: the fill follows the pointer instead of easing after it. */
+.md-deck-view .md-bar:is(.is-scrubbing, .is-held) i { transition: none; }
+.md-deck-view .md-bar:focus-visible { outline: 2px solid var(--md-accent); outline-offset: 1px; border-radius: 4px; }
 .md-deck-view .md-ctrls { display: flex; gap: 2px; }
 
 /* Crossfader */

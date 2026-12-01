@@ -22,7 +22,7 @@ import { getSheet } from "../cue-sheets";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
   GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, formatTime, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
-  type UiState, type View,
+  positionStatus, seekFraction, seekState, stepSeek, type UiState, type View,
 } from "./view-model";
 
 const T = (name: string) => `modules/${MODULE_ID}/templates/${name}.hbs`;
@@ -146,6 +146,16 @@ export function createTabClass(Base: any) {
     #undoHadFocus = false;
     #cueHooks: [string, number][] = [];
     #ticker?: ReturnType<typeof setInterval>;
+    /** The progress bar being dragged: its deck, track, pointer and length. */
+    #scrub: { deck: PlayDeck; soundId: string; pointerId: number; duration: number } | null = null;
+    /**
+     * Where a deck's bar shows while it's dragged, stepped with the keys, or just let go: the periodic sync would
+     * otherwise pull it back to where the track was until the seek has been heard. `until` is a Date.now() time.
+     */
+    #held = new Map<PlayDeck, { soundId: string; at: number; duration: number; until: number }>();
+    #keyTimers = new Map<PlayDeck, ReturnType<typeof setTimeout>>();
+    /** The deck whose bar had focus before a render, to give it back after. */
+    #barFocus: PlayDeck | null = null;
 
     get deckView(): boolean {
       return game.user.isGM && !game.settings.get(MODULE_ID, CLASSIC_SETTING);
@@ -236,6 +246,8 @@ export function createTabClass(Base: any) {
     async _preRender(context: any, options: any) {
       await super._preRender(context, options);
       this.#undoHadFocus = !!this.element?.querySelector(".md-undo")?.contains(document.activeElement);
+      const bar = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(".md-bar");
+      this.#barFocus = bar && this.element?.contains(bar) ? deckOf(bar) : null;
     }
 
     async _onRender(context: any, options: any) {
@@ -255,6 +267,7 @@ export function createTabClass(Base: any) {
       }
       el.querySelector(".md-back")?.remove();
       this.bindSliders(el);
+      this.bindScrub(el);
       this.bindQueueDrag(el);
       this.bindLibraryInputs(el);
       // A remove re-renders the list and the footer, in either order, and later renders can replace the footer
@@ -267,6 +280,11 @@ export function createTabClass(Base: any) {
       }
       this.loadVisibleDurations(el);
       this.syncLive();
+      // A render replaces the bar you were stepping with the arrow keys; keep the keys on it.
+      if (this.#barFocus && (!document.activeElement || document.activeElement === document.body)) {
+        el.querySelector<HTMLElement>(`.md-deck[data-deck=${this.#barFocus}] .md-bar[tabindex]`)?.focus({ preventScroll: true });
+      }
+      this.#barFocus = null;
     }
 
     /** Fold or unfold a section. Volumes and Decks fold in place; the tab's list needs its parts re-rendered. */
@@ -372,6 +390,125 @@ export function createTabClass(Base: any) {
         input.addEventListener("change", () => this.endDrag());
         input.addEventListener("pointerup", () => this.endDrag());
       }
+    }
+
+    /**
+     * Scrubbing: press on a deck's progress bar (or drag along it) to move the track there, committed on release;
+     * the arrow keys step it 5 s at a time, Home and End go to the start and the end. Pointer capture keeps a drag
+     * (mouse or touch) going off the bar. Every render calls this, partial ones too, but a bar is only replaced
+     * when the Now part renders: bind each bar once.
+     */
+    bindScrub(el: HTMLElement) {
+      for (const bar of el.querySelectorAll<HTMLElement>(".md-deck .md-bar:not([data-md-scrub])")) {
+        bar.dataset.mdScrub = "";
+        const deck = deckOf(bar);
+        const card = bar.closest<HTMLElement>(".md-deck")!;
+        const point = (e: PointerEvent) => {
+          const scrub = this.#scrub;
+          if (!scrub || scrub.pointerId !== e.pointerId || scrub.deck !== deck) return;
+          const rect = bar.getBoundingClientRect();
+          this.hold(deck, scrub.soundId, seekFraction(e.clientX, rect.left, rect.width) * scrub.duration, scrub.duration, Infinity);
+          this.paintDeck(card, deck);
+        };
+        const finish = (e: PointerEvent, commit: boolean) => {
+          const scrub = this.#scrub;
+          if (!scrub || scrub.pointerId !== e.pointerId || scrub.deck !== deck) return;
+          if (commit) point(e);
+          this.#scrub = null;
+          bar.classList.remove("is-scrubbing");
+          if (bar.hasPointerCapture?.(e.pointerId)) bar.releasePointerCapture(e.pointerId);
+          const held = this.#held.get(deck);
+          if (commit && held) this.commitSeek(deck, held.soundId, held.at);
+          else { this.#held.delete(deck); this.syncLive(); }
+          this.endDrag();
+        };
+        bar.addEventListener("pointerdown", e => {
+          const info = deckCard(deck);
+          if (!e.isPrimary || e.button !== 0 || !info.seek.on || !info.soundId || this.#scrub) return;
+          // No text selection or native drag; focus by hand, since that also stops the click from focusing it.
+          e.preventDefault();
+          bar.focus({ preventScroll: true });
+          bar.setPointerCapture(e.pointerId);
+          this.#scrub = { deck, soundId: info.soundId, pointerId: e.pointerId, duration: info.seek.duration };
+          // Hold the tab's re-renders until the release, as for a slider, so the bar isn't replaced mid-drag.
+          this.#dragging = true;
+          bar.classList.add("is-scrubbing");
+          point(e);
+        });
+        bar.addEventListener("pointermove", point);
+        bar.addEventListener("pointerup", e => finish(e, true));
+        bar.addEventListener("pointercancel", e => finish(e, false));
+        bar.addEventListener("lostpointercapture", e => finish(e, false));
+        bar.addEventListener("keydown", e => {
+          const dir = ({ ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -Infinity, End: Infinity } as Record<string, number>)[e.key];
+          if (!dir || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+          // These keys are the slider's. Foundry's keybindings (canvas panning on the arrows) listen on the window,
+          // so keep them from getting there; every other key still reaches them, focused bar or not.
+          e.preventDefault();
+          e.stopPropagation();
+          const info = deckCard(deck);
+          if (!info.seek.on || !info.soundId || this.#scrub) return;
+          const held = this.#held.get(deck);
+          const from = held && held.soundId === info.soundId ? held.at : info.seek.at;
+          const to = Number.isFinite(dir) ? stepSeek(from, dir, info.seek.duration) : dir < 0 ? 0 : info.seek.duration;
+          this.hold(deck, info.soundId, to, info.seek.duration, Infinity);
+          this.paintDeck(card, deck);
+          // Held keys repeat: send one seek once they rest.
+          clearTimeout(this.#keyTimers.get(deck));
+          this.#keyTimers.set(deck, setTimeout(() => {
+            this.#keyTimers.delete(deck);
+            const h = this.#held.get(deck);
+            if (h) this.commitSeek(deck, h.soundId, h.at);
+          }, 300));
+        });
+      }
+    }
+
+    hold(deck: PlayDeck, soundId: string, at: number, duration: number, until: number) {
+      this.#held.set(deck, { soundId, at, duration, until });
+    }
+
+    /** Send the seek, keeping the bar where it was let go until the jump has had time to be heard here. */
+    commitSeek(deck: PlayDeck, soundId: string, at: number) {
+      const held = this.#held.get(deck);
+      if (held) held.until = Infinity;
+      decks.seek(deck, at, soundId).then(ok => {
+        const h = this.#held.get(deck);
+        if (h?.at !== at) return;
+        if (ok) h.until = Date.now() + 400;
+        else this.#held.delete(deck);
+        this.syncLive();
+      }, err => {
+        console.warn("Music Deck | seek failed", err);
+        this.#held.delete(deck);
+        this.syncLive();
+      });
+    }
+
+    /** A deck card's bar and readout: from its track, or from where it's being moved to. */
+    paintDeck(card: HTMLElement, deck: PlayDeck, info = deckCard(deck)) {
+      const bar = card.querySelector<HTMLElement>(".md-bar");
+      if (!bar) return;
+      let held = this.#held.get(deck);
+      if (held && (held.soundId !== info.soundId || held.until < Date.now())) {
+        this.#held.delete(deck);
+        held = undefined;
+      }
+      const seek = held ? seekState(true, held.at, held.duration) : info.seek;
+      const progress = held ? (held.at / held.duration) * 100 : info.progress;
+      bar.classList.toggle("is-held", !!held);
+      bar.querySelector<HTMLElement>("i")!.style.width = `${Math.min(100, progress)}%`;
+      bar.setAttribute("aria-valuemax", String(seek.max));
+      bar.setAttribute("aria-valuenow", String(seek.now));
+      bar.setAttribute("aria-valuetext", seek.text);
+      if (seek.on) {
+        bar.tabIndex = 0;
+        bar.removeAttribute("aria-disabled");
+      } else {
+        bar.removeAttribute("tabindex");
+        bar.setAttribute("aria-disabled", "true");
+      }
+      card.querySelector(".md-status")!.textContent = held ? positionStatus(info.playing, held.at, held.duration) : info.status;
     }
 
     endDrag() {
@@ -486,8 +623,7 @@ export function createTabClass(Base: any) {
         card.classList.toggle("off-air", !info.audible);
         card.dataset.state = info.state;
         card.querySelector(".md-state")!.className = `md-state fa-solid ${info.stateIcon}`;
-        card.querySelector(".md-status")!.textContent = info.status;
-        card.querySelector<HTMLElement>(".md-bar i")!.style.width = `${info.progress}%`;
+        this.paintDeck(card, deck, info);
       }
       this.syncQueue(el);
       const deckSum = el.querySelector<HTMLElement>("[data-sum=decks]");

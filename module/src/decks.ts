@@ -8,7 +8,10 @@ import { MODULE_ID } from "./live-gain";
 import { afterEnd, insert, move, rewindUpdates, sortUpdates, type EndMode } from "./queue";
 import { getSheet } from "./cue-sheets";
 import { goToCue as switchCue, playingCueOf } from "./cue-player";
-import { combatPlan, cueLabel, findCue, nextPhaseCue, stepCue, type CueChain, type CueWhen } from "./cues";
+import { combatPlan, cueLabel, findCue, nextPhaseCue, seekTarget, stepCue, type Cue, type CueChain, type CueWhen } from "./cues";
+import { isCueSound } from "./cue-sound";
+import { cachedDuration } from "./library";
+import type { SeekRequest } from "./seek";
 import { getMix } from "./live-gain";
 import { autofade } from "./mixer";
 import { oneAtATime, setTrackDeck, setTrackPlan } from "./set-track";
@@ -109,6 +112,49 @@ async function rewind(p: any): Promise<void> {
 export async function pause(deck: PlayDeck): Promise<void> {
   const sound = playlistFor(deck)?.sounds.find((s: any) => s.playing);
   if (sound) await sound.update({ playing: false, pausedTime: sound.sound?.currentTime ?? 0 });
+}
+
+/** A track's length in seconds: its Sound's file (a CueSound's `duration` is the cue's), else the Library's. */
+export function trackDuration(sound: any): number | undefined {
+  const d = sound?.sound?.fileDuration ?? sound?.sound?.duration;
+  return Number.isFinite(d) && d > 0 ? d : cachedDuration(sound?.path);
+}
+
+/** The cue a seek on this track is relative to: the one you hear (playing) or it starts on (not), else null. */
+function seekCueOf(sound: any): Cue | null {
+  const sheet = getSheet(sound.path);
+  if (!sheet) return null;
+  if (sound.playing) return isCueSound(sound.sound) ? sound.sound.playingCue ?? null : null;
+  return findCue(sheet, sound.getFlag(MODULE_ID, "cue")) ?? null;
+}
+
+/**
+ * Scrub: move the deck's track to `seconds` into the file. Playing, everyone hears it jump there (seek.ts); paused
+ * or cued, it becomes where Play resumes, and nothing starts. A track playing a cue stays on its cues (cues.ts
+ * seekTarget), switching cue if the seek lands in another one. With `soundId`, only while that's still the deck's
+ * track (a drag that outlived its track). False when there's nothing to seek or its length isn't known.
+ */
+export async function seek(deck: PlayDeck, seconds: number, soundId?: string): Promise<boolean> {
+  const p = playlistFor(deck);
+  const sound = currentSound(deck);
+  const duration = trackDuration(sound);
+  if (!p || !sound || (soundId && sound.id !== soundId) || !duration || !Number.isFinite(seconds)) return false;
+  const current = seekCueOf(sound);
+  const { cue, at } = seekTarget(getSheet(sound.path), current, seconds, duration);
+  // `pausedTime` is where a Sound that starts from here on begins: Play on a paused deck, or a client joining.
+  const update: Record<string, unknown> = { pausedTime: at };
+  if (cue && cue.id !== current?.id) {
+    update.name = cueLabel(trackName(sound.path), cue);
+    update[`flags.${MODULE_ID}.cue`] = cue.id;
+  }
+  if (sound.playing) {
+    update[`flags.${MODULE_ID}.seek`] = { at, cue: cue?.id ?? null, n: foundry.utils.randomID() } satisfies SeekRequest;
+  } else if (p.getFlag(MODULE_ID, "current") !== sound.id) {
+    // As Pause does: the track you moved is the one Play resumes.
+    await setCurrent(deck, sound.id);
+  }
+  await sound.update(update);
+  return true;
 }
 
 /** Skip to the next track: plays it if the deck is playing, otherwise cues it. */
