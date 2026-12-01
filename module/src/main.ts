@@ -13,6 +13,7 @@ import { measureLater, registerMatchSettings, startMatching } from "./match";
 import { MODULE_ID, attachGain, channelOf, getMix, readGains, registerLiveGainSettings, setMix, startLiveGain } from "./live-gain";
 import { makeSeamless } from "./loop";
 import { createCueSound, startCuePlayer } from "./cue-player";
+import { startSeek } from "./seek";
 import { clipsFor } from "./cue-clips";
 import { getSheet, registerCueSettings, removeSheet, saveSheet } from "./cue-sheets";
 import * as mixer from "./mixer";
@@ -89,6 +90,7 @@ Hooks.once("ready", async () => {
   startCombat();
   startSceneSound();
   startCuePlayer();
+  startSeek();
   game.modules.get(MODULE_ID).api = { getMix, setMix, readGains, ...mixer, decks, layers, scenes,
     cues: { getSheet, saveSheet, removeSheet, goToCue: decks.goToCue, openEditor: openTrackEditor, loadClips: clipsFor },
     nextPhase: decks.nextPhase,

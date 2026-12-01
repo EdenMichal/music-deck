@@ -186,6 +186,32 @@ export function repeatEnd(s: Segment, repeat: number): number {
   return s.when + (s.end - s.fileAt) + Math.max(0, repeat - 1) * (s.end - s.loopStart);
 }
 
+/** A seek never lands closer than this to the end of the file, so it can't end the track the moment it lands. */
+export const SEEK_END_GUARD_S = 0.25;
+
+/**
+ * Where a seek to file time `t` lands. A track playing the whole file (`current` null) goes anywhere in it. A track
+ * playing a cue stays on its cues: inside a cue, that cue plays from `t` (the one you hear wins where cues overlap);
+ * between cues, it goes to the nearest cue at the edge closest to `t`. A long file has only its cues' stretches
+ * decoded (cue-clips.ts), so there's nothing to play outside them, and the cue's loop and `after` carry on from there.
+ */
+export function seekTarget(
+  sheet: CueSheet | undefined, current: Cue | null | undefined, t: number, duration: number,
+): { cue: Cue | null; at: number } {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const time = Number.isFinite(t) ? t : 0;
+  if (!current || !sheet?.cues.length) return { cue: null, at: clamp(time, 0, duration - SEEK_END_GUARD_S) };
+  const span = (c: Cue) => [c.start, cueEnd(c, duration)] as const;
+  const inside = (c: Cue) => { const [a, b] = span(c); return time >= a && time < b; };
+  const mine = sheet.cues.find(c => c.id === current.id);
+  const distance = (c: Cue) => { const [a, b] = span(c); return time < a ? a - time : time >= b ? time - b : 0; };
+  const cue = (mine && inside(mine) ? mine : sheet.cues.find(inside))
+    ?? sheet.cues.reduce((best, c) => (distance(c) < distance(best) ? c : best));
+  const [a, b] = span(cue);
+  // As makeSegment does: a cue's last 50 ms are its boundary, not somewhere to start.
+  return { cue, at: clamp(time, a, b - MIN_CUE_S / 2) };
+}
+
 /** "Boss Theme · Phase 2". */
 export function cueLabel(trackName: string, cue: Cue | undefined): string {
   return cue ? `${trackName} · ${cue.name}` : trackName;

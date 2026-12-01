@@ -3,7 +3,7 @@
  */
 import { DECKS, currentSound, endModeOf, playModeOf, playlistFor, queueOf } from "../channels";
 import { channelGains, type DeckId, type PlayDeck } from "../crossfader";
-import { otherDeck } from "../decks";
+import { otherDeck, trackDuration } from "../decks";
 import { linkStatus } from "../deck-client";
 import { ambientPlaying, randomSource } from "../layers";
 import { battleDeck, battleSource, combatBattle, inBattle } from "../combat";
@@ -81,10 +81,43 @@ export function formatTime(seconds?: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
-function durationOf(ps: any): number | undefined {
-  // A CueSound reports the cue's end as its duration (Infinity while looping); the readout wants the file's.
-  const d = ps?.sound?.fileDuration ?? ps?.sound?.duration;
-  return Number.isFinite(d) ? d : cachedDuration(ps?.path);
+// A CueSound reports the cue's end as its duration (Infinity while looping); the readout wants the file's.
+const durationOf = trackDuration;
+
+/** A deck's readout while it has a position: "1:23 / 4:56" playing, "Paused · 1:23" otherwise. */
+export function positionStatus(playing: boolean, at: number | undefined, duration: number | undefined): string {
+  return playing ? `${formatTime(at)} / ${formatTime(duration)}` : `Paused · ${formatTime(at)}`;
+}
+
+/** Arrow keys on a deck's progress bar move this far, in seconds. */
+export const SEEK_STEP_S = 5;
+
+/**
+ * The deck card's progress bar as a slider (role="slider"): whether it can seek (a track whose length is known),
+ * and its value for assistive tech, in whole seconds.
+ */
+export function seekState(hasTrack: boolean, at: number | undefined, duration: number | undefined) {
+  const on = hasTrack && !!duration && Number.isFinite(duration) && duration > 0;
+  const now = on ? Math.min(Math.max(0, at ?? 0), duration!) : 0;
+  return {
+    on,
+    at: now,
+    duration: on ? duration! : 0,
+    now: Math.round(now),
+    max: on ? Math.round(duration!) : 0,
+    text: on ? `${formatTime(now)} of ${formatTime(duration)}` : hasTrack ? "Length not known yet" : "No track",
+  };
+}
+
+/** Where on a bar a pointer at `x` points, 0..1 (the bar starts at `left` and is `width` wide). */
+export function seekFraction(x: number, left: number, width: number): number {
+  if (!(width > 0) || !Number.isFinite(x)) return 0;
+  return Math.min(1, Math.max(0, (x - left) / width));
+}
+
+/** An arrow key's step from `at`, `dir` steps of SEEK_STEP_S, kept inside the track. */
+export function stepSeek(at: number, dir: number, duration: number, step = SEEK_STEP_S): number {
+  return Math.min(Math.max(0, at + dir * step), Math.max(0, duration));
 }
 
 /** What a deck is doing, for the card's look: playing, paused, cued (loaded, waiting) or empty. */
@@ -105,7 +138,7 @@ export function deckCard(deck: PlayDeck) {
   const elapsed = playing ? sound.sound?.currentTime : sound?.pausedTime;
   const duration = durationOf(sound);
   let status = "Empty: add tracks from the Library";
-  if (sound) status = playing ? `${formatTime(elapsed)} / ${formatTime(duration)}` : paused ? `Paused · ${formatTime(elapsed)}` : "Cued · ready";
+  if (sound) status = playing || paused ? positionStatus(playing, elapsed, duration) : "Cued · ready";
   const state: DeckState = playing ? "playing" : paused ? "paused" : sound ? "cued" : "empty";
   const battle = deck === "battle";
   return {
@@ -128,6 +161,7 @@ export function deckCard(deck: PlayDeck) {
     hasTrack: !!sound,
     audible: gain > 0.001,
     progress: duration && elapsed ? Math.min(100, (elapsed / duration) * 100) : 0,
+    seek: seekState(!!sound, elapsed, duration),
     soundId: sound?.id,
     count: p?.sounds.size ?? 0,
     cues: cueChips(sound),

@@ -58,6 +58,7 @@ From then on, the GM's Foundry window links to the deck by itself whenever both 
 ### The GM
 
 - **Playlists tab.** Both decks, the crossfader, the music and ambient levels, and **Fade all** (panic) sit at the top. Below them are the Music queues, Ambient layers, SFX pads and the Library.
+- **Scrubbing.** Click the progress bar on deck A, B or the Battle deck to jump to that point in the track, or drag along it and let go. With the bar focused, the arrow keys step 5 seconds, and Home and End go to the start and the end. A playing deck jumps for everyone. A paused or cued deck moves the point where Play resumes. A track playing a cue stays inside its cues, so a jump between two cues lands on the nearest one.
 - **Table play or Online play.** One button at the top of the tab shows the mode, and a click switches it for everyone at once. Use **Table play** when everyone is in the room. Only your computer plays sound and every player's Foundry stays quiet, so nothing echoes. Use **Online play** when everyone is remote, and each player hears Foundry on their own device.
 - **Status line.** It shows how many players are online. In Online play, an amber **can't hear** chip names anyone whose browser hasn't had its first click yet.
 - **Big mixer.** **Open big mixer ↗** in the footer opens the same view in its own window.

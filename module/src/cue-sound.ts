@@ -63,8 +63,11 @@ export interface CueSoundApi {
   readonly playingCue: Cue | null;
   readonly playing: boolean;
   readonly fileDuration: number;
-  /** Switch to another cue of this file. Returns the audio-clock time the switch happens (or null if not playing). */
-  goTo(cue: Cue, when: CueWhen, fade: number): number | null;
+  /**
+   * Switch to another cue of this file. Returns the audio-clock time the switch happens (or null if not playing).
+   * `at`: a "now" switch starts there (file time, inside the cue) instead of at the cue's start: a seek.
+   */
+  goTo(cue: Cue, when: CueWhen, fade: number, at?: number): number | null;
   /** Called on every client when the playing cue changes by itself (an after-chain). */
   onCueChange?: (cue: Cue) => void;
   /** Called on every client when a cue with `after: "hold"` reaches its end, with the file time it stopped at. */
@@ -266,11 +269,11 @@ export function cueSoundClass(): any {
       this.#killAll();
     }
 
-    goTo(cue: Cue, when: CueWhen, fade: number): number | null {
+    goTo(cue: Cue, when: CueWhen, fade: number, at?: number): number | null {
       const playing = this._state === STATES.PLAYING;
       const clip = this.#clipFor(cue);
       // Streaming (a format we can't cut, or a cue outside the clips): the two-element engine.
-      if (playing && (this.#on || (!clip && !this.buffer && this.element))) return this.#streamGoTo(cue, when, fade);
+      if (playing && (this.#on || (!clip && !this.buffer && this.element))) return this.#streamGoTo(cue, when, fade, at);
       if (!playing || !clip) {
         this.cue = cue;
         return null;
@@ -294,7 +297,7 @@ export function cueSoundClass(): any {
       if (when === "now" || !cur) {
         const t = now + SCHEDULE_LEAD_S;
         const f = Math.max(0.01, fade);
-        const next = this.#begin(cue, cue.start, t, f);
+        const next = this.#begin(cue, at ?? cue.start, t, f);
         const { up, down } = curves();
         for (const l of this.#lives) {
           if (l === next) continue;
@@ -472,17 +475,17 @@ export function cueSoundClass(): any {
       this.#arm();
     }
 
-    #streamGoTo(cue: Cue, when: CueWhen, fade: number): number {
+    #streamGoTo(cue: Cue, when: CueWhen, fade: number, at?: number): number {
       const now = this.context.currentTime;
       if (!this.#on) {
         // The whole file was playing through Foundry's element: start our own on the cue.
         this.#foundryStarted = false;
-        this.#streamBegin(cue, cue.start);
+        this.#streamBegin(cue, at ?? cue.start);
         return now + SCHEDULE_LEAD_S;
       }
       if (when === "now" || !this.cue) {
         this.#target = null;
-        void this.#crossTo(cue.start, Math.max(0.05, fade), "equal", () => { this.cue = cue; this.#plays = 0; });
+        void this.#crossTo(at ?? cue.start, Math.max(0.05, fade), "equal", () => { this.cue = cue; this.#plays = 0; });
         return now + SCHEDULE_LEAD_S;
       }
       this.#target = cue;

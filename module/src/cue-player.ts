@@ -116,6 +116,14 @@ function trackPending(doc: any, cue: Cue | null, when: CueWhen, at: number | nul
   Hooks.callAll(CUE_PLAYING_HOOK, doc);
 }
 
+/** A seek replaced whatever switch was waiting (seek.ts): stop showing it as pending. */
+export function forgetPendingCue(doc: any): void {
+  if (pending.has(doc?.id)) {
+    trackPending(doc, null, "now", null);
+    Hooks.callAll(CUE_PLAYING_HOOK, doc);
+  }
+}
+
 export function startCuePlayer(): void {
   Hooks.on("updatePlaylistSound", (doc: any, changed: any) => {
     const flags = changed.flags?.[MODULE_ID];
