@@ -53,7 +53,7 @@ export function deckLists(deck: DeckId): ScoreLists {
   return { calm: list("calm"), tense: list("tense") };
 }
 
-/** Save a deck's two queues as a new Score. Returns its id. */
+/** Save a deck's two queues as a new Score. Returns its id, or nothing when it wasn't saved (not the active GM). */
 export async function saveDeckAsScore(deck: DeckId, name: string): Promise<string | undefined> {
   if (!isActiveGM()) return undefined;
   const id = foundry.utils.randomID();
@@ -62,19 +62,26 @@ export async function saveDeckAsScore(deck: DeckId, name: string): Promise<strin
   return id;
 }
 
-/** Update from deck: overwrite a Score's lists with the deck's two queues. */
-export async function updateScoreFromDeck(id: string, deck: DeckId): Promise<void> {
-  if (!isActiveGM() || !scoresOf().some(s => s.id === id)) return;
+/** Update from deck: overwrite a Score's lists with the deck's two queues. False when nothing was written. */
+export async function updateScoreFromDeck(id: string, deck: DeckId): Promise<boolean> {
+  if (!isActiveGM() || !scoresOf().some(s => s.id === id)) return false;
   await save(updateScore(scoresOf(), id, deckLists(deck)));
   await markLoaded(deck, id);
+  return true;
 }
 
-export async function renameScoreTo(id: string, name: string): Promise<void> {
-  if (isActiveGM()) await save(renameScore(scoresOf(), id, name));
+/** False when nothing was written (not the active GM). */
+export async function renameScoreTo(id: string, name: string): Promise<boolean> {
+  if (!isActiveGM()) return false;
+  await save(renameScore(scoresOf(), id, name));
+  return true;
 }
 
-export async function removeScore(id: string): Promise<void> {
-  if (isActiveGM()) await save(deleteScore(scoresOf(), id));
+/** False when nothing was written (not the active GM). */
+export async function removeScore(id: string): Promise<boolean> {
+  if (!isActiveGM()) return false;
+  await save(deleteScore(scoresOf(), id));
+  return true;
 }
 
 /** The files of these that the server says aren't there. Anything it can't answer for counts as there. */

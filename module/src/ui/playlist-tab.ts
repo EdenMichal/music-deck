@@ -97,7 +97,7 @@ export function createTabClass(Base: any) {
         mdFold: act((app, t) => app.toggleFold(t.dataset.fold as Fold)),
         mdQueue: act((app, t) => { app.ui.queue = t.dataset.deck as DeckId; app.ui.list = undefined; app.render({ parts: ["music"] }); }),
         mdList: act((app, t) => { app.ui.list = t.dataset.list as QueueId; app.render({ parts: ["music"] }); }),
-        mdScoreLoad: act((_app, t) => loadScore(scoreOf(t), t.dataset.deck as DeckId)),
+        mdScoreLoad: act((_app, t) => activeGMOnly("load scores") && loadScore(scoreOf(t), t.dataset.deck as DeckId)),
         mdScoreSave: act((_app, t) => saveScoreDialog(t.dataset.deck as DeckId)),
         mdPanic: act(() => mixer.togglePanic()),
         mdTension: act((_app, t) => setTension(t.dataset.level as TensionLevel)),
@@ -826,7 +826,8 @@ function cueChipMenu() {
 /** Right-click on a queue row: pick which cue it plays (built when the menu opens, from that track's cues). */
 function queueMenu(row: HTMLElement, items: any[]): void {
   const deck = deckOf(row);
-  const sound = playlistFor(deck)?.sounds.get(soundOf(row));
+  // Either of the deck's queues: the Tense queue's rows have cues too.
+  const sound = deckSound(deck, soundOf(row))?.sound;
   const sheet = getSheet(sound?.path);
   const current = sound && cueOf(sound);
   items.length = 0;
@@ -888,12 +889,23 @@ function sceneMenu() {
   ];
 }
 
+/**
+ * Scores are a world setting that only the active GM writes (score-deck.ts). Another GM is told so, plainly, before
+ * anything is asked of them. True on the active GM's client.
+ */
+function activeGMOnly(what: string): boolean {
+  if (game.users.activeGM?.isSelf) return true;
+  ui.notifications.warn(`Music Deck: only the active GM can ${what}.`);
+  return false;
+}
+
 /** Ask for a name, then keep a deck's Calm and Tense queues as a new Score. */
 async function saveScoreDialog(deck: DeckId): Promise<void> {
+  if (!activeGMOnly("save scores")) return;
   const name = await askName(`Save deck ${deck} as score`, "", "Save");
   if (name === null) return;
-  await saveDeckAsScore(deck, name);
-  ui.notifications.info(`Music Deck: saved deck ${deck} as ${name.trim() || "Score"}.`);
+  if (await saveDeckAsScore(deck, name)) ui.notifications.info(`Music Deck: saved deck ${deck} as ${name.trim() || "Score"}.`);
+  else activeGMOnly("save scores");
 }
 
 /** A one-field dialog for a Score's name. Null when cancelled. */
@@ -916,30 +928,31 @@ function scoreMenu() {
       label: "Rename…", icon: '<i class="fa-solid fa-pen"></i>',
       onClick: async (_e: Event, t: HTMLElement) => {
         const s = score(t);
-        const name = s && await askName("Rename score", s.name, "Rename");
-        if (s && name !== null && name !== undefined) await renameScoreTo(s.id, name);
+        if (!s || !activeGMOnly("rename scores")) return;
+        const name = await askName("Rename score", s.name, "Rename");
+        if (name !== null && !(await renameScoreTo(s.id, name))) activeGMOnly("rename scores");
       },
     },
     ...(["A", "B"] as DeckId[]).map(deck => ({
       label: `Update from deck ${deck}`, icon: '<i class="fa-solid fa-arrows-rotate"></i>',
       onClick: async (_e: Event, t: HTMLElement) => {
         const s = score(t);
-        if (!s) return;
-        await updateScoreFromDeck(s.id, deck);
-        ui.notifications.info(`Music Deck: ${s.name} now holds deck ${deck}'s queues.`);
+        if (!s || !activeGMOnly("update scores")) return;
+        if (await updateScoreFromDeck(s.id, deck)) ui.notifications.info(`Music Deck: ${s.name} now holds deck ${deck}'s queues.`);
+        else if (activeGMOnly("update scores")) ui.notifications.warn("Music Deck: that score has been deleted.");
       },
     })),
     {
       label: "Delete", icon: '<i class="fa-solid fa-trash"></i>',
       onClick: async (_e: Event, t: HTMLElement) => {
         const s = score(t);
-        if (!s) return;
+        if (!s || !activeGMOnly("delete scores")) return;
         const ok = await foundry.applications.api.DialogV2.confirm({
           window: { title: "Delete score" },
           content: `<p>Delete <strong>${foundry.utils.escapeHTML(s.name)}</strong>? The decks keep what's on them. Stream Deck keys set to it will stop working.</p>`,
           rejectClose: false,
         });
-        if (ok) await removeScore(s.id);
+        if (ok && !(await removeScore(s.id))) activeGMOnly("delete scores");
       },
     },
   ];
