@@ -8,15 +8,15 @@
  * One Score is open at a time. Its lists are the Score itself: editing them never touches a deck, even one it's
  * loaded on. Load it onto a deck for that.
  *
- * GM only. It shows while the sidebar is open on the Music Deck tab, with a handle to open and close it; open or
- * closed, its width and the open Score are remembered on this browser. The big mixer (the tab popped out) has no Builder: it docks
- * on the sidebar only. Only the active GM writes; builder-plan.ts decides what a drop does and builder-lists.ts
+ * GM only. A Builder button at the foot of the sidebar's tab icons opens and closes it, bringing up the Music Deck tab
+ * first; it shows while the sidebar is open on that tab. Open or closed, its width and the open Score are remembered on
+ * this browser. The big mixer (the tab popped out) has no Builder: it docks on the sidebar only. Only the active GM writes; builder-plan.ts decides what a drop does and builder-lists.ts
  * writes it.
  */
 import {
-  BUILDER_MIN_WIDTH, BUILDER_WIDTH_STEP, LIST_IDS, LIST_META, clampWidth, deckDropPlan, dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex,
+  BUILDER_MIN_WIDTH, BUILDER_WIDTH_STEP, LIST_IDS, LIST_META, builderButtonPlan, clampWidth, dockShows, deckDropPlan, dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex,
   isListId, isScoreList, openScoreOf, payloadName, playingOn, readBuilderState, stepIndex, whereOf, type BuilderState, type DeckNow, type DragPayload, type DropPlan,
-  type ListId,
+  type ListId, type SidebarNow,
 } from "../builder-plan";
 import { clearList, labelOf, listExists, listRows, openScore, setOpenScore } from "../builder-lists";
 import { activeQueue, deckPlaylists } from "../channels";
@@ -36,22 +36,19 @@ import { libraryContext, libraryListContext, rowContext, saveSource, savedSource
 
 const T = (name: string) => `modules/${MODULE_ID}/templates/${name}.hbs`;
 const STATE_KEY = "music-deck.builder";
-/** Called when the drawer opens or closes, so the tab's Builder link can follow. */
+/** Called when the drawer opens or closes, so the tab can follow. */
 export const BUILDER_HOOK = "musicDeck.builder";
 /** A drag that started in the Builder. Other drags (a Foundry document, a file) are left alone. */
 const DRAG_MIME = "application/x-music-deck";
 const IDLE_HINT = "Drag tracks from the Library onto a list, or use Add. Drag a row to move it; hold Alt (Option) to copy. Drag a score onto a deck to load it.";
 const CONTENT_PARTS = ["library", "libraryList", "scores", "lists", "foot"];
+/** The Builder button's list item in the sidebar's tab strip. */
+const TAB_CLASS = "md-builder-tab";
 
 let instance: Builder | null = null;
 
 /** True while the Builder is open. */
 export const builderOpen = (): boolean => !!instance?.state.open;
-
-/** Open or close the Builder (the tab's Builder link). */
-export function toggleBuilder(open?: boolean): void {
-  instance?.setOpen(open ?? !instance.state.open);
-}
 
 /**
  * Open the Builder from the tab: on a Score (its lists open), or on a list (its rows take focus). The tab must be
@@ -91,6 +88,11 @@ export function startBuilder(): void {
   Hooks.on(SCORES_HOOK, () => instance?.scoresChanged());
   // The battle music source decides whether the Combat playlist is in use.
   Hooks.on("updateSetting", (s: any) => s.key === `${MODULE_ID}.battleSource` && instance?.refresh(["lists", "libraryList"]));
+}
+
+/** What the sidebar shows now. The Music Deck view is the tab's own, not its classic playlists view. */
+function sidebarNow(): SidebarNow {
+  return { expanded: !!ui.sidebar?.expanded, tab: ui.sidebar?.tabGroups?.primary, deckView: !!ui.playlists?.deckView };
 }
 
 function readState(): BuilderState {
@@ -135,7 +137,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     classes: ["md-builder", "md-deck-view"],
     window: { frame: false, positioned: false },
     actions: {
-      mdbToggle: act(app => app.setOpen(!app.state.open)),
+      mdbClose: act(app => { app.setOpen(false); app.focusButton(); }),
       mdbSource: act((app, t) => { app.ui.source = t.dataset.source as LibSource; app.ui.at = ""; app.ui.query = ""; saveSource(app.ui.source); app.render({ parts: ["library", "libraryList"] }); }),
       mdbCrumb: act((app, t) => app.openNode(t.dataset.node ?? "")),
       mdbOpen: act((app, t) => app.openNode(t.closest<HTMLElement>("[data-node]")!.dataset.node!)),
@@ -160,7 +162,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   };
 
   static PARTS = {
-    handle: { template: T("builder-handle") },
+    head: { template: T("builder-head") },
     library: { template: T("builder-library") },
     libraryList: { template: T("builder-library-list") },
     scores: { template: T("builder-scores") },
@@ -196,6 +198,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   #focusRow: { list: ListId; index: number; until: number } | null = null;
   #menu: { el: HTMLElement; anchor: HTMLElement } | null = null;
   #resize: { pointerId: number; x: number; width: number } | null = null;
+  /** The Builder button's item in the sidebar's tab strip. */
+  #tab: HTMLLIElement | null = null;
 
   /* -------------------------------------------- */
   /*  Docking                                     */
@@ -214,10 +218,56 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     if (!el) return;
     const sidebar = document.getElementById("sidebar");
     if (sidebar && el.parentElement !== sidebar) sidebar.append(el);
-    const show = !!ui.sidebar?.expanded && ui.sidebar?.tabGroups?.primary === "playlists" && !!ui.playlists?.deckView;
-    if (!show && el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    const show = dockShows(sidebarNow());
+    if ((!show || !this.state.open) && el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     el.classList.toggle("md-b-hidden", !show);
     if (show) this.applyWidth();
+    this.syncButton(show);
+  }
+
+  /**
+   * The Builder button: our own item at the foot of the sidebar's tab icons, after Foundry's collapse button. It's put
+   * back after the sidebar renders its tabs again, and there is only ever one. Lit while the drawer is open and shows.
+   */
+  syncButton(shows = dockShows(sidebarNow())): void {
+    const menu = document.querySelector("#sidebar-tabs > menu");
+    if (!menu) return;
+    let li = this.#tab;
+    if (!li) {
+      li = this.#tab = document.createElement("li");
+      li.className = TAB_CLASS;
+      li.innerHTML = `<button type="button" class="ui-control plain icon fa-solid ${BUILDER_ICON}" aria-label="Builder" aria-controls="music-deck-builder"></button>`;
+      li.querySelector("button")!.addEventListener("click", (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        guard(this.pressButton());
+      });
+    }
+    for (const other of document.querySelectorAll(`li.${TAB_CLASS}`)) if (other !== li) other.remove();
+    if (li.parentElement !== menu || menu.lastElementChild !== li) menu.append(li);
+    const on = shows && this.state.open;
+    const button = li.querySelector<HTMLElement>("button")!;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-pressed", String(on));
+    button.dataset.tooltip = on ? "Close the Builder" : "Open the Builder";
+  }
+
+  /** The Builder button was pressed: close the drawer that shows, or bring up the Music Deck tab and open it there. */
+  async pressButton(): Promise<void> {
+    const plan = builderButtonPlan(sidebarNow(), this.state.open);
+    if (plan.close) return this.setOpen(false);
+    if (plan.expand) ui.sidebar?.expand();
+    if (plan.tab) ui.sidebar?.changeTab("playlists", "primary");
+    if (plan.deckView) await ui.playlists?.setClassic(false);
+    this.setOpen(true);
+    this.syncVisibility();
+    // Into the drawer, as it opens: its first control.
+    (this.element as HTMLElement | undefined)?.querySelector<HTMLElement>(".md-b-shut")?.focus({ preventScroll: true });
+  }
+
+  /** Focus back on the sidebar's Builder button (the drawer was closed from inside). */
+  focusButton(): void {
+    setTimeout(() => this.#tab?.querySelector<HTMLElement>("button")?.focus(), 0);
   }
 
   /** The room to the left of the sidebar. */
@@ -246,15 +296,13 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     saveState(this.state);
     this.closeMenu(false);
     this.element?.classList.toggle("collapsed", !open);
-    const parts = ["handle"];
     if (open) {
       // The content doesn't follow changes while the drawer is closed; it renders afresh as it opens.
-      parts.push(...CONTENT_PARTS);
       this.#pending.clear();
       this.applyWidth();
       if (!libraryScannedAt() && this.ui.source === "files") scanLibrary().then(() => this.render({ parts: ["library", "libraryList"] }));
+      this.render({ parts: CONTENT_PARTS });
     }
-    this.render({ parts });
     this.syncVisibility();
     Hooks.callAll(BUILDER_HOOK, open);
   }
@@ -302,7 +350,6 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   async _preparePartContext(partId: string, context: any, options: any) {
     context = await super._preparePartContext(partId, context, options);
     switch (partId) {
-      case "handle": return Object.assign(context, { open: this.state.open });
       case "library": return Object.assign(context, libraryContext(this.ui));
       case "libraryList": return Object.assign(context, libraryListContext(this.ui));
       case "scores": return Object.assign(context, { scores: scoresContext(this.state.score) });
@@ -553,7 +600,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
         e.preventDefault();
         e.stopPropagation();
         this.setOpen(false);
-        setTimeout(() => el.querySelector<HTMLElement>(".md-b-handle")?.focus(), 0);
+        this.focusButton();
         return;
       }
       // ⌘Z / Ctrl+Z (and ⇧ for redo), as in the tab; not in the search field, which has its own.

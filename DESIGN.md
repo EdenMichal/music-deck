@@ -307,6 +307,7 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 
 ### Builder drawer
 - A drawer docked on the canvas side of the sidebar. It floats, so it takes the Banner float shadow; inside it's flat like the tab and uses the tab's tokens. It adds none.
+- **Opening:** a Builder button (table columns icon) at the foot of the sidebar's column of tab icons, after the collapse button and set apart by a Seam line. It is Foundry's own tab button, lit (pressed) while the drawer shows. Closed, nothing of the drawer shows over the canvas. Open, a header row names it and has a **Close** chip (Esc); a thin resize grip runs down its canvas-side edge.
 - **Left column:** the Library, then the Scores, which take at most a third of the height and scroll. **Right:** the list groups, in three columns for Deck A, Deck B and Battle. With a score open they go two by two, A and B over the score and Battle. Narrow, one scrolling column. At 900px and up, each group's two lists sit side by side.
 - **Shared parts:** the list row, the Score row and the undo strip are the tab's own templates (`templates/parts/`), so the two surfaces can't drift. Icons agree: feather for a Calm list, eye for a Tense one, khanda for the Battle deck, book for scores, table columns for the Builder.
 - **The open score:** an amber left rule and Console Panel on its row in Scores. In the lists, its name is a borderless field (Seam border on hover, amber on focus), with one line of Readout Grey under it saying edits don't reach a deck, and Load onto A / B chips.

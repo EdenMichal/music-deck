@@ -240,6 +240,30 @@ export function readBuilderState(raw: unknown): BuilderState {
   return { open: v.open === true, width, ...(typeof v.score === "string" && v.score ? { score: v.score } : {}) };
 }
 
+/** What the sidebar shows, for where the drawer docks: open or collapsed, its tab, and the Music Deck tab's view. */
+export interface SidebarNow {
+  expanded: boolean;
+  tab: string | undefined;
+  /** The Music Deck view, not the classic playlists view. */
+  deckView: boolean;
+}
+
+/** The drawer can show: the sidebar is open on the Playlists tab, in the Music Deck view. */
+export const dockShows = (s: SidebarNow): boolean => s.expanded && s.tab === "playlists" && s.deckView;
+
+/** What pressing the sidebar's Builder button does: close the drawer that shows, or bring the dock up and open it. */
+export interface ButtonPlan {
+  close: boolean;
+  expand: boolean;
+  tab: boolean;
+  deckView: boolean;
+}
+
+export function builderButtonPlan(s: SidebarNow, open: boolean): ButtonPlan {
+  if (open && dockShows(s)) return { close: true, expand: false, tab: false, deckView: false };
+  return { close: false, expand: !s.expanded, tab: s.tab !== "playlists", deckView: !s.deckView };
+}
+
 /** The Score to keep open: the remembered one while it still exists, else none. */
 export function openScoreOf(state: BuilderState, scoreIds: readonly string[]): string | undefined {
   return state.score && scoreIds.includes(state.score) ? state.score : undefined;

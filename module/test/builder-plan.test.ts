@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BUILDER_DEFAULT_WIDTH, BUILDER_MIN_WIDTH, EMPTY_REFUSAL, LIST_IDS, LIST_META, PLAYING_REFUSAL, SCORE_REFUSAL, capital, clampWidth, deckDropPlan,
+  BUILDER_DEFAULT_WIDTH, BUILDER_MIN_WIDTH, EMPTY_REFUSAL, builderButtonPlan, dockShows, LIST_IDS, LIST_META, PLAYING_REFUSAL, SCORE_REFUSAL, capital, clampWidth, deckDropPlan,
   dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex, isListId, isScoreList, listLabel, openScoreOf, readBuilderState, reorderTo, soundOrder,
   stepIndex, type DragPayload, type ListId,
 } from "../src/builder-plan";
@@ -227,5 +227,34 @@ describe("helpers", () => {
     expect(openScoreOf(state, ["s0", "s1"])).toBe("s1");
     expect(openScoreOf(state, ["s0"])).toBeUndefined();
     expect(openScoreOf(readBuilderState(null), ["s0"])).toBeUndefined();
+  });
+});
+
+describe("the sidebar's Builder button", () => {
+  const docked = { expanded: true, tab: "playlists", deckView: true };
+
+  it("the drawer docks only on the open sidebar's Playlists tab, in the Music Deck view", () => {
+    expect(dockShows(docked)).toBe(true);
+    expect(dockShows({ ...docked, expanded: false })).toBe(false);
+    expect(dockShows({ ...docked, tab: "chat" })).toBe(false);
+    expect(dockShows({ ...docked, deckView: false })).toBe(false);
+    expect(dockShows({ ...docked, tab: undefined })).toBe(false);
+  });
+
+  it("closes the drawer while it shows", () => {
+    expect(builderButtonPlan(docked, true)).toEqual({ close: true, expand: false, tab: false, deckView: false });
+  });
+
+  it("opens it where it shows, with nothing else to change", () => {
+    expect(builderButtonPlan(docked, false)).toEqual({ close: false, expand: false, tab: false, deckView: false });
+  });
+
+  it("brings the dock up first: expands the sidebar, picks the Playlists tab, leaves the classic view", () => {
+    const away = { expanded: false, tab: "chat", deckView: false };
+    expect(builderButtonPlan(away, false)).toEqual({ close: false, expand: true, tab: true, deckView: true });
+    // Open but out of sight (another tab shows): the button shows it rather than closing it.
+    expect(builderButtonPlan(away, true)).toEqual({ close: false, expand: true, tab: true, deckView: true });
+    expect(builderButtonPlan({ ...docked, expanded: false }, true)).toEqual({ close: false, expand: true, tab: false, deckView: false });
+    expect(builderButtonPlan({ ...docked, deckView: false }, true)).toEqual({ close: false, expand: false, tab: false, deckView: true });
   });
 });

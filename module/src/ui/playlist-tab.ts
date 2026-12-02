@@ -21,7 +21,7 @@ import { setTension } from "../tension";
 import type { TensionLevel } from "../tension-level";
 import { HISTORY_HOOK } from "../history";
 import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, partialsLoaded, undoOrRedoStep } from "./shared";
-import { BUILDER_HOOK, builderOpen, openBuilder, toggleBuilder } from "./builder";
+import { BUILDER_HOOK, builderOpen, openBuilder } from "./builder";
 import { addToList, deckList, loadScoreOnto, menuLabel, noticeOf, removeFromList } from "./list-actions";
 import { BUILDER_ICON, renameDialog, saveDeckDialog, scoreActions } from "./score-actions";
 import { isListId, type ListId, type TrackIn } from "../builder-plan";
@@ -143,7 +143,6 @@ export function createTabClass(Base: any) {
         mdClassic: act((app) => app.setClassic(true)),
         mdDeckView: act((app) => app.setClassic(false)),
         mdPopout: act((app) => app.renderPopout()),
-        mdBuilder: act(() => toggleBuilder()),
         mdPairDeck: act(() => askForCode()),
         mdPlayMode: act((_app, t) => setPlayMode(t.dataset.mode as PlayMode)),
         mdDeckMode: act((_app, t) => toggleDeckMode(deckOf(t), t.dataset.mode!)),
@@ -215,7 +214,7 @@ export function createTabClass(Base: any) {
           case "sfx": return sfxContext();
           case "library": return libraryContext(this.ui);
           case "libraryList": return libraryListContext(this.ui);
-          case "footer": return { builder: builderOpen(), ...historyContext(!builderOpen()) };
+          case "footer": return historyContext(!builderOpen());
         }
       })();
       // The big mixer has no Builder (it docks on the sidebar), so it has no way into it.
@@ -234,12 +233,7 @@ export function createTabClass(Base: any) {
       this.#linkHook = Hooks.on(LINK_HOOK, () => this.deckView && this.render({ parts: ["now"] }));
       this.#hearingHook = Hooks.on(HEARING_HOOK, () => this.deckView && this.render({ parts: ["now"] }));
       this.#historyHook = Hooks.on(HISTORY_HOOK, () => this.deckView && this.render({ parts: ["footer"] }));
-      // In place, so the link keeps focus when it was the one pressed.
       this.#builderHook = Hooks.on(BUILDER_HOOK, (open: boolean) => {
-        const link = this.element?.querySelector(".md-builder-link");
-        link?.setAttribute("aria-expanded", String(open));
-        const text = link?.querySelector(".md-builder-text");
-        if (text) text.textContent = open ? "Close Builder" : "Open Builder";
         // One undo strip reads steps out: the Builder's while it's open.
         const what = this.element?.querySelector(".md-undo-what");
         if (open) what?.removeAttribute("aria-live");
