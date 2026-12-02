@@ -100,7 +100,8 @@
 /* The tab takes focus on a click, for ⌘Z; it isn't a control, so it shows no ring. */
 .music-deck-tab.md-deck-view:focus { outline: none; }
 .music-deck-tab.md-deck-view [hidden] { display: none !important; }
-.music-deck-tab.md-deck-view button { font: inherit; color: inherit; line-height: 1.2; }
+/* Our buttons only: the big mixer's window header (close, controls) keeps Foundry's own icon font. */
+.music-deck-tab.md-deck-view button:where(:not(.window-header *, .controls-dropdown *)) { font: inherit; color: inherit; line-height: 1.2; }
 .music-deck-tab.md-deck-view button:focus-visible,
 .music-deck-tab.md-deck-view input:focus-visible,
 .music-deck-tab.md-deck-view select:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; box-shadow: none; }
@@ -521,7 +522,8 @@
    queue's pressed state takes the Tense colour as a top rule. */
 .md-deck-view .md-tense-tag { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 16px; color: var(--md-ink); background: var(--md-tense); }
 .md-deck-view .md-tense-tag i { font-size: 9px; }
-.md-deck-view .md-qswitch button { font-size: var(--md-fs-meta); }
+/* The queue switch: a queue's name stays on one line. The button with the "now" chip takes the width it needs. */
+.md-deck-view .md-qswitch button { gap: 5px; font-size: var(--md-fs-meta); white-space: nowrap; }
 .md-deck-view .md-qswitch .md-q-tense i { color: var(--md-tense); }
 .md-deck-view .md-qswitch .md-q-tense.on { box-shadow: inset 0 2px 0 var(--md-tense); }
 .md-deck-view .md-q-count { color: var(--md-muted); font-variant-numeric: tabular-nums; }
@@ -664,7 +666,7 @@
 #music-deck-builder > [data-application-part=libraryList] { grid-area: lib-list; min-height: 0; overflow-y: auto; padding: 0 6px 8px 10px; }
 /* The lists pane is the size container the layout below asks about, and it scrolls when the lists are one column.
    A container can't be restyled by a query on its own width, so the grid is the wrapper inside it. */
-#music-deck-builder > [data-application-part=lists] { grid-area: lists; min-height: 0; min-width: 0; container-type: inline-size; overflow-x: hidden; overflow-y: auto; border-left: var(--sidebar-separator); }
+#music-deck-builder > [data-application-part=lists] { grid-area: lists; min-height: 0; min-width: 0; container: md-b-lists / inline-size; overflow-x: hidden; overflow-y: auto; border-left: var(--sidebar-separator); }
 #music-deck-builder > [data-application-part=scores] { grid-area: scores; min-height: 0; border-top: var(--sidebar-separator); }
 #music-deck-builder > [data-application-part=foot] { grid-area: foot; }
 
@@ -702,15 +704,19 @@
    550 to 1079px: a column per group, each group's two lists stacked. Under 550px: one column that scrolls. Each step
    keeps a list about 170px wide or more, room for a short track name. */
 #music-deck-builder .md-b-lists { height: 100%; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 10px; overflow: hidden; }
-#music-deck-builder .md-b-group { display: grid; grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px; min-width: 0; min-height: 0; }
+#music-deck-builder .md-b-group { display: grid; grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px; min-width: 0; min-height: 0; container: md-b-group / inline-size; }
 #music-deck-builder .md-b-group-title { margin: 0; }
 #music-deck-builder .md-b-group-head { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 26px; border-radius: 6px; }
-/* A deck's heading: its title stays whole, the loaded score's name gives way and ends in an ellipsis, and when the
-   column is too narrow for both the save button moves to a line of its own. */
-#music-deck-builder .md-b-group-head:not(.md-b-score-head) { flex-wrap: wrap; row-gap: 4px; }
-#music-deck-builder .md-b-group-head .md-b-group-title { flex: none; white-space: nowrap; }
+/* A deck's heading: its title stays whole, the loaded score's name gives way and ends in an ellipsis, and the save
+   button stays on the title's line. In a narrow column the score's name moves to a line of its own below them.
+   Every group's title sits on a line as tall as the save button, so the titles line up across the groups. */
+#music-deck-builder .md-b-group-head:not(.md-b-score-head) { flex-wrap: wrap; gap: 2px 4px; }
+#music-deck-builder .md-b-group-head .md-b-group-title { flex: none; gap: 5px; min-height: 26px; white-space: nowrap; }
 #music-deck-builder .md-b-group-head .md-score-on { display: block; flex: 1 1 0; max-width: max-content; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#music-deck-builder .md-b-save { flex: 0 1 auto; min-width: 0; margin-left: auto; white-space: normal; }
+#music-deck-builder .md-b-save { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-inline: 5px; white-space: normal; }
+@container md-b-group (max-width: 259px) {
+  #music-deck-builder .md-b-group-head .md-score-on { order: 1; flex-basis: 100%; }
+}
 /* A Score dragged over a deck: the whole deck takes the outline, as both its queues are replaced. */
 #music-deck-builder .md-b-group.is-target { outline: 2px dashed var(--md-accent-line); outline-offset: 3px; border-radius: 8px; }
 /* The open Score: its name is a field (rename in place), then one line on what editing it does, and the loads. */
@@ -725,7 +731,9 @@
 #music-deck-builder .md-b-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--md-line); border-radius: 8px; }
 #music-deck-builder .md-b-list.is-tense { box-shadow: inset 2px 0 0 var(--md-tense); }
 #music-deck-builder .md-b-list.is-target { border-color: var(--md-accent-line); border-style: dashed; }
+/* A list's heading: its name stays whole where it can, and the count and chips go below it when the list is narrow. */
 #music-deck-builder .md-b-list-head { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 4px 3px 8px; border-bottom: 1px solid var(--md-line); }
+#music-deck-builder .md-b-list-label { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; flex: 1 1 0; min-width: 0; }
 #music-deck-builder .md-b-list-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--md-fs-meta); font-weight: 600; color: var(--md-text); }
 #music-deck-builder .md-b-list-name i { width: 14px; text-align: center; color: var(--md-text-2); font-size: 11px; }
 #music-deck-builder .md-b-list.is-tense .md-b-list-name i { color: var(--md-tense); }
@@ -753,12 +761,12 @@
 #music-deck-builder.is-dragging .md-hover, #music-deck-builder.is-dragging .md-lib-add { display: none; }
 #music-deck-builder .md-score.dragging { opacity: .4; }
 
-@container (min-width: 1080px) {
+@container md-b-lists (min-width: 1080px) {
   #music-deck-builder .md-b-group { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); column-gap: 6px; }
   #music-deck-builder .md-b-group-score { grid-template-rows: auto auto minmax(0, 1fr); }
   #music-deck-builder .md-b-group-head, #music-deck-builder .md-b-score-bar { grid-column: 1 / -1; }
 }
-@container (max-width: 549px) {
+@container md-b-lists (max-width: 549px) {
   #music-deck-builder .md-b-lists, #music-deck-builder .md-b-lists.has-score { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow: visible; }
   #music-deck-builder .md-b-group, #music-deck-builder .md-b-group-score { grid-template-rows: auto; }
   #music-deck-builder .md-b-rows { max-height: 260px; }

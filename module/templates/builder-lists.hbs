@@ -23,10 +23,12 @@
       {{#each lists}}
       <section class="md-b-list {{#if tense}}is-tense{{/if}}" data-list="{{id}}" aria-label="{{label}}, {{countLabel}}">
         <header class="md-b-list-head">
-          <span class="md-b-list-name">{{{icon}}} {{name}}</span>
-          <span class="md-q-count" data-tooltip="{{countLabel}}" aria-hidden="true">{{count}}</span>
-          {{#if now}}<span class="md-q-now" data-tooltip="{{nowTip}}"><i class="fa-solid fa-volume-high" aria-hidden="true"></i> now</span>{{/if}}
-          {{#if inUse}}<span class="md-b-tag" data-tooltip="Your battle music: a battle shuffles it onto the Battle deck"><i class="fa-solid fa-swords" aria-hidden="true"></i> in use</span>{{/if}}
+          <span class="md-b-list-label">
+            <span class="md-b-list-name">{{{icon}}} {{name}}</span>
+            <span class="md-q-count" data-tooltip="{{countLabel}}" aria-hidden="true">{{count}}</span>
+            {{#if now}}<span class="md-q-now" data-tooltip="{{nowTip}}"><i class="fa-solid fa-volume-high" aria-hidden="true"></i> now</span>{{/if}}
+            {{#if inUse}}<span class="md-b-tag" data-tooltip="Your battle music: a battle shuffles it onto the Battle deck"><i class="fa-solid fa-swords" aria-hidden="true"></i> in use</span>{{/if}}
+          </span>
           <button type="button" class="md-icon md-b-clear" data-action="mdbClear" {{#unless count}}disabled{{/unless}} aria-label="Clear {{label}}" data-tooltip="Clear the list"><i class="fa-solid fa-broom" aria-hidden="true"></i></button>
         </header>
         <ol class="md-queue md-b-rows" data-deck="{{deck}}" data-scroll="list-{{id}}" tabindex="-1" aria-label="{{label}}">
