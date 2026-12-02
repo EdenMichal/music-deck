@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 const MANUAL = 2, ALPHABETICAL = 0;
 type Doc = { id: string; name: string; path: string; sort: number; flags?: any; playing?: boolean };
-const fake = vi.hoisted(() => ({ playlists: new Map<string, any>(), forgot: [] as string[], n: 0 }));
+const fake = vi.hoisted(() => ({ playlists: new Map<string, any>(), forgot: [] as string[], n: 0, scores: [] as any[] }));
 
 function makeSound(p: any, d: Doc) {
   return {
@@ -61,6 +61,7 @@ vi.mock("../src/decks", async () => {
   const trackData = (path: string, name?: string, cue?: string) => ({ path, name: name ?? path, ...(cue ? { flags: { "music-deck": { cue } } } : {}) });
   return {
     trackData,
+    trackDuration: () => undefined,
     forgetScore: async (deck: string) => { fake.forgot.push(deck); },
     addTracks: async (deck: string, tracks: any[], queue: string, index?: number) => {
       const p = pl(deck, queue);
@@ -81,11 +82,29 @@ vi.mock("../src/decks", async () => {
   };
 });
 vi.mock("../src/live-gain", () => ({ MODULE_ID: "music-deck" }));
+// The Scores setting, as score-deck.ts writes it: one Score list changed, with undo and redo for it.
+vi.mock("../src/score-deck", async () => {
+  const { setScoreList } = await import("../src/scores");
+  return {
+    scoresOf: () => fake.scores,
+    editScoreList: async (id: string, queue: "calm" | "tense", change: (list: any[]) => any[] | null) => {
+      const score = fake.scores.find(s => s.id === id);
+      const after = score && change(score[queue]);
+      if (!score || !after) return null;
+      const before = score[queue];
+      fake.scores = setScoreList(fake.scores, id, queue, after);
+      const put = (list: any[]) => async () => { fake.scores = setScoreList(fake.scores, id, queue, list); };
+      return { undo: put(before), redo: put(fake.scores.find(s => s.id === id)[queue]) };
+    },
+  };
+});
 
 (globalThis as any).CONST = { PLAYLIST_SORT_MODES: { ALPHABETICAL, MANUAL } };
 (globalThis as any).game = { playlists: { get: (id: string) => fake.playlists.get(id) } };
 
-import { clearList, insertTracks, listSounds, removeRow, reorderRow, trackOf } from "../src/builder-lists";
+import {
+  clearList, insertTracks, labelOf, listExists, listRows, listSounds, removeRow, reorderRow, setOpenScore, trackOf,
+} from "../src/builder-lists";
 
 const names = (id: any) => listSounds(id).map((s: any) => s.name);
 
@@ -95,6 +114,11 @@ beforeEach(() => {
   makePlaylist("A:calm", MANUAL, [{ id: "a1", name: "Tavern", sort: 1, flags: { "music-deck": { cue: "loop" } } }, { id: "a2", name: "Road", sort: 2 }]);
   makePlaylist("B:calm", MANUAL, [{ id: "b1", name: "Forest", sort: 1 }]);
   makePlaylist("combat", ALPHABETICAL, [{ id: "c1", name: "Zeal", sort: 1 }, { id: "c2", name: "Axe", sort: 2 }]);
+  fake.scores = [
+    { id: "s1", name: "Forest", calm: [{ path: "f.ogg", name: "Forest" }, { path: "b.ogg", name: "Brook" }], tense: [] },
+    { id: "s2", name: "Inn", calm: [], tense: [] },
+  ];
+  setOpenScore(undefined);
 });
 
 describe("builder lists", () => {
@@ -152,5 +176,55 @@ describe("builder lists", () => {
 
   it("does nothing for a row that's gone", async () => {
     expect(await removeRow("A:calm", "nope")).toBeNull();
+  });
+});
+
+describe("the open Score's lists", () => {
+  const scoreNames = (id: "s1" | "s2", queue: "calm" | "tense") => fake.scores.find(s => s.id === id)[queue].map((t: any) => t.name);
+
+  it("are there only while a Score is open, under its name", () => {
+    expect(listExists("score:calm")).toBe(false);
+    expect(listRows("score:calm")).toEqual([]);
+    setOpenScore("s1");
+    expect(listExists("score:calm")).toBe(true);
+    expect(labelOf("score:tense")).toBe("Score “Forest”, Tense list");
+    expect(listRows("score:calm").map(r => [r.id, r.name, r.playing])).toEqual([["0", "Forest", false], ["1", "Brook", false]]);
+    setOpenScore("gone");
+    expect(listExists("score:calm")).toBe(false);
+  });
+
+  it("take tracks from a deck row, and give them to a deck", async () => {
+    setOpenScore("s1");
+    const added = await insertTracks("score:tense", 0, [trackOf(listSounds("A:calm")[0])]);
+    expect(fake.scores[0].tense).toEqual([{ path: "a1.ogg", name: "Tavern", cue: "loop" }]);
+    expect(names("A:calm")).toEqual(["Tavern", "Road"]);
+    await added!.edit.undo();
+    expect(scoreNames("s1", "tense")).toEqual([]);
+    const toDeck = await insertTracks("B:calm", 0, [listRows("score:calm")[1].track]);
+    const off = await removeRow("score:calm", "1", "b.ogg");
+    expect(names("B:calm")).toEqual(["Brook", "Forest"]);
+    expect(scoreNames("s1", "calm")).toEqual(["Forest"]);
+    await off!.undo();
+    await toDeck!.edit.undo();
+    expect(scoreNames("s1", "calm")).toEqual(["Forest", "Brook"]);
+    expect(names("B:calm")).toEqual(["Forest"]);
+  });
+
+  it("reorder and clear, and undo goes to the Score it was made on, even with another one open", async () => {
+    setOpenScore("s1");
+    await reorderRow("score:calm", 1, 0);
+    expect(scoreNames("s1", "calm")).toEqual(["Brook", "Forest"]);
+    const cleared = await clearList("score:calm");
+    expect(scoreNames("s1", "calm")).toEqual([]);
+    expect(await clearList("score:calm")).toBeNull();
+    setOpenScore("s2");
+    await cleared!.undo();
+    expect(scoreNames("s1", "calm")).toEqual(["Brook", "Forest"]);
+    expect(scoreNames("s2", "calm")).toEqual([]);
+  });
+
+  it("does nothing for a row that's gone", async () => {
+    setOpenScore("s1");
+    expect(await removeRow("score:calm", "0", "nope.ogg")).toBeNull();
   });
 });

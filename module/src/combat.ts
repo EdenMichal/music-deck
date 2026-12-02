@@ -19,7 +19,7 @@
  */
 import { activeQueue, addToCombat, combatPlaylist, deckPlaylist, playlistFor, queueOf } from "./channels";
 import type { QueueId } from "./deck-queues";
-import { battleOrder, recovery, reheld, toResume } from "./combat-pick";
+import { battleOrder, recovery, reheld, restoreHeld, toResume } from "./combat-pick";
 import type { DeckId, PlayDeck } from "./crossfader";
 import * as decks from "./decks";
 import { nodeFor, tracksFor } from "./library-sources";
@@ -225,6 +225,20 @@ export async function reholdDeck(deck: DeckId, at: { queue: QueueId; sound?: str
   const run = runOf();
   if (!isActiveGM() || !run?.held.some(h => h.deck === deck)) return;
   await playlistFor("battle")?.setFlag(MODULE_ID, RUN, { ...run, held: reheld(run.held, deck, at) } satisfies Run);
+}
+
+/** What a battle holds on a deck: the track it resumes there afterwards, and its queue. Undefined with none. */
+export type HeldEntry = Run["held"][number];
+export const heldOn = (deck: DeckId): HeldEntry | undefined => runOf()?.held.find(h => h.deck === deck);
+
+/**
+ * Undoing a Score load: the battle still on holds the deck as it did before the load (`entry`, or nothing). Nothing
+ * to do with no battle on.
+ */
+export async function setHeldOn(deck: DeckId, entry: HeldEntry | undefined): Promise<void> {
+  const run = runOf();
+  if (!isActiveGM() || !run) return;
+  await playlistFor("battle")?.setFlag(MODULE_ID, RUN, { ...run, held: restoreHeld(run.held, deck, entry) } satisfies Run);
 }
 
 async function onCombatEnd(): Promise<void> {
