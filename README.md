@@ -81,7 +81,9 @@ The Playlists tab is where you run the game. The **Builder** is where you prepar
 - **Dragging.** Drag a track, a cue, a folder or a playlist from the Library onto a list, where the amber line shows. Drag a row within its list to reorder it, or onto another list to move it there. Hold Alt (Option) as you drop to copy it instead. The line at the bottom says what the drop will do.
 - **The keyboard.** Every drag has a button. **Add** on a Library row opens a menu of lists. On a row, the arrows move it up and down, and **Move or copy to…** opens a menu of the other lists. Arrow keys move through a menu, Enter picks, and Esc closes it.
 - **A playing track** can be copied but stays on its list. Stop it first to move it. Removing it stops it, as in the tab. **Clear** on a list asks first and won't clear one with a track playing.
-- **Undo.** Adds, moves, copies, removes, clears and score loads go into the same history as the tab's, with the same Undo strip. ⌘Z (Ctrl+Z) works in the drawer too.
+- **Undo.** Adds, moves, copies, removes, clears, score loads and updates from a deck go into the same history as the tab's, with the same Undo strip. ⌘Z (Ctrl+Z) works in the drawer too.
+- **Undo never cuts the music.** If undo or redo would take off a track that's playing, it tells you which deck and waits until you stop it. The step stays where it was. Each browser keeps its own history. If a score's list was changed from another browser after your edit to it, undoing yours would wipe out that change, so Music Deck drops your step and says so.
+- **Only the active GM edits the music lists**: the deck queues, the Battle deck, the Combat playlist and the scores. That covers adds, ＋⚔, moves, reorders, removes and clears, in the tab and in the Builder. Another GM gets a message saying so.
 
 **Scores in the Builder.** The **Scores** list under the Library shows each score with its counts, and **on A** or **on B** where it's loaded.
 
@@ -186,9 +188,9 @@ A **score** is a named set of music for one deck: a Calm list and a Tense list, 
 
 - **Save.** **Save Deck A as score…** or **Save Deck B as score…** keeps that deck's two queues under a name you type.
 - **Load.** **→ A** or **→ B** on a score's row replaces that deck's two queues with the score's lists, and Undo puts them back. A silent deck is cued on the first track of the queue the level asks for. A playing deck fades to that track with its own track fade, as Set Track does. A deck paused for a battle comes back on the score afterwards, from the first track of the queue for the level it returns to. Nothing else changes. A file that's gone is skipped, with one warning for the lot.
-- **Update.** Right-click a score › **Update from Deck A** or **B** overwrites it with that deck's queues.
+- **Update.** Right-click a score › **Update from Deck A** or **B** overwrites it with that deck's queues. Undo puts the score back as it was.
 - **Edit in Builder**, **Rename**, **Duplicate** and **Delete** are on the same menu. Delete asks first, and leaves the decks as they are.
-- **Score key.** Its settings pick a score and where it loads: deck A, deck B, or the deck you're not hearing, which follows the crossfader. Load the next score there and fade over. The key shows the score's name and lights while that score is on its deck. Editing that deck's queues by hand turns it off. If the score was deleted, the key says Deleted and flashes a warning when pressed.
+- **Score key.** Its settings pick a score and where it loads: deck A, deck B, or the deck you're not hearing, which follows the crossfader. Load the next score there and fade over. The key shows the score's name and lights while that score is on its deck. Editing that deck's queues by hand turns it off, and undoing that edit turns it back on. If the score was deleted, the key says Deleted and flashes a warning when pressed.
 
 Tension changes how Foundry and the Stream Deck plugin talk to each other, so the link protocol is now 12. Update the module and the plugin together. The plugin won't link to a module on another protocol.
 
