@@ -26,9 +26,13 @@ const nodes = new WeakMap<object, GainNode>();
 
 const isActiveGM = () => !!game.users.activeGM?.isSelf;
 
-/** Which Music Deck channel a playlist is. Phase 0 playlists only carry the older `deck` flag. */
+/**
+ * Which Music Deck channel a playlist is. Phase 0 playlists only carry the older `deck` flag. A deck's Tense queue
+ * carries only `tenseOf` (channels.ts), so it counts as that deck here while an older version of the module, which
+ * reads just `channel` and `deck`, sees an ordinary playlist and never mistakes it for the deck's own.
+ */
 export function channelOf(playlist: any): ChannelId | undefined {
-  return playlist?.getFlag?.(MODULE_ID, "channel") ?? playlist?.getFlag?.(MODULE_ID, "deck");
+  return playlist?.getFlag?.(MODULE_ID, "channel") ?? playlist?.getFlag?.(MODULE_ID, "deck") ?? playlist?.getFlag?.(MODULE_ID, "tenseOf");
 }
 
 

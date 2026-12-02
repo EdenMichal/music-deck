@@ -42,9 +42,9 @@ Foundry's **Check for Updates** finds new versions through the same URL.
    - **Ambient Dial** to another dial,
    - **SFX Dial** to dial 4,
    - **Scene Mix Dial**, if you want it, to a dial on another page, to mix stacked sound scenes,
-   - **SFX Pad**, **Auto-fade**, **Panic**, **Next Track**, **Set Track**, **Ambient Layer**, **Sound Scene** and **Scene Combo** to keys.
+   - **SFX Pad**, **Auto-fade**, **Panic**, **Next Track**, **Set Track**, **Ambient Layer**, **Sound Scene**, **Scene Combo**, **Tension** and **Score** to keys.
 
-   Each key's settings pick what it plays: the SFX Pad's sound, Set Track's track, Ambient Layer's layer, Sound Scene's scene and Scene Combo's scenes. Make the scenes in Foundry's Ambient tab first. Use more pages for more keys, such as a "Sounds" page of layer and scene keys.
+   Each key's settings pick what it plays: the SFX Pad's sound, Set Track's track, Ambient Layer's layer, Sound Scene's scene, Scene Combo's scenes, Tension's level, and Score's score and deck. Make the scenes in Foundry's Ambient tab first. Use more pages for more keys, such as a "Sounds" page of layer and scene keys.
 
 ### 3. Pair them (once per browser)
 
@@ -80,7 +80,7 @@ From then on, the GM's Foundry window links to the deck by itself whenever both 
 
 Put one track on a key, such as "Tavern Theme" or "Ambush". In the key's settings, pick the track from Foundry's Library. Your own playlists come first, then the folders in `Data/music/`, grouped by playlist or folder. The list arrives when Foundry links and follows the Library as it changes.
 
-- **Something is playing.** The deck that's playing fades from its track to this one, using the deck's own **Fade between tracks**. The track joins that deck's queue right after the one that was playing, so the queue carries on from there.
+- **Something is playing.** The deck that's playing fades from its track to this one, using the deck's own **Fade between tracks**. The track joins the queue that deck is playing from (its Calm or Tense queue) right after the one that was playing, so the queue carries on from there.
 - **The track is already on that deck.** The deck fades to that copy instead of adding another. If it's already playing, nothing happens.
 - **Nothing is playing.** The track starts on the deck you're hearing.
 - **During a battle.** The key works the **Battle deck** the same way and fades the battle music to this track. A and B stay paused where they were, so **Back to A/B** or the end of combat picks them up as usual.
@@ -136,6 +136,42 @@ The first time the GM opens a world after this change, Music Deck converts its o
 2. Music Deck › **Sound Scene**, with the sound scene, such as "Night Camp". Use a **Scene Combo** instead to play several scenes, such as "Night Camp" with "Thunderstorm".
 
 You can add more steps, such as an **SFX Pad** or **Auto-fade**. One press then sets the lights and fades in the sound, and if Foundry isn't open, the lights still change. You can't hold a Multi Action, so a Sound Scene inside one acts as a press. Use a plain Sound Scene key to stack scenes. A Scene Combo works the same inside a Multi Action as on its own key. For several scenes, use one Scene Combo rather than two Sound Scenes, because the second Sound Scene would switch away from the first.
+
+### Tension
+
+Tension is one level for the whole table: **Calm**, **Tense** or **Battle**. Scene layers and the music on decks A and B follow it, so one click can drop the birdsong and the travelling tune and bring in the wind, the wolves and the drums.
+
+- **The switch.** It sits under the status line at the top of the tab. The current level is filled, and each part has its icon and its word. A new world starts at Calm, and a reload keeps the level.
+- **Levels on a layer.** In the scene editor, each layer has three small buttons, C, T and B, for the levels it plays at. All three are on by default, so scenes made before Tension play as they always did. At least one stays on.
+- **A level change.** Every scene that's playing fades in its layers for the new level and fades out the rest, over the usual 2 seconds. Stacked scenes all follow it. General layers ignore the level. A scene with nothing at the new level stays on, and its layers come back with their level.
+- **The tag.** In the Ambient tab, a layer waiting for another level shows a dashed tag that names that level, such as "Tense". A layer you turned off yourself keeps its crossed-out look instead. Turn a waiting layer on with its toggle or its Ambient Layer key and it plays until the next level change. Then it follows its levels again, and its scene doesn't remember the change.
+- **Battle.** Begin Combat sets the level to Battle and remembers the level before, as long as **Combat auto-cue** is on. So do the Battle deck's ▶ and Play now. Battle on the switch brings in the Battle deck the same way. When the battle ends, the level goes back, so a fight that began at Tense ends at Tense. That covers the combat ending, its deletion and Back to A/B. Calm or Tense during a battle ends it, as Back to A/B does, at that level.
+- **Music.** Decks A and B each have two queues, a Calm queue and a Tense queue (see below). The Battle deck keeps its one queue. A macro or module can also listen for the `musicDeck.tension` hook, which gets the new level and the one before.
+- **Tension key.** Its setting picks Calm, Tense, Battle or Step. The key shows its level and lights while that level is on. Step flips between Calm and Tense, and from Battle it goes back to the level before. A Step key shows the level now and lights above Calm.
+- **Keyboard.** Configure Controls lists Tension: Calm, Tension: Tense and Tension: Battle, with no keys set.
+
+#### Two queues per deck
+
+Each of decks A and B has a **Calm queue**, the queue it always had, and a **Tense queue**. At Tense a deck plays from its Tense queue. At Calm, or when its Tense queue is empty, it plays from its Calm queue. A deck with an empty Tense queue works exactly as before at every level. Shuffle, Repeat and Repeat one belong to the deck, so both queues share them.
+
+- **See and edit either queue.** In the Music tab, under the Deck A / Deck B tabs, a switch shows **Calm queue** or **Tense queue**, each with its track count. The queue the deck plays from now is marked "now". Play now, Cue on the other deck, reordering, cues and remove all work on the queue you're looking at. Play now on the other queue switches the deck to it until the next level change.
+- **Fill a Tense queue.** ＋A and ＋B in the Library always add to the Calm queue. To add to a Tense queue, right-click a track in the Library and choose **Add to deck A, tense** or **Add to deck B, tense**. Right-click a folder or playlist for **Add all to deck A, tense** or **B**.
+- **A playing deck** fades from its track to the current track of the other queue, with the deck's own **Fade between tracks**. The track it leaves is paused where it was, so going back to that level resumes it at the same second.
+- **A cued, paused or silent deck** flips without a sound. It's now cued on the other queue's track. Nothing starts playing on a deck that was silent.
+- **On the deck card**, a gold **Tense** tag with an eye icon by the track's name says the deck is on its Tense queue.
+- **Battle.** Begin Combat brings in the Battle deck as before. A and B pause on the queue they were playing, and when the battle ends they resume on the queue of the level it goes back to. A fight that began at Tense resumes the Tense queues. Choose Calm during that fight and the decks come back on their Calm queues instead, in one fade.
+
+#### Scores
+
+A **score** is a named set of music for one deck: a Calm list and a Tense list, such as "Forest score" or "Tavern score". Scores live in the world, in the **Scores** section under the queue in the Music tab.
+
+- **Save.** **Save deck A as score…** or **Save deck B as score…** keeps that deck's two queues under a name you type.
+- **Load.** **→ A** or **→ B** on a score's row replaces that deck's two queues with the score's lists. A silent deck is cued on the first track of the queue the level asks for. A playing deck fades to that track with its own track fade, as Set Track does. A deck paused for a battle comes back on the score afterwards, from the first track of the queue for the level it returns to. Nothing else changes. A file that's gone is skipped, with one warning for the lot.
+- **Update.** Right-click a score › **Update from deck A** or **B** overwrites it with that deck's queues.
+- **Rename** and **Delete** are on the same menu. Delete asks first, and leaves the decks as they are.
+- **Score key.** Its settings pick a score and where it loads: deck A, deck B, or the deck you're not hearing, which follows the crossfader. Load the next score there and fade over. The key shows the score's name and lights while that score is on its deck. Editing that deck's queues by hand turns it off. If the score was deleted, the key says Deleted and flashes a warning when pressed.
+
+Tension changes how Foundry and the Stream Deck plugin talk to each other, so the link protocol is now 12. Update the module and the plugin together. The plugin won't link to a module on another protocol.
 
 ### Levels
 
@@ -193,6 +229,7 @@ This part is optional, for a GM who also runs [Pocket Bard](https://pocketbard.a
 |---|---|
 | The dials say **Foundry not connected** | Open the world as GM in Chrome or the Foundry app. If another GM is logged in, the status line says who's running the mixer, and only that GM's window links. |
 | A Sound Scene or Ambient Layer key flashes a warning | Foundry isn't linked, or someone deleted the key's scene or layer. Pick it again in the key's settings. |
+| A Score key says **Deleted** | Someone deleted its score in Foundry. Pick another in the key's settings. |
 | A Set Track key's list says **Connect Foundry first**, or misses new files | Open the world as GM so the link sends the list. New files in `Data/music/` show up after **Rescan** in the Library. |
 | The dials show a **code** | A browser is waiting to pair. Type the code in its Foundry dialog, or click **Pair deck** in the status line. |
 | Foundry says the module and plugin are **different versions** | Update both from the same [release](https://github.com/EdenMichal/music-deck/releases/latest). Update the module in Foundry and double-click the plugin's file, then reload Foundry. |

@@ -2,7 +2,11 @@
  * LocalDeck operations: a deck is a playlist of local files with a queue.
  * GM only. Every update passes render:false where nothing visible changes.
  */
-import { DECKS, currentSound, endModeOf, playlistFor, queueOf, trackName, type PlayMode } from "./channels";
+import {
+  DECKS, activeQueue, createdSounds, currentOn, currentSound, deckPlaylist, deckPlaylists, deckSound, endModeOf, playlistFor, queueOf, queuePlaylist,
+  trackName, type PlayMode,
+} from "./channels";
+import { QUEUES, levelChangePlan, resumeTarget, wantedQueue, type QueueId } from "./deck-queues";
 import type { DeckId, PlayDeck } from "./crossfader";
 import { MODULE_ID } from "./live-gain";
 import { afterEnd, insert, move, rewindUpdates, sortUpdates, type EndMode } from "./queue";
@@ -16,6 +20,7 @@ import { getMix } from "./live-gain";
 import { autofade } from "./mixer";
 import { oneAtATime, setTrackDeck, setTrackPlan } from "./set-track";
 import { battleId } from "./combat";
+import { tensionOf } from "./scenes";
 
 export const otherDeck = (deck: DeckId): DeckId => (deck === "A" ? "B" : "A");
 
@@ -46,13 +51,12 @@ export function registerDeckSettings(): void {
   });
 }
 
-/** Give both decks' playlists the fade from settings. Active GM only. */
+/** Give every deck playlist (both queues of A and B, and the Battle deck) the fade from settings. Active GM only. */
 export async function applyTrackFade(): Promise<void> {
   if (!game.users.activeGM?.isSelf) return;
   const ms = Math.round((game.settings.get(MODULE_ID, TRACK_FADE) as number) * 1000);
   for (const deck of [...DECKS, "battle"] as const) {
-    const p = playlistFor(deck);
-    if (p && (p.fade ?? 0) !== ms) await p.update({ fade: ms || null });
+    for (const p of deckPlaylists(deck)) if ((p.fade ?? 0) !== ms) await p.update({ fade: ms || null });
   }
 }
 
@@ -65,20 +69,73 @@ async function loadFirst(sound: any): Promise<void> {
   await Promise.race([sound.load().catch(() => undefined), new Promise(r => setTimeout(r, LOAD_WAIT_MS))]);
 }
 
+/** True while either of the deck's queues plays. */
 export function isPlaying(deck: PlayDeck): boolean {
-  return !!playlistFor(deck)?.playing;
+  return deckPlaylists(deck).some(p => p.playing);
 }
 
 async function setCurrent(deck: PlayDeck, soundId: string): Promise<void> {
-  await playlistFor(deck)?.setFlag(MODULE_ID, "current", soundId);
+  await setCurrentOn(deckPlaylist(deck), soundId);
+}
+
+async function setCurrentOn(p: any, soundId: string): Promise<void> {
+  if (p && p.getFlag(MODULE_ID, "current") !== soundId) await p.setFlag(MODULE_ID, "current", soundId);
+}
+
+/**
+ * The queues a deck is switching away from, while it does (playOn). A track that ends on one of them doesn't go on to
+ * the next (onDeckTrackEnd), so the queue the deck is leaving can't start again under the one it goes to.
+ */
+const leaving = new Map<any, number>();
+const markLeaving = (ps: readonly any[], by: 1 | -1) => {
+  for (const p of ps) {
+    const n = (leaving.get(p) ?? 0) + by;
+    if (n > 0) leaving.set(p, n);
+    else leaving.delete(p);
+  }
+};
+
+/**
+ * Play a track of one of the deck's queues. A track already playing on that queue fades out as it always has
+ * (Foundry's playlist fade); one playing on the deck's other queue fades out too, and is kept paused where it was,
+ * so going back to that queue resumes it. Either way the new track loads first, so the two crossfade.
+ * Only one queue of a deck plays: a track the other queue started during the switch (its track ended and Foundry
+ * went on to the next) fades out too once the switch is done.
+ */
+async function playOn(deck: PlayDeck, p: any, sound: any): Promise<void> {
+  const others = deckPlaylists(deck).filter(o => o !== p);
+  markLeaving(others, 1);
+  try {
+    const playing = others.filter(o => o.playing);
+    if (p.playing || playing.length) await loadFirst(sound);
+    await setCurrentOn(p, sound.id);
+    await Promise.all([p.playSound(sound), ...playing.map(o => fadeOutKeeping(o))]);
+    for (const o of others) for (const late of o.sounds.filter((s: any) => s.playing)) await fadeOutKeeping(o, late);
+  } finally {
+    markLeaving(others, -1);
+  }
+}
+
+/**
+ * Fade out what a queue is playing (or `sound` on it), with its playlist's fade, and keep where it was. Foundry cuts
+ * a sound that stops while it has a position, and a track resumed from a pause, scrubbed or brought back after a
+ * battle still has one while it plays. So the stop clears it (that fades), and the position is written just after:
+ * by then the sound is stopping, which a position no longer cuts short.
+ */
+async function fadeOutKeeping(p: any, sound: any = p.sounds.find((s: any) => s.playing)): Promise<void> {
+  if (!sound?.playing) return;
+  const at = sound.sound?.currentTime ?? sound.pausedTime ?? 0;
+  await sound.update({ playing: false, pausedTime: null });
+  await sound.update({ pausedTime: at });
+  await setCurrentOn(p, sound.id);
 }
 
 /** Start (or resume) the deck's current track. */
 export async function play(deck: PlayDeck): Promise<void> {
-  const p = playlistFor(deck);
+  const p = deckPlaylist(deck);
   const sound = currentSound(deck);
   if (!p || !sound) return;
-  await p.playSound(sound);
+  await playOn(deck, p, sound);
 }
 
 /**
@@ -86,10 +143,10 @@ export async function play(deck: PlayDeck): Promise<void> {
  * Not `stopAll()`: that keeps each sound's paused position, so the deck would still read "Paused".
  */
 export async function stop(deck: PlayDeck): Promise<void> {
-  const p = playlistFor(deck);
+  const p = deckPlaylist(deck);
   if (!p) return;
   const sound = currentSound(deck);
-  if (sound) await setCurrent(deck, sound.id);
+  if (sound) await setCurrentOn(p, sound.id);
   await rewind(p);
 }
 
@@ -109,9 +166,14 @@ async function rewind(p: any): Promise<void> {
   if (p.playing || sounds.length) await p.update({ playing: false, sounds });
 }
 
+/** Pause the deck where it is. The paused track becomes its queue's current one, so Play resumes it. */
 export async function pause(deck: PlayDeck): Promise<void> {
-  const sound = playlistFor(deck)?.sounds.find((s: any) => s.playing);
-  if (sound) await sound.update({ playing: false, pausedTime: sound.sound?.currentTime ?? 0 });
+  for (const p of deckPlaylists(deck)) {
+    const sound = p.sounds.find((s: any) => s.playing);
+    if (!sound) continue;
+    await sound.update({ playing: false, pausedTime: sound.sound?.currentTime ?? 0 });
+    await setCurrentOn(p, sound.id);
+  }
 }
 
 /** A track's length in seconds: its Sound's file (a CueSound's `duration` is the cue's), else the Library's. */
@@ -135,7 +197,7 @@ function seekCueOf(sound: any): Cue | null {
  * track (a drag that outlived its track). False when there's nothing to seek or its length isn't known.
  */
 export async function seek(deck: PlayDeck, seconds: number, soundId?: string): Promise<boolean> {
-  const p = playlistFor(deck);
+  const p = deckPlaylist(deck);
   const sound = currentSound(deck);
   const duration = trackDuration(sound);
   if (!p || !sound || (soundId && sound.id !== soundId) || !duration || !Number.isFinite(seconds)) return false;
@@ -149,9 +211,9 @@ export async function seek(deck: PlayDeck, seconds: number, soundId?: string): P
   }
   if (sound.playing) {
     update[`flags.${MODULE_ID}.seek`] = { at, cue: cue?.id ?? null, n: foundry.utils.randomID() } satisfies SeekRequest;
-  } else if (p.getFlag(MODULE_ID, "current") !== sound.id) {
+  } else {
     // As Pause does: the track you moved is the one Play resumes.
-    await setCurrent(deck, sound.id);
+    await setCurrentOn(p, sound.id);
   }
   await sound.update(update);
   return true;
@@ -159,7 +221,7 @@ export async function seek(deck: PlayDeck, seconds: number, soundId?: string): P
 
 /** Skip to the next track: plays it if the deck is playing, otherwise cues it. */
 export async function next(deck: PlayDeck): Promise<void> {
-  const p = playlistFor(deck);
+  const p = deckPlaylist(deck);
   const current = currentSound(deck);
   if (!p || !current) return;
   const nextId = afterEnd(p.playbackOrder, current.id, "loop");
@@ -169,18 +231,16 @@ export async function next(deck: PlayDeck): Promise<void> {
     await loadFirst(sound);
     await p.playSound(sound);
   }
-  else await setCurrent(deck, nextId);
+  else await setCurrentOn(p, nextId);
 }
 
-/** Make a track the deck's current one and play it. */
+/**
+ * Make a track the deck's current one and play it, on whichever queue has it. A track on the queue the deck isn't
+ * playing from takes over: the deck crossfades to it and plays from that queue until the next level change.
+ */
 export async function playTrack(deck: PlayDeck, soundId: string): Promise<void> {
-  const p = playlistFor(deck);
-  const sound = p?.sounds.get(soundId);
-  if (!sound) return;
-  // Switching on a playing deck: keep the current track going while this one loads, then crossfade.
-  if (p.playing) await loadFirst(sound);
-  await setCurrent(deck, soundId);
-  await p.playSound(sound);
+  const found = deckSound(deck, soundId);
+  if (found) await playOn(deck, found.playlist, found.sound);
 }
 
 /**
@@ -202,14 +262,15 @@ export const setTrack = oneAtATime(async (path: string, name?: string): Promise<
 async function setTrackOnce(path: string, name?: string): Promise<boolean> {
   const battle = battleId();
   const deck = setTrackDeck(battle !== null, getMix().fader, { A: isPlaying("A"), B: isPlaying("B") });
-  const p = playlistFor(deck);
+  const p = deckPlaylist(deck);
   if (!p) return true;
   const sounds = queueOf(p).map((s: any) => ({ id: s.id, path: s.path, playing: !!s.playing }));
   const cued = p.getFlag(MODULE_ID, "current");
   const plan = setTrackPlan(sounds, path, cued);
   if (plan.kind === "playing") return true;
   const combat = deck === "battle" ? combatPlan(getSheet(path)) : null;
-  const id = plan.kind === "switch" ? plan.id : await cuePath(deck, path, name, combat?.start.id, combat?.chain);
+  const queue = activeQueue(deck);
+  const id = plan.kind === "switch" ? plan.id : await cuePath(deck, path, name, combat?.start.id, combat?.chain, queue);
   const sound = id ? p.sounds.get(id) : undefined;
   if (!sound) return true;
   // As playTrack: on a playing deck, keep the current track going while this one loads, then crossfade.
@@ -218,21 +279,35 @@ async function setTrackOnce(path: string, name?: string): Promise<boolean> {
     // Combat ended (or began) during the load, so this deck isn't the one you hear: take the track back off it.
     if (plan.kind === "add") {
       await p.deleteEmbeddedDocuments("PlaylistSound", [sound.id]);
-      if (p.getFlag(MODULE_ID, "current") !== cued) await (cued ? setCurrent(deck, cued) : p.unsetFlag(MODULE_ID, "current"));
+      if (p.getFlag(MODULE_ID, "current") !== cued) await (cued ? setCurrentOn(p, cued) : p.unsetFlag(MODULE_ID, "current"));
     }
     return false;
   }
-  await setCurrent(deck, sound.id);
-  await p.playSound(sound);
+  await playOn(deck, p, sound);
   return true;
 }
 
-/** Add a file to a deck's queue, at the end or at `index`. Returns the new sound's id. */
+/** A queue of a deck: `queue` if given, else the one it plays from now. */
+const queueFor = (deck: PlayDeck, queue?: QueueId) => (queue ? queuePlaylist(deck, queue) : deckPlaylist(deck));
+
+/**
+ * The deck's loaded Score (score-deck.ts), kept on its Calm queue. A queue edited by hand no longer is that Score,
+ * so every edit here forgets it.
+ */
+export const SCORE_FLAG = "score";
+export async function forgetScore(deck: PlayDeck): Promise<void> {
+  const p = deck === "battle" ? undefined : playlistFor(deck);
+  if (p?.getFlag(MODULE_ID, SCORE_FLAG)) await p.unsetFlag(MODULE_ID, SCORE_FLAG);
+}
+
+/** Add a file to one of a deck's queues (its active one if none is given), at the end or at `index`. Returns the new sound's id. */
 export async function addTrack(
-  deck: PlayDeck, path: string, { index, name, cue, chain }: { index?: number; name?: string; cue?: string; chain?: CueChain } = {},
+  deck: PlayDeck, path: string,
+  { index, name, cue, chain, queue }: { index?: number; name?: string; cue?: string; chain?: CueChain; queue?: QueueId } = {},
 ): Promise<string | undefined> {
-  const p = playlistFor(deck);
+  const p = queueFor(deck, queue);
   if (!p) return undefined;
+  await forgetScore(deck);
   const data = trackData(path, name, cue);
   if (chain && data.flags) data.flags[MODULE_ID].chain = chain;
   const [created] = await p.createEmbeddedDocuments("PlaylistSound", [data]);
@@ -242,11 +317,11 @@ export async function addTrack(
 }
 
 /** Add many tracks to the end of a deck's queue, in order (Library "＋A all"). Returns their ids. */
-export async function addTracks(deck: PlayDeck, tracks: readonly { path: string; name: string }[]): Promise<string[]> {
-  const p = playlistFor(deck);
+export async function addTracks(deck: PlayDeck, tracks: readonly { path: string; name: string }[], queue?: QueueId): Promise<string[]> {
+  const p = queueFor(deck, queue);
   if (!p || !tracks.length) return [];
-  const created = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(t => trackData(t.path, t.name)));
-  const newIds = created.map((c: any) => c.id);
+  await forgetScore(deck);
+  const newIds = await createdSounds(p, tracks.map(t => trackData(t.path, t.name)));
   const ids = [...queueOf(p).map((s: any) => s.id).filter((id: string) => !newIds.includes(id)), ...newIds];
   await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(ids), { render: false });
   return newIds;
@@ -257,44 +332,50 @@ export async function addTracks(deck: PlayDeck, tracks: readonly { path: string;
  * if it's playing, the copy goes right after what's playing so it comes up next.
  */
 export async function cueOnOther(fromDeck: DeckId, soundId: string): Promise<void> {
-  const source = playlistFor(fromDeck)?.sounds.get(soundId);
+  const source = deckSound(fromDeck, soundId)?.sound;
   if (source) await cuePath(otherDeck(fromDeck), source.path, source.name, source.getFlag(MODULE_ID, "cue"));
 }
 
-export async function cuePath(deck: PlayDeck, path: string, name?: string, cue?: string, chain?: CueChain): Promise<string | undefined> {
-  const p = playlistFor(deck);
+/** Put a file on a deck's queue (its active one if none is given): next after what plays, or cued at the top. */
+export async function cuePath(deck: PlayDeck, path: string, name?: string, cue?: string, chain?: CueChain, queue?: QueueId): Promise<string | undefined> {
+  const q = queue ?? activeQueue(deck);
+  const p = queuePlaylist(deck, q);
   if (!p) return undefined;
   if (p.playing) {
     const at = queueOf(p).findIndex((s: any) => s.playing) + 1;
-    return addTrack(deck, path, { index: at, name, cue, chain });
+    return addTrack(deck, path, { index: at, name, cue, chain, queue: q });
   }
-  const id = await addTrack(deck, path, { index: 0, name, cue, chain });
-  if (id) await setCurrent(deck, id);
+  const id = await addTrack(deck, path, { index: 0, name, cue, chain, queue: q });
+  if (id) await setCurrentOn(p, id);
   return id;
 }
 
-export async function moveTrack(deck: PlayDeck, from: number, to: number): Promise<void> {
-  const p = playlistFor(deck);
+export async function moveTrack(deck: PlayDeck, from: number, to: number, queue?: QueueId): Promise<void> {
+  const p = queueFor(deck, queue);
   if (!p) return;
+  await forgetScore(deck);
   const ids = move(queueOf(p).map((s: any) => s.id), from, to);
   await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(ids));
 }
 
 export async function removeTrack(deck: PlayDeck, soundId: string): Promise<void> {
-  await playlistFor(deck)?.sounds.get(soundId)?.delete();
+  const found = deckSound(deck, soundId);
+  if (!found) return;
+  await forgetScore(deck);
+  await found.sound.delete();
 }
 
-/** "In order", "Shuffle once" or "Repeat this track". Repeat loops whatever track is current. */
+/** "In order", "Shuffle once" or "Repeat this track", for both of the deck's queues. Repeat loops whatever track is current. */
 export async function setPlayMode(deck: PlayDeck, mode: PlayMode): Promise<void> {
-  const p = playlistFor(deck);
-  if (!p) return;
   const { SEQUENTIAL, SHUFFLE } = CONST.PLAYLIST_MODES;
   const repeat = mode === "repeat";
-  await p.update({
-    mode: mode === "shuffle" ? SHUFFLE : SEQUENTIAL,
-    [`flags.${MODULE_ID}.playMode`]: mode,
-    sounds: p.sounds.map((s: any) => ({ _id: s.id, repeat })),
-  });
+  for (const p of deckPlaylists(deck)) {
+    await p.update({
+      mode: mode === "shuffle" ? SHUFFLE : SEQUENTIAL,
+      [`flags.${MODULE_ID}.playMode`]: mode,
+      sounds: p.sounds.map((s: any) => ({ _id: s.id, repeat })),
+    });
+  }
 }
 
 export async function setEndMode(deck: PlayDeck, end: EndMode): Promise<void> {
@@ -306,11 +387,20 @@ export async function setEndMode(deck: PlayDeck, end: EndMode): Promise<void> {
  * Returns true if we handled it: "stop" mode stops after the last track and cues the first.
  */
 export async function onDeckTrackEnd(playlist: any, sound: any): Promise<boolean> {
-  const deck = ([...DECKS, "battle"] as PlayDeck[]).find(d => playlistFor(d) === playlist);
-  if (!deck || endModeOf(deck) !== "stop") return false;
+  const deck = ([...DECKS, "battle"] as PlayDeck[]).find(d => deckPlaylists(d).includes(playlist));
+  if (!deck) return false;
+  if (leaving.has(playlist) || deckPlaylists(deck).some(o => o !== playlist && o.playing)) {
+    // The deck is switching to (or plays from) its other queue: this one stops here, cued on its next track for
+    // the way back, rather than starting it under the other queue's.
+    const next = afterEnd(playlist.playbackOrder, sound.id, endModeOf(deck)) ?? playlist.playbackOrder[0];
+    await playlist.stopSound(sound);
+    if (next) await setCurrentOn(playlist, next);
+    return true;
+  }
+  if (endModeOf(deck) !== "stop") return false;
   if (afterEnd(playlist.playbackOrder, sound.id, "stop") !== null) return false;
   await rewind(playlist);
-  await setCurrent(deck, playlist.playbackOrder[0]);
+  await setCurrentOn(playlist, playlist.playbackOrder[0]);
   return true;
 }
 
@@ -329,7 +419,7 @@ export function trackData(path: string, name?: string, cue?: string) {
 
 /** The deck's playing track, else its cued one. */
 function activeSound(deck: PlayDeck): any {
-  return playlistFor(deck)?.sounds.find((s: any) => s.playing) ?? currentSound(deck);
+  return currentSound(deck);
 }
 
 /**
@@ -346,8 +436,9 @@ export async function goToCue(deck: PlayDeck, ref: string | number, when?: CueWh
  * goToCue; going back to the whole file only works while it's stopped.
  */
 export async function setQueueCue(deck: PlayDeck, soundId: string, cueId: string | null): Promise<boolean> {
-  const sound = playlistFor(deck)?.sounds.get(soundId);
+  const sound = deckSound(deck, soundId)?.sound;
   if (!sound) return false;
+  await forgetScore(deck);
   if (cueId) return switchCue(sound, cueId);
   if (sound.playing) {
     ui.notifications.warn("Music Deck: stop the track first to play the whole file.");
@@ -390,4 +481,76 @@ export async function cueOnOtherAndFade(deck: DeckId, ref: string | number): Pro
   await playTrack(other, id);
   await autofade();
   return true;
+}
+
+/**
+ * The tension level changed (TENSION_HOOK, active GM): each of A and B that's playing from the other queue fades to
+ * the current track of the queue the level asks for, with the deck's own track fade. The track it leaves stays paused
+ * where it was, as that queue's current track. A deck that isn't playing needs nothing: its active queue follows the
+ * level by itself, cued on that queue's track. Nothing starts on a silent deck.
+ */
+export const followLevel = oneAtATime(async (): Promise<void> => {
+  for (const deck of DECKS) {
+    const calm = queuePlaylist(deck, "calm");
+    const tense = queuePlaylist(deck, "tense");
+    const plan = levelChangePlan(tensionOf(), {
+      calmTracks: calm?.sounds.size ?? 0,
+      tenseTracks: tense?.sounds.size ?? 0,
+      calmPlaying: !!calm?.playing,
+      tensePlaying: !!tense?.playing,
+    });
+    if (!plan) continue;
+    const to = plan.to === "calm" ? calm : tense;
+    const sound = currentOn(to);
+    if (sound) await playOn(deck, to, sound);
+  }
+});
+
+/**
+ * End of a battle: resume what it paused on a deck. On the same queue as before, the held track, where it paused.
+ * When the level came back to the deck's other queue (a battle begun at Tense that ends at Calm), that queue's own
+ * track instead, so the deck comes back on the right queue with one fade; unless the deck plays already.
+ */
+export async function resumeHeld(deck: DeckId, queue: QueueId, soundId: string): Promise<void> {
+  const held = queuePlaylist(deck, queue)?.sounds.get(soundId);
+  if (held?.playing) return;
+  const target = resumeTarget(queue, activeQueue(deck), !!held);
+  if (target === "held") await playOn(deck, queuePlaylist(deck, queue), held);
+  else if (target === "deck" && !isPlaying(deck)) await play(deck);
+}
+
+/**
+ * Replace both of a deck's queues (loading a Score, score-deck.ts). A silent, cued or paused deck is cued on the
+ * first track of the queue the level asks for. A playing deck fades to that track with its own track fade, as Set
+ * Track does, and the track it was playing goes once it has faded. Each queue is cued on its first track.
+ * Returns where the deck now waits: that queue, and its first track if it has one (a battle holding the deck resumes
+ * that instead of the track it held, combat.reholdDeck).
+ */
+export async function replaceQueues(
+  deck: DeckId, lists: Record<QueueId, readonly { path: string; name: string; cue?: string }[]>,
+): Promise<{ queue: QueueId; sound?: string }> {
+  const playing = deckPlaylists(deck).map(p => ({ p, s: p.sounds.find((x: any) => x.playing) })).find(x => x.s);
+  const firsts: Partial<Record<QueueId, string>> = {};
+  for (const q of QUEUES) {
+    const p = queuePlaylist(deck, q);
+    if (!p) continue;
+    const gone = p.sounds.filter((x: any) => x.id !== playing?.s.id).map((x: any) => x.id);
+    if (gone.length) await p.deleteEmbeddedDocuments("PlaylistSound", gone);
+    const ids = await createdSounds(p, lists[q].map(t => trackData(t.path, t.name, t.cue)));
+    if (ids.length) await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(ids), { render: false });
+    firsts[q] = ids[0];
+    if (ids[0]) await setCurrentOn(p, ids[0]);
+    else if (p.getFlag(MODULE_ID, "current")) await p.unsetFlag(MODULE_ID, "current");
+  }
+  const q = wantedQueue(tensionOf(), lists.tense.length);
+  const waits = { queue: q, ...(firsts[q] ? { sound: firsts[q] } : {}) };
+  if (!playing) return waits;
+  const target = queuePlaylist(deck, q);
+  const first = firsts[q] ? target?.sounds.get(firsts[q]) : undefined;
+  if (first) await playOn(deck, target, first);
+  // With nothing to go to, it fades out here (clearing any position, which would cut it).
+  else await playing.s.update({ playing: false, pausedTime: null });
+  // Already stopping (it fades out), so taking it off the queue doesn't cut it short.
+  await playing.s.delete();
+  return waits;
 }

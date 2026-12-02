@@ -16,6 +16,7 @@ colors:
   table-rose: "#ec8db6"
   online-teal: "#45c9cf"
   panic-red: "#f5625f"
+  tense-gold: "#f0c75e"
   ink-on-colour: "#111318"
 typography:
   title:
@@ -174,6 +175,9 @@ These four are a set. They match the Stream Deck plugin's key colours (`deck-plu
 ### Status
 - **Panic Red** (`panic-red`): Fade all / Panic and its strip, a muted channel's name and icon, battle music. Redder than SFX Coral on purpose, and always paired with an icon and a label so it never relies on hue.
 
+### Tension
+- **Tense Gold** (`tense-gold`): Tense in the Tension switch and the scene editor's T, the deck card's Tense tag, and the Tense queue in the Music tab. Battle uses Panic Red, as the Battle deck does, and Calm stays neutral (Readout Grey). The current level is filled with Ink on Colour text (11:1 on Tense Gold, 6:1 on Panic Red), and each part keeps its icon and word.
+
 ### Neutral
 - **Booth Black** (`booth-black`): the tab background.
 - **Console Panel** (`console-panel`): cards, rows on hover, pads, inputs, the segmented control.
@@ -241,6 +245,7 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 - **Shape:** Console Panel, 8px radius, a three-track grid: letter tile (26px), info, controls.
 - **Letter tile:** 28px. Filled in the deck colour with its letter in Ink on Colour while the players hear the deck; outlined (2px ring, letter in the deck colour) when the crossfader, mute or Panic has it off air. Fill versus outline is the colour-free cue.
 - **On air:** a small filled tag after the title while the deck is audible *and* playing, the way rekordbox marks the deck on air.
+- **Tense tag:** while the deck plays from (or is cued on) its Tense queue, a small Tense Gold tag right after the title: an eye icon and the word "Tense" in Ink on Colour, 11px 700. Icon and word, never the colour alone.
 - **Info:** title (14px 600, ellipsis), then a readout line (13px 500 tabular) led by a state glyph: playing (Lamp White, play glyph in the deck colour), paused (Readout Grey, pause glyph), cued (Booth Amber, dot glyph, "Cued · ready"), empty (Chrome Grey). Then a 4px progress bar in the deck colour.
 - **Fading out:** the title, bar and buttons dim with the crossfader (`--md-presence`); the letter tile and the readout never dim, so a faded deck stays readable.
 - **Controls:** 26px icon buttons (play/pause, next).
@@ -294,6 +299,11 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 ### Tabs and segmented control
 - **Tabs:** four equal columns, each with its channel's icon (music note, rain cloud, bell, folder) and label; Chrome Grey at rest, Lamp White 600 plus a 2px amber underline when on.
 - **Segmented control** (Deck A / Deck B queue, Playlists / Files): Console Panel trough, the selected half a Seam fill. Deck halves carry their letter key.
+- **Queue switch** (Calm queue / Tense queue, under the deck tabs): the same segmented control. Each half has its level's icon (feather, eye in Tense Gold), its name and its track count in Chrome Grey tabular. The queue the deck plays from now carries a small outlined "now" tag with a speaker icon. The Tense half, when shown, takes a 2px Tense Gold top rule, and the Tense queue's list a 2px Tense Gold rule down its left side, so you can tell which queue you're editing.
+
+### Scores list
+- A folding section under the queue (Section header, summary "3 scores"). Each row: the name (13px 600, ellipsis), its counts in Meta ("4 calm · 2 tense", plus "on A" while it's loaded there), and **→ A** / **→ B** chips in the decks' washes with full labels for assistive tech ("Load Forest score onto deck A"). Console Panel on hover. Right-click for Rename, Update from deck A or B, and Delete (which confirms).
+- Under the rows, two equal chips: "Save deck A as score…" and "Save deck B as score…". The empty list explains what a score is in one line.
 
 ### Sound banner (players)
 - Fixed at the top centre of the player's screen until their first click. Console Panel, 1px Booth Amber border, Banner float shadow, a muted-speaker icon in amber, 14px text.

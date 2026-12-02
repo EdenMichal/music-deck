@@ -403,3 +403,62 @@ export function trackItems(library: readonly LibraryTrack[]): { label: string; c
   }
   return [...groups].map(([label, children]) => ({ label, children }));
 }
+
+// ── Tension keys (protocol 12) ───────────────────────────────────────────────
+
+type TensionLevel = DeckState["tension"];
+
+export type TensionKeySettings = {
+  /** The level it sets, or "step": Calm and Tense flip, and from Battle it goes back to the level before. */
+  level?: TensionLevel | "step";
+};
+
+const LEVEL_NAMES: Record<TensionLevel, string> = { calm: "Calm", tense: "Tense", battle: "Battle" };
+
+/** What a Tension key sends: its level, or a step. */
+export const tensionKeyLevel = (settings: TensionKeySettings): TensionLevel | "step" =>
+  settings.level && (settings.level === "step" || settings.level in LEVEL_NAMES) ? settings.level : "step";
+
+/**
+ * A Tension key: the level's name, lit while it's the table's level. A Step key shows the level now, and lights
+ * while the table is above Calm.
+ */
+export function tensionKeyFace(view: LinkView, settings: TensionKeySettings): KeyFace {
+  const level = tensionKeyLevel(settings);
+  const now = view.status === "online" ? view.state?.tension : undefined;
+  if (level === "step") return now ? { title: LEVEL_NAMES[now], lit: now !== "calm", blink: false } : offlineFace("Tension");
+  return { title: LEVEL_NAMES[level], lit: now === level, blink: false };
+}
+
+// ── Score keys (protocol 12) ─────────────────────────────────────────────────
+
+export type ScoreKeySettings = {
+  /** The Score it loads. */
+  scoreId?: string;
+  /** Its name when last seen, for the face while Foundry is away. */
+  name?: string;
+  /** Deck A, deck B, or the deck you're not hearing. */
+  target?: "A" | "B" | "other";
+};
+
+/** Where a Score key loads: its setting, else the deck you're not hearing. */
+export const scoreKeyTarget = (settings: ScoreKeySettings): "A" | "B" | "other" =>
+  settings.target === "A" || settings.target === "B" ? settings.target : "other";
+
+/** The deck a target means now: "other" is the deck you're not hearing, judged from the crossfader. */
+export const scoreTargetDeck = (s: DeckState, target: "A" | "B" | "other"): DeckId =>
+  target === "other" ? (heardDeck(s) === "A" ? "B" : "A") : target;
+
+/**
+ * A Score key: the Score's name, lit while that Score is the one loaded on its target deck. A Score deleted in
+ * Foundry shows its name over "Deleted".
+ */
+export function scoreKeyFace(view: LinkView, settings: ScoreKeySettings): KeyFace {
+  if (!settings.scoreId) return offlineFace("Pick a\nscore");
+  const s = view.status === "online" ? view.state : null;
+  const live = s?.scores.find(x => x.id === settings.scoreId)?.name;
+  const name = live ?? settings.name ?? "Score";
+  if (s && !live) return offlineFace(`${keyLines(name).split("\n")[0]}\nDeleted`);
+  const deck = s ? s.decks.find(d => d.id === scoreTargetDeck(s, scoreKeyTarget(settings))) : undefined;
+  return { title: keyLines(name), lit: !!deck && deck.score === settings.scoreId, blink: false };
+}

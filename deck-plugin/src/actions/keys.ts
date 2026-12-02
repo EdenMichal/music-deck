@@ -1,6 +1,6 @@
 /**
  * Key actions: SFX Pad, Auto-fade, Panic, Deck Next, Set Track, Ambient Layer, Sound Scene, Scene Combo,
- * Go to Cue and Next Phase.
+ * Go to Cue, Next Phase, Tension and Score.
  */
 import {
   SingletonAction, type KeyAction, type KeyDownEvent, type KeyUpEvent, type SendToPluginEvent, type WillAppearEvent,
@@ -9,7 +9,8 @@ import {
 import streamDeck from "@elgato/streamdeck";
 import {
   comboKeyFace, comboSceneIds, cueKeyFace, cueKeyImage, fadeTarget, findKeyCue, keyDeck, nextPhaseFace, nextPhaseKeyCue,
-  stepKeyCue, trackItems, trackKeyFace, type ComboSettings, type CueKeySettings, type KeyFace, type TrackKeySettings,
+  scoreKeyFace, scoreKeyTarget, stepKeyCue, tensionKeyFace, tensionKeyLevel, trackItems, trackKeyFace, type ComboSettings,
+  type CueKeySettings, type KeyFace, type ScoreKeySettings, type TensionKeySettings, type TrackKeySettings,
 } from "../feedback";
 import { link } from "../plugin-link";
 
@@ -394,5 +395,59 @@ export class NextPhase extends FaceKey<Record<string, any>> {
   override onKeyDown(ev: KeyDownEvent): void {
     const known = !link.state || !!nextPhaseKeyCue(keyDeck(link.state).cue);
     if (!known || !link.send({ type: "combat.nextPhase" })) this.alert(ev.action);
+  }
+}
+
+/**
+ * Tension (protocol 12): sets the table's level, Calm, Tense or Battle, or steps between Calm and Tense. Battle brings
+ * in the Battle deck; Calm or Tense during a battle ends it. Lit while its level is the table's, as a Sound Scene key
+ * lights while its scene plays.
+ */
+export class Tension extends LinkedKey<TensionKeySettings> {
+  override readonly manifestId = `${UUID}.tension`;
+
+  async render(action: KeyAction<TensionKeySettings>, settings?: TensionKeySettings): Promise<void> {
+    const face = tensionKeyFace(link, settings ?? (await action.getSettings()));
+    await action.setState(face.lit ? 1 : 0);
+    await action.setTitle(face.title);
+  }
+
+  override onKeyDown(ev: KeyDownEvent<TensionKeySettings>): void {
+    if (!link.send({ type: "tension.set", level: tensionKeyLevel(ev.payload.settings) })) this.alert(ev.action);
+  }
+}
+
+/**
+ * Score (protocol 12): loads a Score onto deck A, deck B, or the deck you're not hearing. Its lists replace that
+ * deck's Calm and Tense queues; a playing deck fades to the first track. Lit while that Score is loaded on its deck.
+ */
+export class Score extends LinkedKey<ScoreKeySettings> {
+  override readonly manifestId = `${UUID}.score`;
+
+  async render(action: KeyAction<ScoreKeySettings>, settings?: ScoreKeySettings): Promise<void> {
+    const s = settings ?? (await action.getSettings());
+    // Keep the name for the face after a rename in Foundry, and while Foundry is away.
+    const live = link.state?.scores.find(x => x.id === s.scoreId)?.name;
+    if (live && live !== s.name) await action.setSettings({ ...s, name: live });
+    const face = scoreKeyFace(link, s);
+    await action.setState(face.lit ? 1 : 0);
+    await action.setTitle(face.title);
+  }
+
+  override onKeyDown(ev: KeyDownEvent<ScoreKeySettings>): void {
+    const s = ev.payload.settings;
+    // A Score deleted in Foundry: warn instead of doing nothing.
+    const known = !link.state || link.state.scores.some(x => x.id === s.scoreId);
+    if (!s.scoreId || !known || !link.send({ type: "score.load", scoreId: s.scoreId, target: scoreKeyTarget(s) })) this.alert(ev.action);
+  }
+
+  /** The property inspector's live dropdown (sdpi-select datasource="getScores"). */
+  override onSendToPlugin(ev: SendToPluginEvent<any, ScoreKeySettings>): void {
+    if ((ev.payload as { event?: string })?.event !== "getScores") return;
+    const items = link.state?.scores.map(x => ({ label: x.name, value: x.id })) ?? [];
+    streamDeck.ui.sendToPropertyInspector({
+      event: "getScores",
+      items: items.length ? items : [{ label: link.status === "online" ? "No scores yet: save one in Foundry's Music tab" : "Connect Foundry first", value: "", disabled: true }],
+    });
   }
 }

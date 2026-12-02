@@ -9,6 +9,7 @@ import { LIBRARY_HOOK, libraryScannedAt, scanLibrary } from "./library";
 import { deckTrackChoices } from "./library-sources";
 import { MIX_HOOK, MODULE_ID } from "./live-gain";
 import { CUE_PLAYING_HOOK } from "./cue-player";
+import { SCORES_HOOK } from "./score-deck";
 
 export type LinkStatus = "off" | "connecting" | "offline" | "pairing" | "connected";
 /** Fired with the new status whenever it changes. */
@@ -26,7 +27,7 @@ const LIBRARY_HOOKS = [
   "createPlaylist", "updatePlaylist", "deletePlaylist", "createPlaylistSound", "updatePlaylistSound", "deletePlaylistSound",
   "createFolder", "updateFolder", "deleteFolder", LIBRARY_HOOK,
 ];
-const DOC_HOOKS = ["updatePlaylist", "updatePlaylistSound", "createPlaylistSound", "deletePlaylistSound", CUE_PLAYING_HOOK, "musicDeck.cueSheets"];
+const DOC_HOOKS = ["updatePlaylist", "updatePlaylistSound", "createPlaylistSound", "deletePlaylistSound", CUE_PLAYING_HOOK, "musicDeck.cueSheets", SCORES_HOOK];
 
 let ws: WebSocket | null = null;
 let status: LinkStatus = "off";

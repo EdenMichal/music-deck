@@ -149,7 +149,7 @@ describe("protocol 8", () => {
 
   it("protocol 11: keeps the Battle deck's track file, so a Set Track key can light during a battle", () => {
     const state = {
-      fader: 0, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 1, battleVol: 0.3, fading: false,
+      fader: 0, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 1, battleVol: 0.3, fading: false, tension: "battle", scores: [],
       decks: [], ambient: { on: false, names: "", layers: [] }, sfx: [], scenes: [], scenesOn: [],
       battleDeck: { track: "Storm", path: "music/storm.ogg", playing: true, cue: null },
     };

@@ -47,7 +47,7 @@ export type SocketMessage = z.infer<typeof SocketMessageSchema>;
 
 export const DECK_PORT = 31420;
 /** Bump when either side's messages change shape; the plugin refuses a mismatched module. */
-export const DECK_PROTOCOL = 11;
+export const DECK_PROTOCOL = 12;
 
 /** WebSocket close codes the plugin uses. */
 export const CLOSE = {
@@ -58,6 +58,12 @@ export const CLOSE = {
 } as const;
 
 const DeckIdSchema = z.enum(["A", "B"]);
+/** The table's tension level (protocol 12). */
+export const TensionLevelSchema = z.enum(["calm", "tense", "battle"]);
+/** Which of a deck's two queues it plays from (protocol 12). */
+export const QueueSchema = z.enum(["calm", "tense"]);
+/** Where a Score key loads its Score (protocol 12): deck A, deck B, or the deck you're not hearing. */
+export const ScoreTargetSchema = z.enum(["A", "B", "other"]);
 const delta = () => z.number().check(z.gte(-1), z.lte(1));
 
 const CueWhenSchema = z.enum(["now", "loopEnd"]);
@@ -78,9 +84,13 @@ export const DeckStateSchema = z.object({
   fading: z.boolean(),
   /**
    * `cue` (protocol 5): the track's cues, if its file has any (track editor). `path` (protocol 8): the
-   * track's file, so a Set Track key knows when its track plays.
+   * track's file, so a Set Track key knows when its track plays. Protocol 12: `queue`, the queue it plays from;
+   * `hasTense`, whether its Tense queue has tracks; `score`, the id of the Score loaded on it, if any.
    */
-  decks: z.array(z.object({ id: DeckIdSchema, track: z.nullable(z.string()), path: z.nullable(z.string()), playing: z.boolean(), cue: z.nullable(DeckCueSchema) })),
+  decks: z.array(z.object({
+    id: DeckIdSchema, track: z.nullable(z.string()), path: z.nullable(z.string()), playing: z.boolean(), cue: z.nullable(DeckCueSchema),
+    queue: QueueSchema, hasTense: z.boolean(), score: z.nullable(z.string()),
+  })),
   /** `layers`: every ambient layer, for the Ambient Layer keys (protocol 3), with the scene that owns it, if any. */
   ambient: z.object({ on: z.boolean(), names: z.string(), layers: z.array(z.object({ id: z.string(), name: z.string(), on: z.boolean(), scene: z.optional(z.string()) })) }),
   /** `playing`: for the SFX Dial's strip (protocol 4). */
@@ -93,6 +103,10 @@ export const DeckStateSchema = z.object({
    * `path` (protocol 11): its track's file, so a Set Track key lights while its track plays there.
    */
   battleDeck: z.nullable(z.object({ track: z.nullable(z.string()), path: z.nullable(z.string()), playing: z.boolean(), cue: z.nullable(DeckCueSchema) })),
+  /** The table's tension level (protocol 12), for the Tension keys. */
+  tension: TensionLevelSchema,
+  /** Every Score (protocol 12), for the Score key's picker and face. */
+  scores: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 
 export type DeckState = z.infer<typeof DeckStateSchema>;
@@ -168,6 +182,16 @@ export const PluginMessageSchema = z.discriminatedUnion("type", [
    * it's there already; during a battle, that's the Battle deck. `name` is how the key's picker named it.
    */
   z.object({ type: z.literal("track.set"), path: z.string().check(z.minLength(1)), name: z.optional(z.string()) }),
+  /**
+   * A Tension key (protocol 12): set the table's level. Battle brings in the Battle deck; Calm or Tense during a
+   * battle ends it. "step" flips Calm and Tense, and from Battle goes back to the level before the battle.
+   */
+  z.object({ type: z.literal("tension.set"), level: z.union([TensionLevelSchema, z.literal("step")]) }),
+  /**
+   * A Score key (protocol 12): load a Score onto deck A, deck B, or the deck you're not hearing ("other", judged from
+   * the crossfader). Its lists replace that deck's Calm and Tense queues.
+   */
+  z.object({ type: z.literal("score.load"), scoreId: z.string().check(z.minLength(1)), target: ScoreTargetSchema }),
 ]);
 
 export type PluginMessage = z.infer<typeof PluginMessageSchema>;

@@ -21,6 +21,9 @@
   --md-table: #ec8db6;
   --md-online: #45c9cf;
   --md-danger: #f5625f;
+  /* Tension: Tense has its own colour; Battle is the Battle deck's (--md-danger); Calm stays neutral. */
+  --md-tense: #f0c75e;
+  --md-battle: var(--md-danger);
   --md-ink: #111318;
   --md-a-wash: rgba(111, 177, 232, .28);
   --md-b-wash: rgba(197, 139, 232, .28);
@@ -43,6 +46,8 @@
   padding: 0;
   scrollbar-color: var(--md-line) transparent;
 }
+/* The tab takes focus on a click, for ⌘Z; it isn't a control, so it shows no ring. */
+.music-deck-tab.md-deck-view:focus { outline: none; }
 .music-deck-tab.md-deck-view [hidden] { display: none !important; }
 .music-deck-tab.md-deck-view ::selection { background: rgba(224, 166, 90, .35); color: var(--md-text); }
 .music-deck-tab.md-deck-view button { font: inherit; color: inherit; line-height: 1.2; }
@@ -291,6 +296,13 @@
 .md-deck-view .md-scene-sum { margin-left: auto; color: var(--md-muted); font-size: var(--md-fs-meta); white-space: nowrap; }
 .md-deck-view .md-general .md-scene-sum { margin-left: 0; white-space: normal; }
 .md-deck-view .md-general .md-scene-sum strong { color: var(--md-text-2); font-weight: 600; }
+/* A scene layer waiting for another tension level: muted, not crossed out, with a dashed tag naming its levels. */
+.md-deck-view .md-layer .md-name { display: flex; align-items: center; gap: 6px; }
+.md-deck-view .md-layer .md-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.md-deck-view .md-layer.is-waiting:not(.on) .md-name-text { color: var(--md-muted); }
+.md-deck-view .md-wait { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0 6px; min-height: 18px; border-radius: 4px; border: 1px dashed var(--md-muted); color: var(--md-text-2); font-size: var(--md-fs-label); font-weight: 600; line-height: 16px; text-decoration: none; }
+.md-deck-view .md-wait i { font-size: 9px; }
+.md-deck-view .md-layer.on .md-wait { border-style: solid; color: var(--md-text); }
 .md-deck-view .md-layer .md-follows { display: grid; place-items: center; width: 24px; color: var(--md-muted); font-size: 10px; }
 .md-deck-view .md-layer.is-off:not(.on) .md-name { color: var(--md-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--md-muted) 60%, transparent); }
 .md-deck-view .md-general-src { margin-left: 6px; color: var(--md-amb); }
@@ -408,7 +420,7 @@
 .md-scene-editor .md-ed-name input { flex: 1; }
 .md-scene-editor .md-ed-hint { font-size: 12px; line-height: 1.4; color: var(--md-text-2); margin: 8px 0; }
 .md-scene-editor .md-ed-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
-.md-scene-editor .md-ed-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 40px 26px; gap: 8px; align-items: center; padding: 5px 4px 5px 9px; border-radius: 6px; background: var(--md-panel); }
+.md-scene-editor .md-ed-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 90px 40px 26px; gap: 8px; align-items: center; padding: 5px 4px 5px 9px; border-radius: 6px; background: var(--md-panel); }
 .md-scene-editor .md-ed-sound { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--md-text); }
 .md-scene-editor .md-ed-sound i { color: var(--md-amb); width: 14px; text-align: center; }
 .md-scene-editor .md-ed-row output { font-size: 13px; text-align: right; color: var(--md-text-2); font-variant-numeric: tabular-nums; }
@@ -425,6 +437,55 @@
 .md-scene-editor .md-ed-results li small { color: var(--md-muted); white-space: nowrap; }
 .md-scene-editor .md-ed-results li.md-ed-none { cursor: default; color: var(--md-text-2); font-size: 12px; }
 .md-scene-editor .md-ed-results li.md-ed-none:hover { background: none; }
+
+/* Tension (Calm, Tense, Battle): a three-part switch under the status line. The current one is filled, and each
+   keeps its icon and word, so the level never rests on colour alone. Ink on the Tense and Battle fills is over 5:1. */
+.md-deck-view .md-tension { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.md-deck-view .md-tension-label { flex: none; margin-right: 2px; color: var(--md-muted); font-size: var(--md-fs-label); font-weight: 600; letter-spacing: .02em; }
+.md-deck-view .md-tension-btn { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: auto; min-height: 26px; padding: 2px 6px; border: 1px solid var(--md-line); border-radius: 6px; background: transparent; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.md-deck-view .md-tension-btn span { overflow: hidden; text-overflow: ellipsis; }
+.md-deck-view .md-tension-btn i { font-size: 11px; }
+.md-deck-view .md-tension-btn.tense i { color: var(--md-tense); }
+.md-deck-view .md-tension-btn.battle i { color: var(--md-battle); }
+.md-deck-view .md-tension-btn:hover { background: var(--md-line); color: var(--md-text); }
+.md-deck-view .md-tension-btn:focus-visible { outline: 2px solid var(--md-accent); outline-offset: 1px; }
+.md-deck-view .md-tension-btn.on { color: var(--md-ink); border-color: transparent; font-weight: 700; }
+.md-deck-view .md-tension-btn.on i { color: inherit; }
+.md-deck-view .md-tension-btn.calm.on { background: var(--md-text-2); }
+.md-deck-view .md-tension-btn.tense.on { background: var(--md-tense); }
+.md-deck-view .md-tension-btn.battle.on { background: var(--md-battle); }
+
+/* Two queues per deck. The deck card's "Tense" tag sits by the track's name: icon and word on the Tense fill, never
+   colour alone. The Music tab's queue switch marks the queue the deck plays from now with "now", and the Tense
+   queue's pressed state takes the Tense colour as a top rule. */
+.md-deck-view .md-tense-tag { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 16px; color: var(--md-ink); background: var(--md-tense); }
+.md-deck-view .md-tense-tag i { font-size: 9px; }
+.md-deck-view .md-qswitch button { font-size: var(--md-fs-meta); }
+.md-deck-view .md-qswitch .md-q-tense i { color: var(--md-tense); }
+.md-deck-view .md-qswitch .md-q-tense.on { box-shadow: inset 0 2px 0 var(--md-tense); }
+.md-deck-view .md-q-count { color: var(--md-muted); font-variant-numeric: tabular-nums; }
+.md-deck-view .md-q-now { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text); box-shadow: inset 0 0 0 1px var(--md-muted); }
+.md-deck-view .md-q-now i { font-size: 8px; }
+.md-deck-view .md-queue-tense { box-shadow: inset 2px 0 0 var(--md-tense); }
+
+/* Scores: a folding list under the queue. A row is the name, its counts, and → A / → B in the decks' colours. */
+.md-deck-view .md-scores-sec { margin-top: 10px; }
+.md-deck-view .md-scores-icon { color: var(--md-accent); }
+.md-deck-view .md-scores { list-style: none; margin: 0; padding: 0; }
+.md-deck-view .md-score { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 4px; border-radius: 6px; }
+.md-deck-view .md-score:hover { background: var(--md-panel); }
+.md-deck-view .md-score .md-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--md-fs-body); font-weight: 600; }
+.md-deck-view .md-score .md-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md-deck-view .md-score-save { display: flex; gap: 6px; margin-top: 6px; }
+.md-deck-view .md-score-save .md-chip { flex: 1 1 0; justify-content: center; }
+
+/* The scene editor's C, T and B on each layer: the levels it plays at. All on is the default. */
+.md-scene-editor .md-ed-at { display: inline-flex; gap: 2px; }
+.md-scene-editor .md-ed-lv { width: 22px; height: 22px; min-height: 0; padding: 0; line-height: 1; border: 1px solid var(--md-line); border-radius: 4px; background: transparent; color: var(--md-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
+.md-scene-editor .md-ed-lv[aria-pressed=true] { background: var(--md-text-2); border-color: transparent; color: var(--md-ink); }
+.md-scene-editor .md-ed-lv.tense[aria-pressed=true] { background: var(--md-tense); }
+.md-scene-editor .md-ed-lv.battle[aria-pressed=true] { background: var(--md-battle); }
+.md-scene-editor .md-ed-lv:focus-visible { outline: 2px solid var(--md-accent); outline-offset: 1px; }
 
 /* Motion: one quiet pulse for the loudest pending state, nothing for people who asked for less. */
 @media (prefers-reduced-motion: no-preference) {

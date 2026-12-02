@@ -48,6 +48,6 @@
   {{/each}}
   {{/each}}
   {{#if more}}<li class="md-empty">{{more}} more. Narrow your search.</li>{{/if}}
-  {{#if empty}}<li class="md-empty">{{#if emptyFiles}}No music yet. Put audio files in <code>Data/music/</code>, then press Rescan.{{else}}No playlists of your own yet. Make them in the Classic playlists view, or switch to Files.{{/if}}</li>{{/if}}
+  {{#if empty}}<li class="md-empty">{{#if scanning}}Looking for music in <code>Data/music/</code>…{{else if emptyFiles}}No music yet. Put audio files in <code>Data/music/</code>, then press Rescan.{{else}}No playlists of your own yet. Make them in the Classic playlists view, or switch to Files.{{/if}}</li>{{/if}}
   {{#if noMatch}}<li class="md-empty">No tracks match.</li>{{/if}}
 </ol>

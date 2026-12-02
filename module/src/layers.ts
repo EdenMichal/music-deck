@@ -9,7 +9,9 @@ import type { ChannelId } from "./crossfader";
 import { nodeFor, tracksFor } from "./library-sources";
 import { MODULE_ID } from "./live-gain";
 import { measureLater } from "./match";
-import { oneAtATime, rememberLayer, reviveScenesOf } from "./scenes";
+import {
+  HELD_FLAG, RESUME_SCENES_FLAG, ambientResume, heldOf, oneAtATime, rememberLayer, reviveScenesOf, scenesOf, scenesPlaying, waitsForLevel,
+} from "./scenes";
 import { getSheet } from "./cue-sheets";
 import { cueLabel, findCue } from "./cues";
 
@@ -35,7 +37,9 @@ export async function addToChannel(
 
 /**
  * Turn a layer on or off. A scene's layer is remembered that way by its scene, for the next time you play it.
- * Runs in turn with scene commands (see oneAtATime), so it acts on the layers as they are after them.
+ * A layer waiting for another tension level is the exception: it plays (or stops) by hand until the next level
+ * change, and its scene doesn't remember it. Runs in turn with scene commands (see oneAtATime), so it acts on the
+ * layers as they are after them.
  */
 export function toggleLayer(soundId: string): Promise<void> {
   return oneAtATime(async () => {
@@ -44,8 +48,9 @@ export function toggleLayer(soundId: string): Promise<void> {
     if (!sound) return;
     const on = !sound.playing;
     if (on) reviveScenesOf([soundId], p);
+    const byHand = waitsForLevel(soundId, p);
     await (on ? p.playSound(sound) : p.stopSound(sound));
-    await rememberLayer(soundId, on);
+    if (!byHand) await rememberLayer(soundId, on);
   });
 }
 
@@ -55,7 +60,11 @@ export function setLayerLevel(soundId: string, input: number): void {
   sound?.debounceVolume(input);
 }
 
-/** Pause all layers, remembering which were on; tap again to bring those back. Runs in turn with scene commands. */
+/**
+ * Pause all layers, remembering which were on and which scenes; tap again to bring those back. The scenes come back
+ * with what they play at the level by then, so a level change while the layers are paused is heard on the tap.
+ * Runs in turn with scene commands.
+ */
 export function toggleAmbient(): Promise<void> {
   return oneAtATime(pauseOrResumeAmbient);
 }
@@ -65,13 +74,21 @@ async function pauseOrResumeAmbient(): Promise<void> {
   if (!p) return;
   const on = p.sounds.filter((s: any) => s.playing).map((s: any) => s.id);
   if (on.length) {
-    await p.update({ playing: false, [`flags.${MODULE_ID}.resume`]: on, sounds: on.map((_id: string) => ({ _id, playing: false })) });
+    // Every scene goes quiet, so none is held at this tension level any more; the tap brings them back.
+    await p.update({
+      playing: false, [`flags.${MODULE_ID}.resume`]: on, [`flags.${MODULE_ID}.${HELD_FLAG}`]: [],
+      [`flags.${MODULE_ID}.${RESUME_SCENES_FLAG}`]: scenesPlaying(scenesOf(p), on, heldOf(p)),
+      sounds: on.map((_id: string) => ({ _id, playing: false })),
+    });
     return;
   }
-  const resume: string[] = (p.getFlag(MODULE_ID, "resume") ?? []).filter((id: string) => p.sounds.has(id));
-  const ids = resume.length ? resume : p.sounds.map((s: any) => s.id);
-  reviveScenesOf(ids, p);
-  if (ids.length) await p.update({ playing: true, sounds: ids.map((_id: string) => ({ _id, playing: true })) });
+  const { start, held } = ambientResume(p);
+  reviveScenesOf(start, p);
+  if (!start.length && !held.length) return;
+  await p.update({
+    playing: start.length > 0, [`flags.${MODULE_ID}.${HELD_FLAG}`]: held, [`flags.${MODULE_ID}.${RESUME_SCENES_FLAG}`]: [],
+    sounds: start.map((_id: string) => ({ _id, playing: true })),
+  });
 }
 
 export function ambientPlaying(): boolean {

@@ -3,7 +3,7 @@
  * Runs on the active GM's client only, behind the deck link (deck-client.ts).
  */
 import type { DeckCommand, DeckState } from "../../shared/protocol";
-import { DECKS, currentSound, playlistFor, queueOf, trackName } from "./channels";
+import { DECKS, activeQueue, currentSound, playlistFor, queueOf, queuePlaylist, trackName } from "./channels";
 import type { DeckId, PlayDeck } from "./crossfader";
 import { inBattle } from "./combat";
 import * as decks from "./decks";
@@ -15,6 +15,8 @@ import { cueLabel, deckCueState } from "./cues";
 import { colorOf } from "./ui/editor-model";
 import * as mixer from "./mixer";
 import * as scenes from "./scenes";
+import { setTension } from "./tension";
+import { loadScore, loadedScore, scoreList } from "./score-deck";
 
 /** The deck you're hearing more of; a dial's "next" skips on this one. */
 export const heardDeck = (fader: number): DeckId => (fader < 0.5 ? "A" : "B");
@@ -43,7 +45,9 @@ export function deckState(): DeckState {
   return {
     ...getMix(),
     fading: mixer.isFading(),
-    decks: DECKS.map(id => ({ id, ...deckEntry(id) })),
+    decks: DECKS.map(id => ({
+      id, ...deckEntry(id), queue: activeQueue(id), hasTense: !!queuePlaylist(id, "tense")?.sounds.size, score: loadedScore(id),
+    })),
     ambient: {
       on: layers.ambientPlaying(),
       names: layerList.filter((s: any) => s.playing).map((s: any) => s.name).join(" · "),
@@ -53,6 +57,8 @@ export function deckState(): DeckState {
     scenes: scenes.scenesOf().map(({ id, name }) => ({ id, name })),
     scenesOn: scenes.activeScenes(),
     battleDeck: heard() === "battle" ? deckEntry("battle") : null,
+    tension: scenes.tensionOf().level,
+    scores: scoreList(),
   };
 }
 
@@ -88,5 +94,7 @@ export async function runCommand(cmd: DeckCommand): Promise<void> {
     case "cue.prev": await decks.stepDeckCue(cmd.deck ?? heard(), -1); return;
     case "combat.nextPhase": await decks.nextPhase(); return;
     case "track.set": await decks.setTrack(cmd.path, cmd.name); return;
+    case "tension.set": await setTension(cmd.level); return;
+    case "score.load": await loadScore(cmd.scoreId, cmd.target); return;
   }
 }

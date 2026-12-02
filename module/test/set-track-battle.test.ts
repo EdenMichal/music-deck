@@ -19,6 +19,15 @@ vi.mock("../src/channels", () => ({
     const p = fake.playlists[deck];
     return p?.sounds.get(p.flags.current) ?? p?.sounds[0];
   },
+  // One queue per deck here: the Calm one, as before decks had a Tense queue.
+  activeQueue: () => "calm",
+  deckPlaylist: (deck: string) => fake.playlists[deck],
+  deckPlaylists: (deck: string) => [fake.playlists[deck]].filter(Boolean),
+  queuePlaylist: (deck: string, queue: string) => (queue === "calm" ? fake.playlists[deck] : undefined),
+  deckSound: (deck: string, id: string) => {
+    const sound = fake.playlists[deck]?.sounds.get(id);
+    return sound && { playlist: fake.playlists[deck], sound };
+  },
   endModeOf: () => "loop",
   trackName: (path: string) => path.split("/").pop()!.replace(/\.[^.]+$/, ""),
 }));

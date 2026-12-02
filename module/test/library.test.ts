@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderOf, foldersIn, searchTracks, toTrack } from "../src/library";
+import { folderOf, foldersIn, libraryScanning, scanLibrary, searchTracks, toTrack } from "../src/library";
 import { trackName } from "../src/channels";
 
 const tracks = [
@@ -49,5 +49,26 @@ describe("searchTracks", () => {
 
   it("sorts by name", () => {
     expect(searchTracks(tracks, "", "Tavern").map(t => t.name)).toEqual(["Hearth and Ale", "quiet inn"]);
+  });
+});
+
+describe("scanLibrary", () => {
+  it("says it is scanning until the scan is done, and a second ask joins the running scan", async () => {
+    let browses = 0;
+    let finish!: () => void;
+    const held = new Promise<void>(r => { finish = r; });
+    (globalThis as any).CONST = { AUDIO_FILE_EXTENSIONS: { ogg: "audio/ogg" } };
+    (globalThis as any).Hooks = { callAll: () => {} };
+    (globalThis as any).foundry = { applications: { apps: { FilePicker: { implementation: {
+      browse: async () => { browses++; await held; return { files: ["music/a.ogg"], dirs: [] }; },
+      createDirectory: async () => {},
+    } } } } };
+    const first = scanLibrary();
+    const second = scanLibrary();
+    expect(libraryScanning()).toBe(true);
+    finish();
+    expect(await first).toEqual(await second);
+    expect(browses).toBe(1);
+    expect(libraryScanning()).toBe(false);
   });
 });

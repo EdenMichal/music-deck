@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "Music Deck",
-  "Version": "0.11.0.0",
+  "Version": "0.12.0.0",
   "Author": "EdenMichal",
   "Description": "Crossfade two music decks, switch track cues, ride the ambient level and fire SFX in Foundry VTT from your Stream Deck+.",
   "UUID": "com.edenmichal.musicdeck",
@@ -336,6 +336,52 @@
         },
         {
           "Image": "imgs/actions/phase-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ],
+      "DisableAutomaticStates": true
+    },
+    {
+      "Name": "Tension",
+      "UUID": "com.edenmichal.musicdeck.tension",
+      "Icon": "imgs/actions/tension-list",
+      "Tooltip": "Sets the table's tension: Calm, Tense or Battle, or Step between Calm and Tense. Scene layers follow it. Battle brings in the Battle deck. Lights while its level is on.",
+      "PropertyInspectorPath": "ui/tension.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/tension",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/tension-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ],
+      "DisableAutomaticStates": true
+    },
+    {
+      "Name": "Score",
+      "UUID": "com.edenmichal.musicdeck.score",
+      "Icon": "imgs/actions/score-list",
+      "Tooltip": "Loads a score onto deck A, deck B, or the deck you're not hearing: its Calm and Tense lists replace that deck's two queues. A playing deck fades to the first track. Lights while that score is on its deck.",
+      "PropertyInspectorPath": "ui/score.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/score",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/score-on",
           "TitleAlignment": "bottom",
           "FontSize": 11
         }

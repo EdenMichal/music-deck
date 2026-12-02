@@ -1,20 +1,24 @@
 /**
  * Builds the template data for the Music Deck tab from the playlists, the mix and the library.
  */
-import { DECKS, currentSound, endModeOf, playModeOf, playlistFor, queueOf } from "../channels";
+import { DECKS, activeQueue, currentOn, currentSound, deckPlaylist, endModeOf, playModeOf, playlistFor, queueOf, queuePlaylist } from "../channels";
+import { QUEUES, QUEUE_NAMES, type QueueId } from "../deck-queues";
+import { loadedScore, scoresOf } from "../score-deck";
+import { scoreCounts } from "../scores";
 import { channelGains, type DeckId, type PlayDeck } from "../crossfader";
 import { otherDeck, trackDuration } from "../decks";
 import { linkStatus } from "../deck-client";
 import { ambientPlaying, randomSource } from "../layers";
 import { battleDeck, battleSource, combatBattle, inBattle } from "../combat";
 import { followsFolder, generalSource, generalSourceName } from "../general";
-import { cachedDuration, libraryScannedAt, previewingPath } from "../library";
+import { cachedDuration, libraryScannedAt, libraryScanning, previewingPath } from "../library";
 import { libraryRoot, tracksFor } from "../library-sources";
 import { findNode, searchUnder, trail, type LibFolder, type LibSource, type LibTrack } from "../library-tree";
 import { getMix } from "../live-gain";
 import { fadeSeconds } from "../mixer";
 import { hearingSummary, playMode, playersHearing } from "../players";
-import { activeScene, activeScenes, groupLayers, scenesOf } from "../scenes";
+import { activeScene, activeScenes, groupLayers, scenesOf, tensionOf } from "../scenes";
+import { LEVELS, LEVEL_NAMES, playsAt, waitLabel, type TensionLevel, type TensionState } from "../tension-level";
 import { getSheet } from "../cue-sheets";
 import { pendingCue, playingCueOf } from "../cue-player";
 import { colorOf } from "./editor-model";
@@ -25,6 +29,8 @@ export type View = "music" | "ambient" | "sfx" | "library";
 export interface UiState {
   view: View;
   queue: DeckId;
+  /** Which of that deck's queues the Music tab shows; none: the one it plays from now. */
+  list?: QueueId;
   query: string;
   /** Library: which source, and the folder or playlist you're in ("" = the top). */
   source: LibSource;
@@ -43,8 +49,8 @@ export function saveSource(source: LibSource): void {
   try { localStorage.setItem(SOURCE_KEY, source); } catch { /* private window: just don't remember */ }
 }
 
-/** Which parts of the tab the GM has folded away: the Volumes, Decks and Battle deck sections, and the tab's list (view). */
-export type Fold = "volumes" | "decks" | "battle" | "view";
+/** Which parts of the tab the GM has folded away: the Volumes, Decks, Battle deck and Scores sections, and the tab's list (view). */
+export type Fold = "volumes" | "decks" | "battle" | "scores" | "view";
 export type Folds = Partial<Record<Fold, boolean>>;
 const FOLDS_KEY = "music-deck.folds";
 export function savedFolds(): Folds {
@@ -130,7 +136,7 @@ export const STATE_ICONS: Record<DeckState, string> = {
 export const fadeTarget = (fader: number): DeckId => (fader < 0.5 ? "B" : "A");
 
 export function deckCard(deck: PlayDeck) {
-  const p = playlistFor(deck);
+  const p = deckPlaylist(deck);
   const sound = currentSound(deck);
   const gain = channelGains(getMix())[deck];
   const playing = !!sound?.playing;
@@ -164,6 +170,8 @@ export function deckCard(deck: PlayDeck) {
     seek: seekState(!!sound, elapsed, duration),
     soundId: sound?.id,
     count: p?.sounds.size ?? 0,
+    // On its Tense queue: a "Tense" tag by the track's name.
+    tense: deck !== "battle" && activeQueue(deck) === "tense",
     cues: cueChips(sound),
     phase: phaseChip(deck, sound),
   };
@@ -212,6 +220,38 @@ function linkChip() {
   }
 }
 
+const TENSION_ICONS: Record<TensionLevel, string> = { calm: "fa-feather", tense: "fa-eye", battle: "fa-khanda" };
+
+/**
+ * The tab's Tension switch: Calm, Tense and Battle, each with its icon and word, the current one pressed. Battle's
+ * tooltip says it brings in the Battle deck; during a battle, Calm and Tense say they end it.
+ */
+export function tensionSwitch(state: TensionState) {
+  const inBattleNow = state.level === "battle";
+  return LEVELS.map(level => {
+    const name = LEVEL_NAMES[level];
+    const tip = level === state.level ? `Tension is ${name}`
+      : level === "battle" ? "Battle: bring in the Battle deck. Scene layers set to play at Battle come in"
+      : inBattleNow ? `${name}: end the battle and go to ${name}`
+      : `${name}: scene layers set to play at ${name} come in, the others fade out`;
+    return { level, name, icon: TENSION_ICONS[level], on: level === state.level, tip };
+  });
+}
+
+/**
+ * A scene layer's tag while it waits for another tension level: the levels it plays at. Null when it plays at this
+ * level, or is turned off in its scene (the crossed-out look says that).
+ */
+export function waitTag(at: readonly TensionLevel[] | undefined, level: TensionLevel, off: boolean, on: boolean): { label: string; tip: string } | null {
+  if (off || playsAt(at, level) || !at) return null;
+  const label = waitLabel(at);
+  return {
+    label,
+    tip: on ? `Plays at ${label}. Turned on by hand: it goes back to waiting at the next tension change.`
+      : `Plays at ${label}. It comes in when the tension is ${label.replace(", ", " or ")}.`,
+  };
+}
+
 export function nowContext() {
   const mix = getMix();
   const ambient = playlistFor("ambient");
@@ -250,6 +290,7 @@ export function nowContext() {
       : { id: "online", next: "table", label: "Online play", icon: "fa-globe",
           tip: "Online play: everyone hears Foundry on their own device. Click for Table play." },
     link: linkChip(),
+    tension: tensionSwitch(tensionOf(ambient)),
   };
 }
 
@@ -284,10 +325,44 @@ export function battleContext() {
   };
 }
 
+/** Where a queue's current track is: its id, and whether it plays, sits paused, or is cued to start. */
+export function queueCurrent(deck: DeckId, queue: QueueId): { soundId?: string; state: DeckState } {
+  const sound = currentOn(queuePlaylist(deck, queue));
+  if (!sound) return { state: "empty" };
+  return { soundId: sound.id, state: sound.playing ? "playing" : sound.pausedTime ? "paused" : "cued" };
+}
+
+/**
+ * The queue switch above a deck's queue: Calm queue and Tense queue with their counts, the one shown pressed and the
+ * one the deck plays from now marked "now".
+ */
+export function queueSwitch(deck: DeckId, shown: QueueId, active: QueueId) {
+  return QUEUES.map(q => {
+    const count = queuePlaylist(deck, q)?.sounds.size ?? 0;
+    const name = `${QUEUE_NAMES[q]} queue`;
+    const now = q === active;
+    return {
+      id: q, name, count, on: q === shown, now, icon: TENSION_ICONS[q],
+      tip: `${name}: ${count} track${count === 1 ? "" : "s"}. ${now ? `Deck ${deck} plays from it now.` : q === "tense" ? `Deck ${deck} plays from it when the tension is Tense.` : `Deck ${deck} plays from it at Calm, and at Tense while its Tense queue is empty.`}`,
+    };
+  });
+}
+
+/** The Scores list: each Score with its counts and whether it's loaded on A or B. */
+export function scoresContext() {
+  const onA = loadedScore("A"), onB = loadedScore("B");
+  return scoresOf().map(s => ({
+    id: s.id, name: s.name, counts: scoreCounts(s),
+    on: [onA === s.id ? "A" : "", onB === s.id ? "B" : ""].filter(Boolean).join(" and "),
+  }));
+}
+
 export function musicContext(state: UiState) {
   const deck = state.queue;
-  const p = playlistFor(deck);
-  const current = currentSound(deck);
+  const active = activeQueue(deck);
+  const list = state.list ?? active;
+  const p = queuePlaylist(deck, list);
+  const current = currentOn(p);
   const rows = queueOf(p).map((s: any, i: number) => ({
     id: s.id,
     n: i + 1,
@@ -300,13 +375,22 @@ export function musicContext(state: UiState) {
   }));
   return {
     deck,
+    list,
+    tenseList: list === "tense",
+    queues: queueSwitch(deck, list, active),
     other: otherDeck(deck),
     otherCss: otherDeck(deck).toLowerCase(),
     tabs: DECKS.map(d => ({ id: d, css: d.toLowerCase(), active: d === deck })),
     rows,
     modes: deckModes(deck),
+    scores: scoresContext(),
+    scoresFold: !!savedFolds().scores,
+    scoresSummary: scoresSummary(scoresOf().length),
   };
 }
+
+/** One line for a folded Scores section. */
+export const scoresSummary = (count: number): string => (count ? `${count} score${count === 1 ? "" : "s"}` : "None yet");
 
 /** The queue's three toggles: Shuffle and Repeat one are play modes (one at a time); Repeat is the end mode. */
 function deckModes(deck: PlayDeck) {
@@ -357,15 +441,16 @@ export function ambientContext() {
   const folds = savedSceneFolds();
   const all = scenesOf(p);
   const { groups, unsorted } = groupLayers(all, sounds.map((s: any) => s.id));
-  const layer = (id: string, off = false) => {
+  const { level } = tensionOf(p);
+  const layer = (id: string, off = false, at?: TensionLevel[]) => {
     const s = byId.get(id);
-    return { id, name: s.name, on: s.playing, off, level: pct(s.volume) };
+    return { id, name: s.name, on: s.playing, off, level: pct(s.volume), wait: waitTag(at, level, off, !!s.playing) };
   };
   return {
     scenes: groups.map(({ id, layers }) => {
       const scene = all.find(s => s.id === id)!;
-      const off = new Set(scene.layers.filter(l => l.off).map(l => l.id));
-      const rows = layers.map(id => layer(id, off.has(id)));
+      const own = new Map(scene.layers.map(l => [l.id, l]));
+      const rows = layers.map(id => layer(id, !!own.get(id)?.off, own.get(id)?.at));
       const on = rows.filter(r => r.on).length;
       const isActive = playing.includes(id);
       return {
@@ -405,6 +490,7 @@ export function libraryContext(state: UiState) {
     total: (findNode(root, state.at) ?? root).count,
     files: state.source === "files",
     scanned: scanned ? new Date(scanned).toLocaleString() : "never",
+    scanning: libraryScanning(),
   };
 }
 
@@ -448,5 +534,7 @@ export function libraryListContext(state: UiState) {
     more: Math.max(0, tracks.length - LIBRARY_ROWS),
     empty: !root.count,
     emptyFiles: state.source === "files",
+    // The first scan of Data/music/ is still running: no "No music yet" until it has looked.
+    scanning: state.source === "files" && libraryScanning(),
   };
 }

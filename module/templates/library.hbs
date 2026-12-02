@@ -7,7 +7,7 @@
   </nav>
   <input type="search" name="md-search" class="md-search" value="{{query}}" placeholder="Search {{total}} tracks here…" aria-label="Search this folder">
   <div class="md-lib-meta">
-    {{#if files}}<span>Data/music/ · scanned {{scanned}}</span>
+    {{#if files}}<span>Data/music/ · {{#if scanning}}scanning…{{else}}scanned {{scanned}}{{/if}}</span>
     <button type="button" class="md-link" data-action="mdRescan"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Rescan</button>
     {{else}}<span>From Foundry's Playlists. Right-click a folder for battle music.</span>{{/if}}
   </div>
