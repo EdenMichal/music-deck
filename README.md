@@ -42,9 +42,9 @@ Foundry's **Check for Updates** finds new versions through the same URL.
    - **Ambient Dial** to another dial,
    - **SFX Dial** to dial 4,
    - **Scene Mix Dial**, if you want it, to a dial on another page, to mix stacked sound scenes,
-   - **SFX Pad**, **Auto-fade**, **Panic**, **Next Track**, **Set Track**, **Ambient Layer**, **Sound Scene** and **Scene Combo** to keys.
+   - **SFX Pad**, **Auto-fade**, **Panic**, **Next Track**, **Set Track**, **Ambient Layer**, **Sound Scene**, **Scene Combo** and **Tension** to keys.
 
-   Each key's settings pick what it plays: the SFX Pad's sound, Set Track's track, Ambient Layer's layer, Sound Scene's scene and Scene Combo's scenes. Make the scenes in Foundry's Ambient tab first. Use more pages for more keys, such as a "Sounds" page of layer and scene keys.
+   Each key's settings pick what it plays: the SFX Pad's sound, Set Track's track, Ambient Layer's layer, Sound Scene's scene, Scene Combo's scenes and Tension's level. Make the scenes in Foundry's Ambient tab first. Use more pages for more keys, such as a "Sounds" page of layer and scene keys.
 
 ### 3. Pair them (once per browser)
 
@@ -136,6 +136,21 @@ The first time the GM opens a world after this change, Music Deck converts its o
 2. Music Deck › **Sound Scene**, with the sound scene, such as "Night Camp". Use a **Scene Combo** instead to play several scenes, such as "Night Camp" with "Thunderstorm".
 
 You can add more steps, such as an **SFX Pad** or **Auto-fade**. One press then sets the lights and fades in the sound, and if Foundry isn't open, the lights still change. You can't hold a Multi Action, so a Sound Scene inside one acts as a press. Use a plain Sound Scene key to stack scenes. A Scene Combo works the same inside a Multi Action as on its own key. For several scenes, use one Scene Combo rather than two Sound Scenes, because the second Sound Scene would switch away from the first.
+
+### Tension
+
+Tension is one level for the whole table: **Calm**, **Tense** or **Battle**. Scene layers follow it, so one click can drop the birdsong and bring in the wind and the wolves.
+
+- **The switch.** It sits under the status line at the top of the tab. The current level is filled, and each part has its icon and its word. A new world starts at Calm, and a reload keeps the level.
+- **Levels on a layer.** In the scene editor, each layer has three small buttons, C, T and B, for the levels it plays at. All three are on by default, so scenes made before Tension play as they always did. At least one stays on.
+- **A level change.** Every scene that's playing fades in its layers for the new level and fades out the rest, over the usual 2 seconds. Stacked scenes all follow it. General layers ignore the level. A scene with nothing at the new level stays on, and its layers come back with their level.
+- **The tag.** In the Ambient tab, a layer waiting for another level shows a dashed tag that names that level, such as "Tense". A layer you turned off yourself keeps its crossed-out look instead. Turn a waiting layer on with its toggle or its Ambient Layer key and it plays until the next level change. Then it follows its levels again, and its scene doesn't remember the change.
+- **Battle.** Begin Combat sets the level to Battle and remembers the level before, as long as **Combat auto-cue** is on. So do the Battle deck's ▶ and Play now. Battle on the switch brings in the Battle deck the same way. When the battle ends, the level goes back, so a fight that began at Tense ends at Tense. That covers the combat ending, its deletion and Back to A/B. Calm or Tense during a battle ends it, as Back to A/B does, at that level.
+- **Music.** Calm and Tense don't change the music on decks A and B or the Battle deck yet. A macro or module can listen for the `musicDeck.tension` hook, which gets the new level and the one before.
+- **Tension key.** Its setting picks Calm, Tense, Battle or Step. The key shows its level and lights while that level is on. Step flips between Calm and Tense, and from Battle it goes back to the level before. A Step key shows the level now and lights above Calm.
+- **Keyboard.** Configure Controls lists Tension: Calm, Tension: Tense and Tension: Battle, with no keys set.
+
+Tension changes how Foundry and the Stream Deck plugin talk to each other, so the link protocol is now 12. Update the module and the plugin together. The plugin won't link to a module on another protocol.
 
 ### Levels
 
