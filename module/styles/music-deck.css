@@ -90,9 +90,9 @@
 .music-deck-tab.md-deck-view button:focus-visible,
 .music-deck-tab.md-deck-view input:focus-visible,
 .music-deck-tab.md-deck-view select:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; box-shadow: none; }
-/* Slider caps are Lamp White, so amber stays free for what's pending. */
+/* Slider caps are primary text, so the accent stays free for what's pending. The ring is the opaque surface. */
 .music-deck-tab.md-deck-view input[type=range],
-.md-scene-editor input[type=range] { --range-thumb-background-color: var(--md-text); --range-thumb-border-color: var(--md-bg); --range-track-color: var(--md-line); --range-track-border-color: var(--md-line); }
+.md-scene-editor input[type=range] { --range-thumb-background-color: var(--md-text); --range-thumb-border-color: var(--md-cover); --range-track-color: var(--md-line); --range-track-border-color: var(--md-line); }
 .music-deck-tab.md-deck-view input[type=range] { width: 100%; min-width: 0; margin: 0; height: 18px; background: transparent; }
 .music-deck-tab.md-deck-view input[data-slider=fader]::-webkit-slider-thumb { width: 10px; height: 18px; margin-top: -8px; border-radius: 3px; }
 .music-deck-tab.md-deck-view input[data-slider=fader]::-moz-range-thumb { width: 10px; height: 18px; border-radius: 3px; }
@@ -157,8 +157,9 @@
 /* Play mode: each mode has its own colour (Table rose, Online teal) on the button and on the dot under it. */
 .md-deck-view .md-now { --md-mode: var(--md-online); --md-mode-wash: var(--md-online-wash); }
 .md-deck-view .md-now.mode-table { --md-mode: var(--md-table); --md-mode-wash: var(--md-table-wash); }
-.md-deck-view .md-now .md-playmode { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; min-height: 26px; border-radius: 6px; font-size: var(--md-fs-meta); line-height: 16px; font-weight: 700; white-space: nowrap; color: var(--md-mode); background: var(--md-mode-wash); border: 1px solid var(--md-mode); }
-.md-deck-view .md-playmode i { color: inherit; }
+.md-deck-view .md-now .md-playmode { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; min-height: 26px; border-radius: 6px; font-size: var(--md-fs-meta); line-height: 16px; font-weight: 700; white-space: nowrap; color: var(--md-text); background: var(--md-mode-wash); border: 1px solid var(--md-mode); }
+.md-deck-view .md-playmode i { color: var(--md-mode); }
+.md-deck-view .md-now .md-playmode:hover i { color: inherit; }
 .md-deck-view .md-now .md-playmode:hover { background: var(--md-mode); color: var(--md-ink); }
 .md-deck-view .md-playmode:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; }
 
@@ -196,7 +197,7 @@
 .md-deck-view .md-deck[data-state=empty] .md-title { color: var(--md-text-2); font-weight: 400; }
 /* The progress bar is also the scrubber: its 4px track sits in a 16px hit area that takes no more room than the
    track did (the negative margins). With a track to move through, hovering, dragging or focusing it thickens the
-   track and shows a Lamp White cap at the playhead, like the fader's. */
+   track and shows a cap in primary text at the playhead, like the fader's. */
 .md-deck-view .md-bar { position: relative; height: 16px; margin: -1px 0 -6px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .md-deck-view .md-bar::before,
 .md-deck-view .md-bar i { position: absolute; left: 0; top: 6px; height: 4px; border-radius: 2px; transition: top .12s ease, height .12s ease; }
@@ -289,11 +290,14 @@
 .md-deck-view .md-pm-icon b { position: absolute; right: -5px; top: -5px; font-size: 9px; line-height: 1; font-weight: 800; }
 .md-deck-view .md-queue { list-style: none; margin: 0; padding: 0; }
 .md-deck-view .md-row { position: relative; display: grid; grid-template-columns: 12px 20px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 5px 6px; border-radius: 6px; cursor: grab; min-height: 32px; }
-.md-deck-view .md-row:hover, .md-deck-view .md-row:focus-within { background: var(--md-panel); }
-.md-deck-view .md-row.playing { background: var(--md-a-wash); }
-.md-deck-view .md-queue[data-deck=B] .md-row.playing { background: var(--md-b-wash); }
-.md-deck-view .md-row.playing .md-name, .md-deck-view .md-row.playing .md-num { color: var(--md-a); font-weight: 600; }
-.md-deck-view .md-queue[data-deck=B] .md-row.playing .md-name,
+/* Hover is one tonal step up, never Foundry's rust (it would read as SFX coral). It is opaque, so the row actions
+   can cover a long name. A playing row takes its deck's wash, opaque too; its name stays primary text and the
+   speaker icon carries the deck colour. */
+.md-deck-view .md-row:hover, .md-deck-view .md-row:focus-within { background: var(--md-cover); }
+.md-deck-view .md-row.playing { background: var(--md-a-cover); }
+.md-deck-view .md-queue[data-deck=B] .md-row.playing { background: var(--md-b-cover); }
+.md-deck-view .md-row.playing .md-name, .md-deck-view .md-row.playing .md-num { font-weight: 600; }
+.md-deck-view .md-row.playing .md-num { color: var(--md-a); }
 .md-deck-view .md-queue[data-deck=B] .md-row.playing .md-num { color: var(--md-b); }
 .md-deck-view .md-row.dragging { opacity: .4; }
 .md-deck-view .md-grip { color: var(--md-muted); opacity: .55; font-size: 10px; }
@@ -304,12 +308,12 @@
 .md-deck-view .md-dur { color: var(--md-text-2); font-size: var(--md-fs-meta); font-variant-numeric: tabular-nums; }
 /* Row actions float over the row's end on hover or keyboard focus, so a resting list keeps its full names. */
 .md-deck-view .md-hover,
-.md-deck-view .md-lib-add { position: absolute; right: 4px; top: 50%; translate: 0 -50%; display: flex; gap: 3px; padding-left: 10px; background: linear-gradient(90deg, transparent, var(--md-panel) 10px); opacity: 0; pointer-events: none; }
+.md-deck-view .md-lib-add { position: absolute; right: 4px; top: 50%; translate: 0 -50%; display: flex; gap: 3px; padding-left: 10px; background: linear-gradient(90deg, transparent, var(--md-cover) 10px); opacity: 0; pointer-events: none; }
 .md-deck-view .md-row:hover .md-hover, .md-deck-view .md-row:focus-within .md-hover,
 .md-deck-view .md-lib:hover .md-lib-add, .md-deck-view .md-lib:focus-within .md-lib-add,
 .md-deck-view .md-lib-folder:hover .md-lib-add, .md-deck-view .md-lib-folder:focus-within .md-lib-add { opacity: 1; pointer-events: auto; }
-.md-deck-view .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, #2c3a47 10px); }
-.md-deck-view .md-queue[data-deck=B] .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, #3a3147 10px); }
+.md-deck-view .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, var(--md-a-cover) 10px); }
+.md-deck-view .md-queue[data-deck=B] .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, var(--md-b-cover) 10px); }
 
 /* Ambient */
 .md-deck-view .md-layer { display: grid; grid-template-columns: minmax(0, 1fr) 68px 38px auto; gap: 6px; align-items: center; padding: 8px; border-radius: 6px; background: var(--md-panel); margin-bottom: 6px; }
@@ -358,7 +362,7 @@
 .md-deck-view .md-scenes { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; padding: 6px 0 10px; border-bottom: 1px solid var(--md-line); }
 /* Each scene's pencil floats on its top-right corner on hover or keyboard focus; right-click still opens the menu. */
 .md-deck-view .md-scene-wrap { position: relative; display: inline-flex; }
-.md-deck-view .md-scene-edit { position: absolute; top: -7px; right: -7px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 999px; border: 2px solid var(--md-bg); background: var(--md-line); color: var(--md-text); font-size: 10px; line-height: 1; cursor: pointer; opacity: 0; pointer-events: none; }
+.md-deck-view .md-scene-edit { position: absolute; top: -7px; right: -7px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 999px; border: 2px solid var(--md-cover); background: color-mix(in srgb, var(--md-text) 18%, var(--md-cover)); color: var(--md-text); font-size: 10px; line-height: 1; cursor: pointer; opacity: 0; pointer-events: none; }
 .md-deck-view .md-scene-edit:hover { background: var(--md-text); color: var(--md-ink); }
 .md-deck-view .md-scene-wrap:hover .md-scene-edit, .md-deck-view .md-scene-wrap:focus-within .md-scene-edit { opacity: 1; pointer-events: auto; }
 .md-deck-view .md-scene { padding: 4px 10px; min-height: 28px; font-size: var(--md-fs-meta); }
@@ -386,7 +390,7 @@
 .md-deck-view .md-lib-list { list-style: none; padding-top: 0; }
 /* Room is left for cue sub-rows (track editor): indent them to the name column (34px) under their track. */
 .md-deck-view .md-lib { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; }
-.md-deck-view .md-lib:hover, .md-deck-view .md-lib:focus-within { background: var(--md-panel); }
+.md-deck-view .md-lib:hover, .md-deck-view .md-lib:focus-within { background: var(--md-cover); }
 .md-deck-view .md-ear.on { color: var(--md-accent-line); box-shadow: inset 0 0 0 1px var(--md-accent-line); }
 .md-deck-view .md-meta { font-size: var(--md-fs-meta); color: var(--md-muted); }
 .md-deck-view .md-lib .md-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -398,7 +402,7 @@
 .md-deck-view .md-crumb.here { color: var(--md-text); font-weight: 600; display: inline-flex; align-items: center; min-height: 24px; }
 .md-deck-view .md-crumb-sep { color: var(--md-muted); font-size: 9px; }
 .md-deck-view .md-lib-folder { position: relative; display: block; padding: 2px 6px; border-radius: 6px; list-style: none; }
-.md-deck-view .md-lib-folder:hover, .md-deck-view .md-lib-folder:focus-within { background: var(--md-panel); }
+.md-deck-view .md-lib-folder:hover, .md-deck-view .md-lib-folder:focus-within { background: var(--md-cover); }
 .md-deck-view .md-lib-open { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; width: 100%; background: none; border: none; height: auto; min-height: 30px; padding: 4px 0; text-align: left; cursor: pointer; }
 .md-deck-view .md-lib-open > i { color: var(--md-text-2); width: 16px; text-align: center; }
 .md-deck-view .md-lib-open .md-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -517,7 +521,7 @@
 .md-deck-view .md-scores-icon { color: var(--md-accent-line); }
 .md-deck-view .md-scores { list-style: none; margin: 0; padding: 0; }
 .md-deck-view .md-score { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 6px; }
-.md-deck-view .md-score:hover, .md-deck-view .md-score:focus-within { background: var(--md-panel); }
+.md-deck-view .md-score:hover, .md-deck-view .md-score:focus-within { background: var(--md-cover); }
 .md-deck-view .md-score-main { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; margin: 0; padding: 0; border: none; background: none; text-align: left; height: auto; width: auto; }
 .md-deck-view button.md-score-main { cursor: pointer; border-radius: 4px; }
 .md-deck-view .md-score .md-name { max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--md-fs-body); font-weight: 600; }
@@ -525,8 +529,8 @@
 .md-deck-view .md-score-acts { display: flex; align-items: center; gap: 3px; }
 .md-deck-view .md-score-on { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--md-text-2); font-size: var(--md-fs-label); font-weight: 700; }
 .md-deck-view .md-score-on i { color: var(--md-accent-line); font-size: 9px; }
-/* The Score open in the Builder: an amber rule and its name in full white. */
-.md-deck-view .md-score.is-open { background: var(--md-panel); box-shadow: inset 2px 0 0 var(--md-accent-line); }
+/* The Score open in the Builder: an accent rule beside it. */
+.md-deck-view .md-score.is-open { background: var(--md-cover); box-shadow: inset 2px 0 0 var(--md-accent-line); }
 .md-deck-view .md-score-save { display: flex; gap: 6px; margin-top: 6px; }
 .md-deck-view .md-score-save .md-chip { flex: 1 1 0; justify-content: center; }
 
