@@ -353,10 +353,12 @@ export function createTabClass(Base: any) {
       // Choosing a tab opens a folded list.
       const folds = savedFolds();
       if (folds.view) { folds.view = false; saveFolds(folds); }
+      // First visit on this browser: build the index without making the GM press Rescan. It starts first, so the
+      // Library says it is looking rather than that there is no music.
+      const scan = view === "library" && !libraryScannedAt() ? scanLibrary() : undefined;
       await this.render({ parts: ["tabs", ...Object.values(VIEW_PARTS).flat()] });
-      // First visit on this browser: build the index without making the GM press Rescan.
-      if (view === "library" && !libraryScannedAt()) {
-        await scanLibrary();
+      if (scan) {
+        await scan;
         this.render({ parts: ["library", "libraryList"] });
       }
     }

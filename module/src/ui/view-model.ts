@@ -11,7 +11,7 @@ import { linkStatus } from "../deck-client";
 import { ambientPlaying, randomSource } from "../layers";
 import { battleDeck, battleSource, combatBattle, inBattle } from "../combat";
 import { followsFolder, generalSource, generalSourceName } from "../general";
-import { cachedDuration, libraryScannedAt, previewingPath } from "../library";
+import { cachedDuration, libraryScannedAt, libraryScanning, previewingPath } from "../library";
 import { libraryRoot, tracksFor } from "../library-sources";
 import { findNode, searchUnder, trail, type LibFolder, type LibSource, type LibTrack } from "../library-tree";
 import { getMix } from "../live-gain";
@@ -490,6 +490,7 @@ export function libraryContext(state: UiState) {
     total: (findNode(root, state.at) ?? root).count,
     files: state.source === "files",
     scanned: scanned ? new Date(scanned).toLocaleString() : "never",
+    scanning: libraryScanning(),
   };
 }
 
@@ -533,5 +534,7 @@ export function libraryListContext(state: UiState) {
     more: Math.max(0, tracks.length - LIBRARY_ROWS),
     empty: !root.count,
     emptyFiles: state.source === "files",
+    // The first scan of Data/music/ is still running: no "No music yet" until it has looked.
+    scanning: state.source === "files" && libraryScanning(),
   };
 }
