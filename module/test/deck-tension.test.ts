@@ -12,7 +12,7 @@ const fake = vi.hoisted(() => ({ playlists: [] as any[], tension: { level: "calm
 
 vi.mock("../src/live-gain", () => ({
   MODULE_ID: "music-deck",
-  channelOf: (p: any) => p?.flags?.channel,
+  channelOf: (p: any) => p?.flags?.channel ?? p?.flags?.tenseOf,
   getMix: () => ({ fader: fake.fader, battle: 0 }),
 }));
 vi.mock("../src/scenes", () => ({ tensionOf: () => fake.tension, SCENE_FADE_MS: 3000 }));
@@ -61,7 +61,7 @@ function playlist(channel: string, queue: "calm" | "tense", tracks: { path: stri
     return s;
   };
   const p: any = {
-    flags: { channel, ...(queue === "tense" ? { queue: "tense" } : {}) } as Record<string, unknown>,
+    flags: (queue === "tense" ? { tenseOf: channel } : { channel }) as Record<string, unknown>,
     sounds,
     get playing() { return all.some(s => s.playing); },
     get playbackOrder() { return [...all].sort((a, b) => a.sort - b.sort).map(s => s.id); },
@@ -110,9 +110,9 @@ function playlist(channel: string, queue: "calm" | "tense", tracks: { path: stri
   return p;
 }
 
-const on = (deck: string, queue: "calm" | "tense") => fake.playlists.find(p => p.flags.channel === deck && (p.flags.queue ?? "calm") === queue);
+const on = (deck: string, queue: "calm" | "tense") => fake.playlists.find(p => (queue === "tense" ? p.flags.tenseOf : p.flags.channel) === deck);
 const byPath = (deck: string, queue: "calm" | "tense", path: string) => on(deck, queue).sounds.find((s: FakeSound) => s.path === path) as FakeSound;
-const playingOn = (deck: string) => fake.playlists.filter(p => p.flags.channel === deck).flatMap(p => p.sounds.filter((s: FakeSound) => s.playing).map((s: FakeSound) => s.path));
+const playingOn = (deck: string) => fake.playlists.filter(p => (p.flags.channel ?? p.flags.tenseOf) === deck).flatMap(p => p.sounds.filter((s: FakeSound) => s.playing).map((s: FakeSound) => s.path));
 
 beforeEach(() => {
   fake.tension = { level: "calm", back: null };

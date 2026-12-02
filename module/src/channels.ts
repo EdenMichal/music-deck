@@ -1,8 +1,10 @@
 /**
  * The Music Deck playlists, created on first launch by the active GM.
  * Each carries `flags.music-deck.channel`; decks also store their current track, play mode and end mode.
- * Decks A and B have a second playlist each, their Tense queue (deck-queues.ts): the same channel, so the
- * crossfader, levels and Panic treat it as that deck, marked with `flags.music-deck.queue = "tense"`.
+ * Decks A and B have a second playlist each, their Tense queue (deck-queues.ts), marked only with
+ * `flags.music-deck.tenseOf = "A"` or `"B"`. channelOf reads that as the deck's channel, so the crossfader, levels
+ * and Panic treat it as that deck. It has no `channel` flag on purpose: an older version of the module finds a
+ * deck's playlist by that flag alone, and must not mistake a Tense queue for the deck's own playlist.
  */
 import type { ChannelId, DeckId, PlayDeck } from "./crossfader";
 import { activeQueueOf, type QueueId } from "./deck-queues";
@@ -25,7 +27,18 @@ const DEFINITIONS: Record<ChannelId, { name: string; mode: string; channel: stri
 const TENSE_NAMES: Record<DeckId, string> = { A: "Music Deck – A (Tense)", B: "Music Deck – B (Tense)" };
 
 /** Which of its deck's queues a deck playlist is: "tense" for a Tense queue, else "calm". */
-export const queueIdOf = (playlist: any): QueueId => (playlist?.getFlag?.(MODULE_ID, "queue") === "tense" ? "tense" : "calm");
+export const queueIdOf = (playlist: any): QueueId => (playlist?.getFlag?.(MODULE_ID, "tenseOf") ? "tense" : "calm");
+
+/**
+ * How to bring a Tense queue made with the earlier marking (`channel` plus `queue: "tense"`) up to `tenseOf`:
+ * the flag to set and the flags to remove. Undefined for every other playlist.
+ */
+export function tenseMarkUpgrade(flags: Record<string, unknown> | undefined): { tenseOf: DeckId; unset: string[] } | undefined {
+  if (flags?.queue !== "tense") return undefined;
+  const deck = flags.channel;
+  if (deck !== "A" && deck !== "B") return undefined;
+  return { tenseOf: deck, unset: ["channel", "queue"] };
+}
 
 /**
  * A channel's own playlist. For decks A and B that's the Calm queue, which also keeps the deck's play mode, end mode
@@ -99,6 +112,13 @@ export async function ensurePlaylists(): Promise<void> {
     const deck = p.getFlag(MODULE_ID, "deck");
     if (deck && !p.getFlag(MODULE_ID, "channel")) await p.setFlag(MODULE_ID, "channel", deck);
   }
+  // Tense queues made with the earlier marking move to `tenseOf`, before anything looks a deck's playlist up.
+  for (const p of game.playlists) {
+    const upgrade = tenseMarkUpgrade(p.flags?.[MODULE_ID]);
+    if (!upgrade) continue;
+    await p.setFlag(MODULE_ID, "tenseOf", upgrade.tenseOf);
+    for (const key of upgrade.unset) await p.unsetFlag(MODULE_ID, key);
+  }
   // Ambient layers fade in and out (sound scenes, Phase 4) unless the GM has set a fade of their own.
   const amb = playlistFor("ambient");
   if (amb && !amb.fade) await amb.update({ fade: SCENE_FADE_MS });
@@ -130,7 +150,7 @@ export async function ensurePlaylists(): Promise<void> {
     mode: playlistFor(deck)?.mode ?? CONST.PLAYLIST_MODES.SEQUENTIAL,
     channel: "music",
     sorting: CONST.PLAYLIST_SORT_MODES.MANUAL,
-    flags: { [MODULE_ID]: { channel: deck, queue: "tense" } },
+    flags: { [MODULE_ID]: { tenseOf: deck } },
   })));
 }
 
