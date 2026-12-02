@@ -3,7 +3,7 @@
  * GM only. Every update passes render:false where nothing visible changes.
  */
 import {
-  DECKS, activeQueue, currentOn, currentSound, deckPlaylist, deckPlaylists, deckSound, endModeOf, playlistFor, queueOf, queuePlaylist,
+  DECKS, activeQueue, createdSounds, currentOn, currentSound, deckPlaylist, deckPlaylists, deckSound, endModeOf, playlistFor, queueOf, queuePlaylist,
   trackName, type PlayMode,
 } from "./channels";
 import { QUEUES, levelChangePlan, resumeTarget, wantedQueue, type QueueId } from "./deck-queues";
@@ -335,8 +335,7 @@ export async function addTracks(
   const p = queueFor(deck, queue);
   if (!p || !tracks.length) return [];
   await forgetScore(deck);
-  const created = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(trackDataOf));
-  const newIds: string[] = created.map((c: any) => c.id);
+  const newIds = await createdSounds(p, tracks.map(trackDataOf));
   const rest: string[] = queueOf(p).map((s: any) => s.id).filter((id: string) => !newIds.includes(id));
   const at = index === undefined ? rest.length : Math.max(0, Math.min(index, rest.length));
   const ids = [...rest.slice(0, at), ...newIds, ...rest.slice(at)];
@@ -564,8 +563,7 @@ export async function replaceQueues(
     if (!p) continue;
     const gone = p.sounds.filter((x: any) => x.id !== playing?.s.id).map((x: any) => x.id);
     if (gone.length) await p.deleteEmbeddedDocuments("PlaylistSound", gone);
-    const created = lists[q].length ? await p.createEmbeddedDocuments("PlaylistSound", lists[q].map(trackDataOf)) : [];
-    const ids: string[] = created.map((c: any) => c.id);
+    const ids = await createdSounds(p, lists[q].map(trackDataOf));
     if (ids.length) await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(ids), { render: false });
     firsts[q] = ids[0];
     if (ids[0]) await setCurrentOn(p, ids[0]);
