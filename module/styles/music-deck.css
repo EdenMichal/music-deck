@@ -625,6 +625,10 @@
   box-shadow: 0 4px 16px color-mix(in srgb, var(--color-shadow-dark) 45%, transparent);
   pointer-events: all;
 }
+/* Foundry's light sidebar background is its parchment image, and a url() inside a variable resolves against the
+   stylesheet that uses it, so var(--sidebar-background) would look for the image beside this file. Name Foundry's
+   image from here instead: this file is served at modules/music-deck/styles/, three levels below Foundry's ui/. */
+#interface.theme-light #music-deck-builder { background: url("../../../ui/parchment.jpg"); }
 #music-deck-builder.md-b-hidden { display: none; }
 #music-deck-builder [hidden] { display: none !important; }
 #music-deck-builder button { font: inherit; color: inherit; line-height: 1.2; }
