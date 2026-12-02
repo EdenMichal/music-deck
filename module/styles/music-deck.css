@@ -594,7 +594,9 @@
 #music-deck-builder > [data-application-part=head] { display: contents; }
 #music-deck-builder > [data-application-part=library] { grid-area: lib-head; padding: 10px 10px 4px; }
 #music-deck-builder > [data-application-part=libraryList] { grid-area: lib-list; min-height: 0; overflow-y: auto; padding: 0 6px 8px 10px; }
-#music-deck-builder > [data-application-part=lists] { grid-area: lists; min-height: 0; min-width: 0; container-type: inline-size; border-left: 1px solid var(--md-line); }
+/* The lists pane is the size container the layout below asks about, and it scrolls when the lists are one column.
+   A container can't be restyled by a query on its own width, so the grid is the wrapper inside it. */
+#music-deck-builder > [data-application-part=lists] { grid-area: lists; min-height: 0; min-width: 0; container-type: inline-size; overflow-x: hidden; overflow-y: auto; border-left: 1px solid var(--md-line); }
 #music-deck-builder > [data-application-part=scores] { grid-area: scores; min-height: 0; border-top: 1px solid var(--md-line); }
 #music-deck-builder > [data-application-part=foot] { grid-area: foot; }
 
@@ -628,8 +630,9 @@
 #music-deck-builder .md-b-score-list { min-height: 0; overflow-y: auto; }
 #music-deck-builder .md-score[draggable=true] { cursor: grab; }
 
-/* The lists. Wide: all six side by side, each deck's two queues under its name. Medium: three columns, each deck's
-   queues stacked. Narrow: one column that scrolls. */
+/* The lists, by the width of their pane. 1080px and up: all six side by side, each deck's two queues under its name.
+   550 to 1079px: a column per group, each group's two lists stacked. Under 550px: one column that scrolls. Each step
+   keeps a list about 170px wide or more, room for a short track name. */
 #music-deck-builder .md-b-lists { height: 100%; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 10px; overflow: hidden; }
 #music-deck-builder .md-b-group { display: grid; grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px; min-width: 0; min-height: 0; }
 #music-deck-builder .md-b-group-title { margin: 0; }
@@ -682,13 +685,13 @@
 #music-deck-builder.is-dragging .md-hover, #music-deck-builder.is-dragging .md-lib-add { display: none; }
 #music-deck-builder .md-score.dragging { opacity: .4; }
 
-@container (min-width: 900px) {
+@container (min-width: 1080px) {
   #music-deck-builder .md-b-group { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); column-gap: 6px; }
   #music-deck-builder .md-b-group-score { grid-template-rows: auto auto minmax(0, 1fr); }
   #music-deck-builder .md-b-group-head, #music-deck-builder .md-b-score-bar { grid-column: 1 / -1; }
 }
-@container (max-width: 459px) {
-  #music-deck-builder .md-b-lists, #music-deck-builder .md-b-lists.has-score { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow-y: auto; }
+@container (max-width: 549px) {
+  #music-deck-builder .md-b-lists, #music-deck-builder .md-b-lists.has-score { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow: visible; }
   #music-deck-builder .md-b-group, #music-deck-builder .md-b-group-score { grid-template-rows: auto; }
   #music-deck-builder .md-b-rows { max-height: 260px; }
 }
