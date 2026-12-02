@@ -76,8 +76,21 @@ export function libraryScannedAt(): number | undefined {
   return index?.scannedAt;
 }
 
-/** Walk Data/music/ and rebuild the index. Creates the folder if it doesn't exist yet. */
-export async function scanLibrary(): Promise<LibraryTrack[]> {
+let scanning: Promise<LibraryTrack[]> | undefined;
+
+/** True while a scan of Data/music/ runs. */
+export const libraryScanning = (): boolean => !!scanning;
+
+/**
+ * Walk Data/music/ and rebuild the index. Creates the folder if it doesn't exist yet. A scan asked for while one
+ * runs joins it.
+ */
+export function scanLibrary(): Promise<LibraryTrack[]> {
+  scanning ??= walkLibrary().finally(() => { scanning = undefined; });
+  return scanning;
+}
+
+async function walkLibrary(): Promise<LibraryTrack[]> {
   const FP = foundry.applications.apps.FilePicker.implementation;
   const audio = new Set(Object.keys(CONST.AUDIO_FILE_EXTENSIONS).map(e => `.${e}`));
   const paths: string[] = [];
