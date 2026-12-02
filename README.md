@@ -70,6 +70,25 @@ From then on, the GM's Foundry window links to the deck by itself whenever both 
 - Each track has 🎧 preview (only you hear it), then ＋A ＋B ＋Amb ＋SFX. Hover a folder or playlist for **＋A all** and **＋B all**, which add every track inside to that deck's queue.
 - **Battle music.** Right-click a folder or playlist and choose **Use for battle music**. It gets a ⚔.
 - **Random SFX pad.** Hover a folder or playlist and press **＋SFX 🎲**. You get one pad named after the folder. Each press plays a different sound from it, never the same one twice in a row, and sounds you add to the folder later are included.
+- Undo takes back an add to a deck queue, as it does in the Builder.
+
+### Builder
+
+The Playlists tab is where you run the game. The **Builder** is where you prepare the music. It's a drawer that opens beside the sidebar while the Music Deck tab shows, with the Library and your scores on its left and the lists you fill on its right.
+
+- **Open it** with the **Builder** handle on the sidebar's edge, **Open Builder** in the tab's footer or the Library, or **Edit in Builder** over a queue or on a score. Esc closes it. Drag its left edge to make it wider. It remembers whether it was open, its width and the score you had open.
+- **The lists.** Deck A's and Deck B's Calm and Tense queues, the open score's Calm and Tense lists, the Battle deck and the Combat playlist. "now" marks the queue a deck plays from.
+- **Dragging.** Drag a track, a cue, a folder or a playlist from the Library onto a list, where the amber line shows. Drag a row within its list to reorder it, or onto another list to move it there. Hold Alt (Option) as you drop to copy it instead. The line at the bottom says what the drop will do.
+- **The keyboard.** Every drag has a button. **Add** on a Library row opens a menu of lists. On a row, the arrows move it up and down, and **Move or copy to…** opens a menu of the other lists. Arrow keys move through a menu, Enter picks, and Esc closes it.
+- **A playing track** can be copied but stays on its list. Stop it first to move it. Removing it stops it, as in the tab. **Clear** on a list asks first and won't clear one with a track playing.
+- **Undo.** Adds, moves, copies, removes, clears and score loads go into the same history as the tab's, with the same Undo strip. ⌘Z (Ctrl+Z) works in the drawer too.
+
+**Scores in the Builder.** The **Scores** list under the Library shows each score with its counts, and **on A** or **on B** where it's loaded.
+
+- **Edit a score directly.** Click a score to open its Calm and Tense lists beside the decks. They work like the other lists: drag in from the Library, reorder, move and copy to and from any list, remove, clear, undo. Editing a score changes only the saved score, never a deck, even one it's loaded on. **Load onto A** or **Load onto B** puts your edits on a deck. One score is open at a time.
+- **New score** makes an empty one and opens it with its name ready to type. Its name is a field: type a new one and press Enter. The **⋯** on a score renames, duplicates, updates it from Deck A or B, or deletes it.
+- **Save as score…** on a deck's heading keeps that deck's two queues as a new score.
+- **Load a score by dragging it** onto Deck A or Deck B, on its heading or either queue. **→ A** and **→ B** do the same from the keyboard. Loading works as it does from the tab, described under Scores below. Undo puts the deck's two queues back as they were. If a track on that deck is playing by then, Undo asks you to stop it first, as Clear does.
 
 ### SFX Dial and ducking
 
@@ -155,7 +174,7 @@ Tension is one level for the whole table: **Calm**, **Tense** or **Battle**. Sce
 Each of decks A and B has a **Calm queue**, the queue it always had, and a **Tense queue**. At Tense a deck plays from its Tense queue. At Calm, or when its Tense queue is empty, it plays from its Calm queue. A deck with an empty Tense queue works exactly as before at every level. Shuffle, Repeat and Repeat one belong to the deck, so both queues share them.
 
 - **See and edit either queue.** In the Music tab, under the Deck A / Deck B tabs, a switch shows **Calm queue** or **Tense queue**, each with its track count. The queue the deck plays from now is marked "now". Play now, Cue on the other deck, reordering, cues and remove all work on the queue you're looking at. Play now on the other queue switches the deck to it until the next level change.
-- **Fill a Tense queue.** ＋A and ＋B in the Library always add to the Calm queue. To add to a Tense queue, right-click a track in the Library and choose **Add to deck A, tense** or **Add to deck B, tense**. Right-click a folder or playlist for **Add all to deck A, tense** or **B**.
+- **Fill a Tense queue.** ＋A and ＋B in the Library always add to the Calm queue. To add to a Tense queue, drag tracks onto it in the Builder, or right-click a track in the Library and choose **Add to Deck A, Tense queue** or **Add to Deck B, Tense queue**. Right-click a folder or playlist for **Add all to Deck A, Tense queue** or **B**.
 - **A playing deck** fades from its track to the current track of the other queue, with the deck's own **Fade between tracks**. The track it leaves is paused where it was, so going back to that level resumes it at the same second.
 - **A cued, paused or silent deck** flips without a sound. It's now cued on the other queue's track. Nothing starts playing on a deck that was silent.
 - **On the deck card**, a gold **Tense** tag with an eye icon by the track's name says the deck is on its Tense queue.
@@ -163,12 +182,12 @@ Each of decks A and B has a **Calm queue**, the queue it always had, and a **Ten
 
 #### Scores
 
-A **score** is a named set of music for one deck: a Calm list and a Tense list, such as "Forest score" or "Tavern score". Scores live in the world, in the **Scores** section under the queue in the Music tab.
+A **score** is a named set of music for one deck: a Calm list and a Tense list, such as "Forest score" or "Tavern score". Scores live in the world, in the **Scores** section under the queue in the Music tab and in the Builder. Make and edit their lists in the Builder.
 
-- **Save.** **Save deck A as score…** or **Save deck B as score…** keeps that deck's two queues under a name you type.
-- **Load.** **→ A** or **→ B** on a score's row replaces that deck's two queues with the score's lists. A silent deck is cued on the first track of the queue the level asks for. A playing deck fades to that track with its own track fade, as Set Track does. A deck paused for a battle comes back on the score afterwards, from the first track of the queue for the level it returns to. Nothing else changes. A file that's gone is skipped, with one warning for the lot.
-- **Update.** Right-click a score › **Update from deck A** or **B** overwrites it with that deck's queues.
-- **Rename** and **Delete** are on the same menu. Delete asks first, and leaves the decks as they are.
+- **Save.** **Save Deck A as score…** or **Save Deck B as score…** keeps that deck's two queues under a name you type.
+- **Load.** **→ A** or **→ B** on a score's row replaces that deck's two queues with the score's lists, and Undo puts them back. A silent deck is cued on the first track of the queue the level asks for. A playing deck fades to that track with its own track fade, as Set Track does. A deck paused for a battle comes back on the score afterwards, from the first track of the queue for the level it returns to. Nothing else changes. A file that's gone is skipped, with one warning for the lot.
+- **Update.** Right-click a score › **Update from Deck A** or **B** overwrites it with that deck's queues.
+- **Edit in Builder**, **Rename**, **Duplicate** and **Delete** are on the same menu. Delete asks first, and leaves the decks as they are.
 - **Score key.** Its settings pick a score and where it loads: deck A, deck B, or the deck you're not hearing, which follows the crossfader. Load the next score there and fade over. The key shows the score's name and lights while that score is on its deck. Editing that deck's queues by hand turns it off. If the score was deleted, the key says Deleted and flashes a warning when pressed.
 
 Tension changes how Foundry and the Stream Deck plugin talk to each other, so the link protocol is now 12. Update the module and the plugin together. The plugin won't link to a module on another protocol.
