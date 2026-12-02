@@ -139,7 +139,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     window: { frame: false, positioned: false },
     actions: {
       mdbClose: act(app => { app.setOpen(false); app.focusButton(); }),
-      mdbSource: act((app, t) => { app.ui.source = t.dataset.source as LibSource; app.ui.at = ""; app.ui.query = ""; saveSource(app.ui.source); app.render({ parts: ["library", "libraryList"] }); }),
+      mdbSource: act((app, t) => { app.ui.source = t.dataset.source as LibSource; app.ui.at = ""; app.ui.query = ""; saveSource(app.ui.source); app.scanIfNever(); app.render({ parts: ["library", "libraryList"] }); }),
       mdbCrumb: act((app, t) => app.openNode(t.dataset.node ?? "")),
       mdbOpen: act((app, t) => app.openNode(t.closest<HTMLElement>("[data-node]")!.dataset.node!)),
       mdbPreview: act(async (app, t) => { await togglePreview(t.closest<HTMLElement>("[data-path]")!.dataset.path!); app.render({ parts: ["libraryList"] }); }),
@@ -301,11 +301,20 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       // The content doesn't follow changes while the drawer is closed; it renders afresh as it opens.
       this.#pending.clear();
       this.applyWidth();
-      if (!libraryScannedAt() && this.ui.source === "files") scanLibrary().then(() => this.render({ parts: ["library", "libraryList"] }));
+      this.scanIfNever();
       this.render({ parts: CONTENT_PARTS });
     }
     this.syncVisibility();
     Hooks.callAll(BUILDER_HOOK, open);
+  }
+
+  /**
+   * Files in the Library, never scanned on this browser: scan Data/music/ now, as the tab does, and show what it
+   * finds. Until then the Library says it is looking.
+   */
+  scanIfNever(): void {
+    if (libraryScannedAt() || this.ui.source !== "files") return;
+    guard(scanLibrary().then(() => this.render({ parts: ["library", "libraryList"] })));
   }
 
   /** Ask for parts to re-render soon. Changes come in bursts (a move is a create and a delete); one render follows. */
