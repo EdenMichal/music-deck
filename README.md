@@ -10,9 +10,9 @@ https://github.com/EdenMichal/music-deck/releases/latest/download/module.json
 
 ## Screenshots
 
-| Music: Deck A, Deck B and the Battle deck | Ambient layers and sound scenes | Library |
-| :---: | :---: | :---: |
-| <img src="screenshots/music.png" alt="The Music tab: two decks with a crossfader, the Battle deck and Deck B's queue" width="250"> | <img src="screenshots/ambient-scenes.png" alt="The Ambient tab: sound scenes with their layers and levels" width="250"> | <img src="screenshots/library.png" alt="The Library tab: Foundry's playlists and folders" width="250"> |
+| Music: Deck A, Deck B and the Battle deck | Ambient layers and sound scenes |
+| :---: | :---: |
+| <img src="screenshots/music.png" alt="The Music tab: two decks with a crossfader, the Battle deck and Deck B's queue" width="250"> | <img src="screenshots/ambient-scenes.png" alt="The Ambient tab: sound scenes with their layers and levels" width="250"> |
 
 ## What you need
 
@@ -217,25 +217,25 @@ Tension changes how Foundry and the Stream Deck plugin talk to each other, so th
 
 The keyboard shortcuts (auto-fade, fader, music volume, mute, panic, next) have no default keys. Set them in **Configure Controls › Music Deck**.
 
-## Audio routing (Pocket Bard, Wave Link and Discord)
+## Audio routing (a second ambience app, Wave Link and Discord)
 
-This part is optional, for a GM who also runs [Pocket Bard](https://pocketbard.app). Pocket Bard plays its own ambience and has no link to Foundry. Elgato's Wave Link mixes it with everything else (version 3.4 or later mixes per app on macOS), and Wave Link's own Stream Deck plugin puts its level on a dial.
+This part is optional, for a GM who also runs a separate ambience app beside Foundry. That app plays its own ambience and has no link to Foundry. Elgato's Wave Link mixes it with everything else (version 3.4 or later mixes per app on macOS), and Wave Link's own Stream Deck plugin puts its level on a dial.
 
 1. Set the computer's sound output to **Wave Link › Personal Mix**, and the Personal Mix output to your speakers.
-2. In Wave Link, make a software channel called **Ambience** and add Pocket Bard to it.
+2. In Wave Link, make a software channel called **Ambience** and add the ambience app to it.
 3. On the Stream Deck+, drag Wave Link's **Channel Level** action onto a dial, pick "Ambience" and choose **all mixes**, so the room and the remote players both follow the dial.
-4. For remote players, set Discord's input to **Wave Link Stream Mix**, with only your mic and Pocket Bard in that mix.
+4. For remote players, set Discord's input to **Wave Link Stream Mix**, with only your mic and the ambience app in that mix.
 
 ```
                  ┌─ Personal Mix ──▶ Mac speakers (the table)
- Pocket Bard ──▶ Wave Link
+ Ambience app ─▶ Wave Link
  Foundry/Chrome ─┤
  Your mic ───────┴─ Stream Mix ────▶ Discord input (remote players)
-                    (mic + Pocket Bard only)
+                    (mic + ambience app only)
 ```
 
 - **Remote players hear Foundry through Foundry itself**, so leave Foundry and the browser out of the Stream Mix. Otherwise they hear the music twice, slightly out of step.
-- They hear Pocket Bard and your voice through Discord.
+- They hear the ambience app and your voice through Discord.
 - If Wave Link isn't running, the Mac has no sound.
 
 ## Browsers

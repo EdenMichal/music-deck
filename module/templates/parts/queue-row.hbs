@@ -3,7 +3,7 @@
 <li class="md-row {{#if builder}}md-b-row{{/if}} {{#if current}}current{{/if}} {{#if playing}}playing{{/if}}" draggable="true" data-index="{{index}}" data-sound-id="{{id}}"{{#if durationPath}} data-path="{{durationPath}}"{{/if}}>
   <span class="md-grip" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
   <span class="md-num">{{#if playing}}<i class="fa-solid fa-volume-high" aria-hidden="true"></i><span class="md-sr">Playing:</span>{{else}}{{n}}{{/if}}</span>
-  <span class="md-name" data-tooltip="{{name}}">{{name}}{{#if next}}<span class="md-next">next</span>{{/if}}{{#if paused}}<span class="md-paused">paused</span>{{/if}}</span>
+  <span class="md-name" data-tooltip="{{name}}"><span class="md-name-text">{{name}}</span>{{#if next}}<span class="md-next">next</span>{{/if}}{{#if paused}}<span class="md-paused">paused</span>{{/if}}</span>
   <span class="md-dur">{{duration}}</span>
   <span class="md-hover">
     {{#if builder}}

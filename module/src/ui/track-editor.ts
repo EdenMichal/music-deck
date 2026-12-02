@@ -79,6 +79,9 @@ function editorClass(): any {
     el: Record<string, any> = {};
     raf = 0;
     resize?: ResizeObserver;
+    theme?: MutationObserver;
+    /** The colours the canvases were last painted with, so a theme switch can tell whether to repaint. */
+    paintedWith = "";
 
     constructor(path: string, name?: string) {
       super({ id: `md-track-editor-${foundry.utils.randomID()}` });
@@ -112,6 +115,12 @@ function editorClass(): any {
     _onFirstRender() {
       this.resize = new ResizeObserver(() => this.layout());
       this.resize.observe(this.el.wave);
+      // Foundry switches the applications theme with a class on body. Repaint only if the wave colours changed.
+      this.theme = new MutationObserver(() => {
+        const c = this.waveColours();
+        if (`${c.wave} ${c.dim} ${c.line}` !== this.paintedWith) this.draw();
+      });
+      this.theme.observe(document.body, { attributes: true, attributeFilter: ["class"] });
       this.load();
     }
 
@@ -134,6 +143,7 @@ function editorClass(): any {
       this.stopPreview();
       cancelAnimationFrame(this.raf);
       this.resize?.disconnect();
+      this.theme?.disconnect();
       this.ctx?.close();
       editors.delete(this.path);
     }
@@ -159,6 +169,7 @@ function editorClass(): any {
           <div class="mdte-range" hidden></div>
           <div class="mdte-playhead"></div>
           <div class="mdte-overlay"></div>
+          <span class="mdte-probe" hidden></span>
         </div>
         <div class="mdte-transport">
           <button type="button" class="mdte-btn mdte-play" data-act="play" data-tooltip="Play or pause (Space)"><i class="fa-solid fa-play"></i><span>Play</span></button>
@@ -187,7 +198,7 @@ function editorClass(): any {
         title: q(".mdte-title"), meta: q(".mdte-meta"), bpm: q("[data-field=bpm]"), note: q(".mdte-note"),
         overview: q(".mdte-overview"), ovCanvas: q(".mdte-overview canvas"), bands: q(".mdte-bands"), view: q(".mdte-view"),
         wave: q(".mdte-wave"), canvas: q(".mdte-wave canvas"), regions: q(".mdte-regions"), range: q(".mdte-range"),
-        playhead: q(".mdte-playhead"), overlay: q(".mdte-overlay"), play: q(".mdte-play"), now: q(".mdte-now"), of: q(".mdte-of"),
+        playhead: q(".mdte-playhead"), overlay: q(".mdte-overlay"), probe: q(".mdte-probe"), play: q(".mdte-play"), now: q(".mdte-now"), of: q(".mdte-of"),
         snap: q("[data-field=snap]"), list: q(".mdte-list"), add: q(".mdte-add"), status: q(".mdte-status"), save: q(".mdte-save"),
       };
       this.el.title.textContent = this.trackName;
@@ -304,15 +315,23 @@ function editorClass(): any {
       this.renderRegions();
     }
 
+    /** The wave, the dimmer overview wave and the centre line, as the browser resolves them in this window's theme. */
+    waveColours(): { wave: string; dim: string; line: string } {
+      const css = getComputedStyle(this.el.probe);
+      return { wave: css.color, dim: css.backgroundColor, line: css.borderTopColor };
+    }
+
     draw(): void {
-      this.drawCanvas(this.el.canvas, this.viewStart, this.pps, true);
-      this.drawCanvas(this.el.ovCanvas, 0, this.el.overview.clientWidth / (this.duration || 1), false);
+      const colours = this.waveColours();
+      this.paintedWith = `${colours.wave} ${colours.dim} ${colours.line}`;
+      this.drawCanvas(this.el.canvas, this.viewStart, this.pps, true, colours.wave, colours.line);
+      this.drawCanvas(this.el.ovCanvas, 0, this.el.overview.clientWidth / (this.duration || 1), false, colours.dim, colours.line);
       const ov = this.el.overview.clientWidth / (this.duration || 1);
       Object.assign(this.el.view.style, { left: `${this.viewStart * ov}px`, width: `${Math.max(4, (this.waveWidth / this.pps) * ov)}px` });
       this.renderPlayhead();
     }
 
-    drawCanvas(canvas: HTMLCanvasElement, start: number, pps: number, fine: boolean): void {
+    drawCanvas(canvas: HTMLCanvasElement, start: number, pps: number, fine: boolean, wave: string, line: string): void {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       const dpr = window.devicePixelRatio || 1;
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -323,11 +342,10 @@ function editorClass(): any {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
       if (!this.peaks || !pps || !Number.isFinite(pps)) return;
-      const css = getComputedStyle(this.root);
       const mid = h / 2;
-      g.fillStyle = css.getPropertyValue("--md-line").trim() || "#3a3b46";
+      g.fillStyle = line;
       g.fillRect(0, mid, w, 1);
-      g.fillStyle = css.getPropertyValue(fine ? "--mdte-wave" : "--mdte-wave-dim").trim() || "#c4c2cc";
+      g.fillStyle = wave;
       const { data, spb, sr } = this.peaks;
       const raw = fine && this.track && sr / spb / pps < 1 ? this.track.buffer : null;
       for (let px = 0; px < w; px++) {
