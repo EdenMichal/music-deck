@@ -17,7 +17,7 @@
  * the queue of the level they go back to, so a battle begun at Tense resumes their Tense queues, and one that ends at
  * another level resumes them on that level's queue instead (decks.resumeHeld).
  */
-import { activeQueue, addToCombat, combatPlaylist, deckPlaylist, playlistFor, queueOf } from "./channels";
+import { activeQueue, addToCombat, combatPlaylist, createdSounds, deckPlaylist, playlistFor, queueOf } from "./channels";
 import type { QueueId } from "./deck-queues";
 import { battleOrder, recovery, reheld, toResume } from "./combat-pick";
 import type { DeckId, PlayDeck } from "./crossfader";
@@ -108,10 +108,10 @@ async function loadBattleTracks(): Promise<string | undefined> {
     return d;
   });
   if (!data.length) return undefined;
-  const created = await p.createEmbeddedDocuments("PlaylistSound", data);
-  await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(created.map((c: any) => c.id)), { render: false });
+  const ids = await createdSounds(p, data);
+  await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(ids), { render: false });
   lastStart = order[0];
-  return created[0]?.id;
+  return ids[0];
 }
 
 /**

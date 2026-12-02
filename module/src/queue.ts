@@ -27,6 +27,15 @@ export function sortUpdates(ids: readonly string[]): { _id: string; sort: number
   return ids.map((_id, i) => ({ _id, sort: (i + 1) * SORT_STEP }));
 }
 
+/**
+ * New sounds, each with an id chosen up front, and those ids in the order given. Foundry doesn't promise to return
+ * created documents in the order they were sent, so a batch create uses these ids (with keepId) to know its order.
+ */
+export function withIds<T extends object>(data: readonly T[], newId: () => string): { data: (T & { _id: string })[]; ids: string[] } {
+  const ids = data.map(() => newId());
+  return { data: data.map((d, i) => ({ ...d, _id: ids[i] })), ids };
+}
+
 /** What plays after `id` ends: the next track, the first again when looping, or nothing. */
 export function afterEnd(order: readonly string[], id: string, end: EndMode): string | null {
   if (!order.length) return null;
