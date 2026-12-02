@@ -97,6 +97,8 @@
   gap: 0;
   padding: 0;
 }
+/* The tab takes focus on a click, for ⌘Z; it isn't a control, so it shows no ring. */
+.music-deck-tab.md-deck-view:focus { outline: none; }
 .music-deck-tab.md-deck-view [hidden] { display: none !important; }
 .music-deck-tab.md-deck-view button { font: inherit; color: inherit; line-height: 1.2; }
 .music-deck-tab.md-deck-view button:focus-visible,
@@ -646,6 +648,8 @@
 #interface.theme-light #music-deck-builder { background: url("../../../ui/parchment.jpg"); }
 #music-deck-builder.md-b-hidden { display: none; }
 #music-deck-builder [hidden] { display: none !important; }
+/* The Builder takes focus on a click, for ⌘Z; it isn't a control, so it shows no ring. */
+#music-deck-builder:focus { outline: none; }
 #music-deck-builder button { font: inherit; color: inherit; line-height: 1.2; }
 #music-deck-builder :is(button, input, [tabindex]):focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; box-shadow: none; }
 #music-deck-builder input::placeholder { color: var(--md-muted); color: light-dark(var(--input-placeholder-color), var(--md-muted)); opacity: 1; }

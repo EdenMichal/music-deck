@@ -48,6 +48,7 @@ vi.mock("../src/channels", () => ({
     return cached.p;
   },
   queueOf: (p: any) => [...p.sounds],
+  createdSounds: async (p: any, data: any[]) => (await p.createEmbeddedDocuments("PlaylistSound", data)).map((s: any) => s.id),
 }));
 vi.mock("../src/decks", () => ({
   trackData: (path: string, name?: string) => ({ path, name: name ?? path }),

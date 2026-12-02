@@ -9,7 +9,7 @@
  * The fade is the Ambient playlist's own `fade` (set by ensurePlaylists), which Foundry applies on every
  * client when a layer starts or stops; the Ambient Dial's level, mute and Panic still apply on top as live gains.
  */
-import { playlistFor, queueOf } from "./channels";
+import { createSounds, playlistFor, queueOf } from "./channels";
 import { layerOwners, revivedSceneVols } from "./crossfader";
 import { MODULE_ID, getMix, setMix } from "./live-gain";
 import { normalizeAt, playsAt, readTension, type TensionLevel, type TensionState } from "./tension-level";
@@ -456,11 +456,9 @@ async function claim(p: any, all: SoundScene[], sceneId: string, ids: readonly s
   const followed = new Set<string>(p.sounds.filter((s: any) => s.getFlag(MODULE_ID, GENERAL_FLAG)).map((s: any) => s.id));
   const copies = adoptPlan(sceneId, all, ids.filter(id => p.sounds.has(id)), followed).filter(c => c.how === "copy");
   let sort = queueOf(p).at(-1)?.sort ?? 0;
-  const made = copies.length
-    ? await p.createEmbeddedDocuments("PlaylistSound", copies.map(c => copyOf(p.sounds.get(c.id), (sort += 100_000))))
-    : [];
+  const made = await createSounds(p, copies.map(c => copyOf(p.sounds.get(c.id), (sort += 100_000))));
   const ownId = new Map(ids.map(id => [id, id]));
-  copies.forEach((c, i) => { if (made[i]) ownId.set(c.id, made[i].id); });
+  copies.forEach((c, i) => { if (p.sounds.has(made[i])) ownId.set(c.id, made[i]); });
   return ownId;
 }
 
@@ -554,10 +552,8 @@ export async function migrateScenes(): Promise<void> {
   if (!changed) return;
   if (levels.length) await p.updateEmbeddedDocuments("PlaylistSound", levels.map(l => ({ _id: l.id, volume: roundLevel(l.volume) })));
   let sort = queueOf(p).at(-1)?.sort ?? 0;
-  const made = copies.length
-    ? await p.createEmbeddedDocuments("PlaylistSound", copies.map(c => copyOf(p.sounds.get(c.layerId), (sort += 100_000), c.volume)))
-    : [];
-  const copyId = new Map(copies.map((c, i) => [`${c.sceneId}:${c.layerId}`, made[i]?.id as string | undefined]));
+  const made = await createSounds(p, copies.map(c => copyOf(p.sounds.get(c.layerId), (sort += 100_000), c.volume)));
+  const copyId = new Map(copies.map((c, i) => [`${c.sceneId}:${c.layerId}`, p.sounds.has(made[i]) ? made[i] : undefined]));
   await writeScenes(all.map(s => ({
     ...s,
     layers: s.layers.map(l => stored({ ...l, id: copyId.get(`${s.id}:${l.id}`) ?? l.id })).filter(l => p.sounds.has(l.id)),

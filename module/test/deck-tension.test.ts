@@ -44,7 +44,7 @@ function playlist(channel: string, queue: "calm" | "tense", tracks: { path: stri
   });
   const make = (d: any): FakeSound => {
     const s: any = {
-      id: `s${nextId++}`, sort: 0, playing: false, pausedTime: null, flags: {}, ...d, parent: p,
+      id: d._id ?? `s${nextId++}`, sort: 0, playing: false, pausedTime: null, flags: {}, ...d, parent: p,
       getFlag: (_scope: string, key: string) => s.flags[key],
       async update(change: any) {
         await tick();
@@ -72,7 +72,8 @@ function playlist(channel: string, queue: "calm" | "tense", tracks: { path: stri
       await tick();
       const made = data.map(d => make(d));
       all.push(...made);
-      return made;
+      // Foundry doesn't promise the order created documents come back in.
+      return [...made].reverse();
     },
     async deleteEmbeddedDocuments(_type: string, ids: string[]) {
       await tick();
@@ -119,7 +120,7 @@ beforeEach(() => {
   fake.fader = 0;
   (globalThis as any).game = { audio: { locked: true }, users: { activeGM: { isSelf: true } } };
   (globalThis as any).CONST = { PLAYLIST_MODES: { SEQUENTIAL: 0, SHUFFLE: 1 } };
-  (globalThis as any).foundry = { utils: { randomID: () => "r" } };
+  (globalThis as any).foundry = { utils: { randomID: () => `r${nextId++}` } };
   fake.playlists = [
     playlist("A", "calm", [{ path: "calm/road.ogg", playing: true, at: 42 }, { path: "calm/inn.ogg" }]),
     playlist("A", "tense", [{ path: "tense/drums.ogg" }, { path: "tense/storm.ogg" }]),
@@ -291,6 +292,15 @@ describe("loading a Score", () => {
     expect(on("B", "calm").sounds.map((s: FakeSound) => s.path)).toEqual(["score/camp.ogg", "score/river.ogg"]);
     expect(on("B", "tense").sounds.map((s: FakeSound) => s.path)).toEqual(["score/hunt.ogg"]);
     expect(playingOn("B")).toEqual([]);
+    expect(currentSound("B").path).toBe("score/camp.ogg");
+  });
+
+  it("keeps the Score's order, whatever order Foundry returns the new sounds in", async () => {
+    const tense = ["1", "2", "3", "4"].map(n => ({ path: `score/t${n}.ogg`, name: n }));
+    await replaceQueues("B", { calm: lists.calm, tense });
+    const inOrder = (q: "calm" | "tense") => [...on("B", q).sounds].sort((a: FakeSound, b: FakeSound) => a.sort - b.sort).map((s: FakeSound) => s.path);
+    expect(inOrder("tense")).toEqual(tense.map(t => t.path));
+    expect(inOrder("calm")).toEqual(["score/camp.ogg", "score/river.ogg"]);
     expect(currentSound("B").path).toBe("score/camp.ogg");
   });
 

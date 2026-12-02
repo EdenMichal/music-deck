@@ -28,6 +28,8 @@ import { isListId, type ListId, type TrackIn } from "../builder-plan";
 import { editScene } from "./scene-editor";
 import { openTrackEditor } from "./track-editor";
 import { getSheet } from "../cue-sheets";
+import { mayTakeFocus } from "./focus";
+import { partFix } from "./part-order";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
   GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
@@ -290,15 +292,23 @@ export function createTabClass(Base: any) {
     async _onRender(context: any, options: any) {
       await super._onRender(context, options);
       const el: HTMLElement = this.element;
-      // Parts from the other view (classic ⇄ deck) linger after a switch; drop them.
-      const parts = Object.keys(this._configureRenderParts(options));
-      for (const child of el.querySelectorAll<HTMLElement>(":scope > [data-application-part]")) {
-        if (!parts.includes(child.dataset.applicationPart!)) child.remove();
+      // The big mixer holds its parts in the window's content, the sidebar tab right in its element.
+      const content: HTMLElement = (this.hasFrame && el.querySelector<HTMLElement>(":scope > .window-content")) || el;
+      // After a switch (classic ⇄ deck) the other view's parts linger and a shared part keeps its old place.
+      const partEls = () => [...content.querySelectorAll<HTMLElement>(":scope > [data-application-part]")];
+      const fix = partFix(partEls().map(c => c.dataset.applicationPart!), Object.keys(this._configureRenderParts(options)));
+      for (const child of partEls()) if (fix.remove.includes(child.dataset.applicationPart!)) child.remove();
+      for (const id of fix.order) {
+        const part = content.querySelector<HTMLElement>(`:scope > [data-application-part="${id}"]`);
+        if (part) content.append(part);
       }
       el.classList.toggle("md-deck-view", this.deckView);
+      // A click on a part of the deck view that takes no focus puts it on the tab, so ⌘Z still reaches its undo.
+      if (this.deckView && !el.hasAttribute("tabindex")) { el.tabIndex = -1; el.dataset.mdFocus = ""; }
+      else if (!this.deckView && el.dataset.mdFocus !== undefined) { el.removeAttribute("tabindex"); delete el.dataset.mdFocus; }
       if (!this.deckView) {
-        if (game.user.isGM && !el.querySelector(".md-back")) {
-          el.insertAdjacentHTML("afterbegin", `<button type="button" class="md-back" data-action="mdDeckView"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Music Deck view</button>`);
+        if (game.user.isGM && !content.querySelector(":scope > .md-back")) {
+          content.insertAdjacentHTML("afterbegin", `<button type="button" class="md-back" data-action="mdDeckView"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Music Deck view</button>`);
         }
         return;
       }
@@ -378,8 +388,13 @@ export function createTabClass(Base: any) {
 
     async setClassic(classic: boolean) {
       await game.settings.set(MODULE_ID, CLASSIC_SETTING, classic);
-      this.render({ force: true });
-      this.popout?.render({ force: true });
+      // The sidebar tab and the big mixer, wherever the switch was clicked. The big mixer stays an instance after
+      // it's closed, so only one that's open re-renders, with its view's title.
+      const tab = ui.playlists ?? this;
+      for (const app of new Set([this, tab, tab.popout])) {
+        if (app !== this && !app?.rendered) continue;
+        app.render({ force: true, ...(app.isPopout ? { window: { title: app.title } } : {}) });
+      }
     }
 
     /**
@@ -575,6 +590,8 @@ export function createTabClass(Base: any) {
           const [fromDeck, index] = e.dataTransfer!.getData("text/plain").split(":");
           const from = Number(index);
           const to = Number(row.dataset.index);
+          // The queue re-renders and its rows go; keep focus in the tab, so ⌘Z still reaches its undo.
+          if (mayTakeFocus(document.activeElement)) el.focus({ preventScroll: true });
           if (fromDeck !== deck || !Number.isFinite(from) || from === to) return;
           // A queue is a music list: as every edit to one, it's the active GM's to change.
           if (activeGMOnly("change these lists")) guard(decks.moveTrack(deck, from, to, list ?? "calm"));

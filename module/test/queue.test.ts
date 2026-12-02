@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SORT_STEP, afterEnd, insert, move, rewindUpdates, sortUpdates } from "../src/queue";
+import { SORT_STEP, afterEnd, insert, move, rewindUpdates, sortUpdates, withIds } from "../src/queue";
 
 describe("move", () => {
   it("moves an item down the queue", () => {
@@ -75,5 +75,27 @@ describe("rewindUpdates", () => {
 
   it("has nothing to do on a deck that's already cued", () => {
     expect(rewindUpdates([{ id: "a", playing: false, pausedTime: null }])).toEqual([]);
+  });
+});
+
+describe("withIds", () => {
+  it("gives each new sound an id and lists the ids in the order sent", () => {
+    let n = 0;
+    const { data, ids } = withIds([{ path: "a.ogg" }, { path: "b.ogg" }, { path: "c.ogg" }], () => `id${++n}`);
+    expect(ids).toEqual(["id1", "id2", "id3"]);
+    expect(data).toEqual([{ path: "a.ogg", _id: "id1" }, { path: "b.ogg", _id: "id2" }, { path: "c.ogg", _id: "id3" }]);
+  });
+
+  it("sorts by the chosen ids, not by the order created documents come back in", () => {
+    let n = 0;
+    const { ids } = withIds([{ path: "1" }, { path: "2" }, { path: "3" }, { path: "4" }], () => `s${++n}`);
+    expect(sortUpdates(ids).map(u => u.sort)).toEqual([1, 2, 3, 4].map(i => i * SORT_STEP));
+    expect(sortUpdates(ids).map(u => u._id)).toEqual(["s1", "s2", "s3", "s4"]);
+  });
+
+  it("leaves the input untouched", () => {
+    const sent = [{ path: "a.ogg" }];
+    withIds(sent, () => "x");
+    expect(sent).toEqual([{ path: "a.ogg" }]);
   });
 });

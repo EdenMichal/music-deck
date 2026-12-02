@@ -9,7 +9,7 @@
 import type { ChannelId, DeckId, PlayDeck } from "./crossfader";
 import { activeQueueOf, type QueueId } from "./deck-queues";
 import { MODULE_ID, channelOf } from "./live-gain";
-import type { EndMode } from "./queue";
+import { withIds, type EndMode } from "./queue";
 import { SCENE_FADE_MS, tensionOf } from "./scenes";
 
 export type PlayMode = "inOrder" | "shuffle" | "repeat";
@@ -152,6 +152,22 @@ export async function ensurePlaylists(): Promise<void> {
     sorting: CONST.PLAYLIST_SORT_MODES.MANUAL,
     flags: { [MODULE_ID]: { tenseOf: deck } },
   })));
+}
+
+/**
+ * Create sounds on a playlist. Returns the id each one was given, in the order of `data`, whatever order Foundry
+ * returns the documents in. A sound that wasn't created keeps its place here but isn't on the playlist.
+ */
+export async function createSounds(p: any, data: readonly object[]): Promise<string[]> {
+  if (!data.length) return [];
+  const made = withIds(data, () => foundry.utils.randomID());
+  await p.createEmbeddedDocuments("PlaylistSound", made.data, { keepId: true });
+  return made.ids;
+}
+
+/** createSounds, keeping only the sounds that were created. */
+export async function createdSounds(p: any, data: readonly object[]): Promise<string[]> {
+  return (await createSounds(p, data)).filter(id => p.sounds.has(id));
 }
 
 /** A playlist's sounds in queue order (manual sort). */
