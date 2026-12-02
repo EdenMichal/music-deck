@@ -15,6 +15,8 @@ import { MIX_HOOK, MODULE_ID, getMix } from "../live-gain";
 import * as mixer from "../mixer";
 import { HEARING_HOOK, setPlayMode, type PlayMode } from "../players";
 import * as scenes from "../scenes";
+import { setTension } from "../tension";
+import type { TensionLevel } from "../tension-level";
 import { HISTORY_HOOK, History } from "../history";
 import { editScene } from "./scene-editor";
 import { openTrackEditor } from "./track-editor";
@@ -90,6 +92,7 @@ export function createTabClass(Base: any) {
         mdFold: act((app, t) => app.toggleFold(t.dataset.fold as Fold)),
         mdQueue: act((app, t) => { app.ui.queue = t.dataset.deck as DeckId; app.render({ parts: ["music"] }); }),
         mdPanic: act(() => mixer.togglePanic()),
+        mdTension: act((_app, t) => setTension(t.dataset.level as TensionLevel)),
         mdFade: act(() => mixer.autofade()),
         mdMute: act(() => mixer.toggleMute()),
         mdDeckPlay: act((_app, t) => deckPlay(deckOf(t))),

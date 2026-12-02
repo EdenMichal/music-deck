@@ -52,6 +52,11 @@
     </button>{{/if}}
   </div>
   {{#if cantHear}}<p class="md-hear-who">{{cantHear.who}}</p>{{/if}}
+  <div class="md-tension" role="group" aria-label="Tension">
+    <span class="md-tension-label" aria-hidden="true">Tension</span>
+    {{#each tension}}<button type="button" class="md-tension-btn {{level}} {{#if on}}on{{/if}}" data-action="mdTension" data-level="{{level}}"
+      aria-pressed="{{#if on}}true{{else}}false{{/if}}" data-tooltip="{{tip}}"><i class="fa-solid {{icon}}" aria-hidden="true"></i><span>{{name}}</span></button>{{/each}}
+  </div>
 
   <section class="md-fold-sec {{#if fold.volumes}}is-folded{{/if}}" data-fold-sec="volumes">
     <button type="button" class="md-fold" data-action="mdFold" data-fold="volumes" aria-expanded="{{#if fold.volumes}}false{{else}}true{{/if}}">

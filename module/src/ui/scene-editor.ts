@@ -5,6 +5,9 @@
  * copied), another scene's is copied, and a
  * Library file or cue becomes a new layer when you save. Since v2.29 the scene owns its layers, so removing
  * one here deletes it.
+ *
+ * Each layer's C, T and B are the tension levels it plays at (tension-level.ts). All three is the default, and is
+ * stored as nothing; at least one stays on.
  */
 import { playlistFor, queueOf } from "../channels";
 import { addToChannel } from "../layers";
@@ -13,19 +16,31 @@ import * as scenes from "../scenes";
 import { getSheet } from "../cue-sheets";
 import { MODULE_ID } from "../live-gain";
 import { followsFolder } from "../general";
+import { LEVELS, LEVEL_NAMES, normalizeAt, type TensionLevel } from "../tension-level";
 
 const pct = (volume: number) => Math.round(volume * 100);
 const esc = (s: string) => foundry.utils.escapeHTML(s);
 const NEW_LEVEL = 0.8;
 
 /** One sound in the editor: an existing layer (`id`) or a Library file to add (`path`, maybe on a `cue`). */
-interface Row { id?: string; path?: string; cue?: string; name: string; level: number }
+interface Row { id?: string; path?: string; cue?: string; name: string; level: number; at?: TensionLevel[] }
+
+/** The C, T and B toggles: pressed for each level the layer plays at (every level when it has none). */
+function levelsHtml(r: Row): string {
+  return `<span class="md-ed-at" role="group" aria-label="${esc(r.name)} plays at">${LEVELS.map(level => {
+    const on = !r.at || r.at.includes(level);
+    const name = LEVEL_NAMES[level];
+    return `<button type="button" class="md-ed-lv ${level}" data-level="${level}" aria-pressed="${on}"
+      aria-label="Plays at ${name}" data-tooltip="Plays at ${name}">${name[0]}</button>`;
+  }).join("")}</span>`;
+}
 
 function rowHtml(r: Row): string {
   const key = r.id ? `data-id="${esc(r.id)}"` : `data-path="${esc(r.path!)}"${r.cue ? ` data-cue="${esc(r.cue)}"` : ""}`;
   const icon = r.id ? "fa-cloud-rain" : r.cue ? "fa-scissors" : "fa-file-audio";
   return `<li class="md-ed-row" ${key} data-name="${esc(r.name)}">
     <span class="md-ed-sound" data-tooltip="${esc(r.name)}"><i class="fa-solid ${icon}" aria-hidden="true"></i> ${esc(r.name)}</span>
+    ${levelsHtml(r)}
     <input type="range" min="0" max="100" value="${r.level}" aria-label="${esc(r.name)} level">
     <output>${r.level}%</output>
     <button type="button" class="md-ed-remove" data-tooltip="Remove from this scene" aria-label="Remove ${esc(r.name)}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -45,16 +60,17 @@ export async function editScene(id?: string): Promise<void> {
   const start: Row[] = (existing?.layers ?? [])
     .map(l => byId.get(l.id))
     .filter(Boolean)
-    .map((s: any) => ({ id: s.id, name: s.name, level: pct(s.volume) }));
+    .map((s: any) => ({ id: s.id, name: s.name, level: pct(s.volume), at: existing?.layers.find(l => l.id === s.id)?.at }));
 
   const result = await foundry.applications.api.DialogV2.prompt({
     window: { title: existing ? "Edit sound scene" : "New sound scene", icon: "fa-solid fa-layer-group" },
-    position: { width: 400 },
+    position: { width: 440 },
     classes: ["md-scene-editor"],
     content: `<label class="md-ed-name">Name <input name="name" type="text" maxlength="40" autocomplete="off" autofocus
         value="${esc(existing?.name ?? "")}" placeholder="e.g. Night Camp"></label>
       <p class="md-ed-hint">Playing this scene fades these layers in and every other layer out.
-        Removing a layer here deletes it. A layer you add from another scene is copied, so that scene keeps its own.</p>
+        Removing a layer here deletes it. A layer you add from another scene is copied, so that scene keeps its own.
+        C, T and B are the tension levels a layer plays at: Calm, Tense and Battle.</p>
       <ul class="md-ed-list">${start.map(rowHtml).join("")}</ul>
       <p class="md-ed-empty" ${start.length ? "hidden" : ""}>No sounds yet. A scene with none means quiet.</p>
       <div class="md-ed-add">
@@ -75,6 +91,7 @@ export async function editScene(id?: string): Promise<void> {
             cue: row.dataset.cue,
             name: row.dataset.name ?? "",
             level: Number(row.querySelector<HTMLInputElement>("input[type=range]")!.value),
+            at: normalizeAt([...row.querySelectorAll<HTMLElement>(".md-ed-lv[aria-pressed=true]")].map(b => b.dataset.level)),
           })),
         };
       },
@@ -88,7 +105,7 @@ export async function editScene(id?: string): Promise<void> {
   for (const row of result.rows as Row[]) {
     const volume = scenes.roundLevel(row.level / 100);
     const layerId = row.id ?? await addToChannel("ambient", row.path!, row.name, volume, row.cue);
-    if (layerId) sceneLayers.push({ id: layerId, volume });
+    if (layerId) sceneLayers.push({ id: layerId, volume, ...(row.at ? { at: row.at } : {}) });
   }
   const name = result.name.trim() || scenes.nameFor((result.rows as Row[]).map(r => r.name));
   await scenes.setScene({ id: existing?.id ?? foundry.utils.randomID(), name, layers: sceneLayers });
@@ -137,6 +154,15 @@ function wire(root: HTMLElement, layers: any[], sceneId?: string): void {
     if (range.type === "range") range.nextElementSibling!.textContent = `${range.value}%`;
   });
   list.addEventListener("click", e => {
+    const lv = (e.target as HTMLElement).closest<HTMLElement>(".md-ed-lv");
+    if (lv) {
+      // A layer plays at one level at least: the last one on stays on.
+      const pressed = lv.getAttribute("aria-pressed") === "true";
+      const others = lv.parentElement!.querySelectorAll(".md-ed-lv[aria-pressed=true]").length - (pressed ? 1 : 0);
+      if (pressed && !others) return void ui.notifications.info("A layer plays at one level at least. Turn on another level first.");
+      lv.setAttribute("aria-pressed", String(!pressed));
+      return;
+    }
     const remove = (e.target as HTMLElement).closest(".md-ed-remove");
     if (!remove) return;
     remove.closest(".md-ed-row")!.remove();

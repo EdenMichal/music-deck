@@ -16,6 +16,7 @@ colors:
   table-rose: "#ec8db6"
   online-teal: "#45c9cf"
   panic-red: "#f5625f"
+  tense-gold: "#f0c75e"
   ink-on-colour: "#111318"
 typography:
   title:
@@ -173,6 +174,9 @@ These four are a set. They match the Stream Deck plugin's key colours (`deck-plu
 
 ### Status
 - **Panic Red** (`panic-red`): Fade all / Panic and its strip, a muted channel's name and icon, battle music. Redder than SFX Coral on purpose, and always paired with an icon and a label so it never relies on hue.
+
+### Tension
+- **Tense Gold** (`tense-gold`): Tense in the Tension switch and the scene editor's T. Battle uses Panic Red, as the Battle deck does, and Calm stays neutral (Readout Grey). The current level is filled with Ink on Colour text (11:1 on Tense Gold, 6:1 on Panic Red), and each part keeps its icon and word.
 
 ### Neutral
 - **Booth Black** (`booth-black`): the tab background.

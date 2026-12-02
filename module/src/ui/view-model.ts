@@ -14,7 +14,8 @@ import { findNode, searchUnder, trail, type LibFolder, type LibSource, type LibT
 import { getMix } from "../live-gain";
 import { fadeSeconds } from "../mixer";
 import { hearingSummary, playMode, playersHearing } from "../players";
-import { activeScene, activeScenes, groupLayers, scenesOf } from "../scenes";
+import { activeScene, activeScenes, groupLayers, scenesOf, tensionOf } from "../scenes";
+import { LEVELS, LEVEL_NAMES, playsAt, waitLabel, type TensionLevel, type TensionState } from "../tension-level";
 import { getSheet } from "../cue-sheets";
 import { pendingCue, playingCueOf } from "../cue-player";
 import { colorOf } from "./editor-model";
@@ -212,6 +213,38 @@ function linkChip() {
   }
 }
 
+const TENSION_ICONS: Record<TensionLevel, string> = { calm: "fa-feather", tense: "fa-eye", battle: "fa-khanda" };
+
+/**
+ * The tab's Tension switch: Calm, Tense and Battle, each with its icon and word, the current one pressed. Battle's
+ * tooltip says it brings in the Battle deck; during a battle, Calm and Tense say they end it.
+ */
+export function tensionSwitch(state: TensionState) {
+  const inBattleNow = state.level === "battle";
+  return LEVELS.map(level => {
+    const name = LEVEL_NAMES[level];
+    const tip = level === state.level ? `Tension is ${name}`
+      : level === "battle" ? "Battle: bring in the Battle deck. Scene layers set to play at Battle come in"
+      : inBattleNow ? `${name}: end the battle and go to ${name}`
+      : `${name}: scene layers set to play at ${name} come in, the others fade out`;
+    return { level, name, icon: TENSION_ICONS[level], on: level === state.level, tip };
+  });
+}
+
+/**
+ * A scene layer's tag while it waits for another tension level: the levels it plays at. Null when it plays at this
+ * level, or is turned off in its scene (the crossed-out look says that).
+ */
+export function waitTag(at: readonly TensionLevel[] | undefined, level: TensionLevel, off: boolean, on: boolean): { label: string; tip: string } | null {
+  if (off || playsAt(at, level) || !at) return null;
+  const label = waitLabel(at);
+  return {
+    label,
+    tip: on ? `Plays at ${label}. Turned on by hand: it goes back to waiting at the next tension change.`
+      : `Plays at ${label}. It comes in when the tension is ${label.replace(", ", " or ")}.`,
+  };
+}
+
 export function nowContext() {
   const mix = getMix();
   const ambient = playlistFor("ambient");
@@ -250,6 +283,7 @@ export function nowContext() {
       : { id: "online", next: "table", label: "Online play", icon: "fa-globe",
           tip: "Online play: everyone hears Foundry on their own device. Click for Table play." },
     link: linkChip(),
+    tension: tensionSwitch(tensionOf(ambient)),
   };
 }
 
@@ -357,15 +391,16 @@ export function ambientContext() {
   const folds = savedSceneFolds();
   const all = scenesOf(p);
   const { groups, unsorted } = groupLayers(all, sounds.map((s: any) => s.id));
-  const layer = (id: string, off = false) => {
+  const { level } = tensionOf(p);
+  const layer = (id: string, off = false, at?: TensionLevel[]) => {
     const s = byId.get(id);
-    return { id, name: s.name, on: s.playing, off, level: pct(s.volume) };
+    return { id, name: s.name, on: s.playing, off, level: pct(s.volume), wait: waitTag(at, level, off, !!s.playing) };
   };
   return {
     scenes: groups.map(({ id, layers }) => {
       const scene = all.find(s => s.id === id)!;
-      const off = new Set(scene.layers.filter(l => l.off).map(l => l.id));
-      const rows = layers.map(id => layer(id, off.has(id)));
+      const own = new Map(scene.layers.map(l => [l.id, l]));
+      const rows = layers.map(id => layer(id, !!own.get(id)?.off, own.get(id)?.at));
       const on = rows.filter(r => r.on).length;
       const isActive = playing.includes(id);
       return {
