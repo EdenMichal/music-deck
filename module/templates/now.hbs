@@ -4,6 +4,7 @@
   <div class="md-info">
     <div class="md-title-line">
       <span class="md-title" data-tooltip="{{title}}">{{title}}</span>
+      {{#if tense}}<span class="md-tense-tag" data-tooltip="Playing from deck {{id}}'s Tense queue"><i class="fa-solid fa-eye" aria-hidden="true"></i> Tense</span>{{/if}}
       <span class="md-air" data-tooltip="The players hear this deck">On air</span>
     </div>
     <div class="md-readout"><i class="md-state fa-solid {{stateIcon}}" aria-hidden="true"></i><span class="md-status">{{status}}</span></div>

@@ -1,7 +1,10 @@
 /**
  * Builds the template data for the Music Deck tab from the playlists, the mix and the library.
  */
-import { DECKS, currentSound, endModeOf, playModeOf, playlistFor, queueOf } from "../channels";
+import { DECKS, activeQueue, currentOn, currentSound, deckPlaylist, endModeOf, playModeOf, playlistFor, queueOf, queuePlaylist } from "../channels";
+import { QUEUES, QUEUE_NAMES, type QueueId } from "../deck-queues";
+import { loadedScore, scoresOf } from "../score-deck";
+import { scoreCounts } from "../scores";
 import { channelGains, type DeckId, type PlayDeck } from "../crossfader";
 import { otherDeck, trackDuration } from "../decks";
 import { linkStatus } from "../deck-client";
@@ -26,6 +29,8 @@ export type View = "music" | "ambient" | "sfx" | "library";
 export interface UiState {
   view: View;
   queue: DeckId;
+  /** Which of that deck's queues the Music tab shows; none: the one it plays from now. */
+  list?: QueueId;
   query: string;
   /** Library: which source, and the folder or playlist you're in ("" = the top). */
   source: LibSource;
@@ -44,8 +49,8 @@ export function saveSource(source: LibSource): void {
   try { localStorage.setItem(SOURCE_KEY, source); } catch { /* private window: just don't remember */ }
 }
 
-/** Which parts of the tab the GM has folded away: the Volumes, Decks and Battle deck sections, and the tab's list (view). */
-export type Fold = "volumes" | "decks" | "battle" | "view";
+/** Which parts of the tab the GM has folded away: the Volumes, Decks, Battle deck and Scores sections, and the tab's list (view). */
+export type Fold = "volumes" | "decks" | "battle" | "scores" | "view";
 export type Folds = Partial<Record<Fold, boolean>>;
 const FOLDS_KEY = "music-deck.folds";
 export function savedFolds(): Folds {
@@ -131,7 +136,7 @@ export const STATE_ICONS: Record<DeckState, string> = {
 export const fadeTarget = (fader: number): DeckId => (fader < 0.5 ? "B" : "A");
 
 export function deckCard(deck: PlayDeck) {
-  const p = playlistFor(deck);
+  const p = deckPlaylist(deck);
   const sound = currentSound(deck);
   const gain = channelGains(getMix())[deck];
   const playing = !!sound?.playing;
@@ -165,6 +170,8 @@ export function deckCard(deck: PlayDeck) {
     seek: seekState(!!sound, elapsed, duration),
     soundId: sound?.id,
     count: p?.sounds.size ?? 0,
+    // On its Tense queue: a "Tense" tag by the track's name.
+    tense: deck !== "battle" && activeQueue(deck) === "tense",
     cues: cueChips(sound),
     phase: phaseChip(deck, sound),
   };
@@ -318,10 +325,44 @@ export function battleContext() {
   };
 }
 
+/** Where a queue's current track is: its id, and whether it plays, sits paused, or is cued to start. */
+export function queueCurrent(deck: DeckId, queue: QueueId): { soundId?: string; state: DeckState } {
+  const sound = currentOn(queuePlaylist(deck, queue));
+  if (!sound) return { state: "empty" };
+  return { soundId: sound.id, state: sound.playing ? "playing" : sound.pausedTime ? "paused" : "cued" };
+}
+
+/**
+ * The queue switch above a deck's queue: Calm queue and Tense queue with their counts, the one shown pressed and the
+ * one the deck plays from now marked "now".
+ */
+export function queueSwitch(deck: DeckId, shown: QueueId, active: QueueId) {
+  return QUEUES.map(q => {
+    const count = queuePlaylist(deck, q)?.sounds.size ?? 0;
+    const name = `${QUEUE_NAMES[q]} queue`;
+    const now = q === active;
+    return {
+      id: q, name, count, on: q === shown, now, icon: TENSION_ICONS[q],
+      tip: `${name}: ${count} track${count === 1 ? "" : "s"}. ${now ? `Deck ${deck} plays from it now.` : q === "tense" ? `Deck ${deck} plays from it when the tension is Tense.` : `Deck ${deck} plays from it at Calm, and at Tense while its Tense queue is empty.`}`,
+    };
+  });
+}
+
+/** The Scores list: each Score with its counts and whether it's loaded on A or B. */
+export function scoresContext() {
+  const onA = loadedScore("A"), onB = loadedScore("B");
+  return scoresOf().map(s => ({
+    id: s.id, name: s.name, counts: scoreCounts(s),
+    on: [onA === s.id ? "A" : "", onB === s.id ? "B" : ""].filter(Boolean).join(" and "),
+  }));
+}
+
 export function musicContext(state: UiState) {
   const deck = state.queue;
-  const p = playlistFor(deck);
-  const current = currentSound(deck);
+  const active = activeQueue(deck);
+  const list = state.list ?? active;
+  const p = queuePlaylist(deck, list);
+  const current = currentOn(p);
   const rows = queueOf(p).map((s: any, i: number) => ({
     id: s.id,
     n: i + 1,
@@ -334,13 +375,22 @@ export function musicContext(state: UiState) {
   }));
   return {
     deck,
+    list,
+    tenseList: list === "tense",
+    queues: queueSwitch(deck, list, active),
     other: otherDeck(deck),
     otherCss: otherDeck(deck).toLowerCase(),
     tabs: DECKS.map(d => ({ id: d, css: d.toLowerCase(), active: d === deck })),
     rows,
     modes: deckModes(deck),
+    scores: scoresContext(),
+    scoresFold: !!savedFolds().scores,
+    scoresSummary: scoresSummary(scoresOf().length),
   };
 }
+
+/** One line for a folded Scores section. */
+export const scoresSummary = (count: number): string => (count ? `${count} score${count === 1 ? "" : "s"}` : "None yet");
 
 /** The queue's three toggles: Shuffle and Repeat one are play modes (one at a time); Repeat is the end mode. */
 function deckModes(deck: PlayDeck) {

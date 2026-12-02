@@ -453,6 +453,30 @@
 .md-deck-view .md-tension-btn.tense.on { background: var(--md-tense); }
 .md-deck-view .md-tension-btn.battle.on { background: var(--md-battle); }
 
+/* Two queues per deck. The deck card's "Tense" tag sits by the track's name: icon and word on the Tense fill, never
+   colour alone. The Music tab's queue switch marks the queue the deck plays from now with "now", and the Tense
+   queue's pressed state takes the Tense colour as a top rule. */
+.md-deck-view .md-tense-tag { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 16px; color: var(--md-ink); background: var(--md-tense); }
+.md-deck-view .md-tense-tag i { font-size: 9px; }
+.md-deck-view .md-qswitch button { font-size: var(--md-fs-meta); }
+.md-deck-view .md-qswitch .md-q-tense i { color: var(--md-tense); }
+.md-deck-view .md-qswitch .md-q-tense.on { box-shadow: inset 0 2px 0 var(--md-tense); }
+.md-deck-view .md-q-count { color: var(--md-muted); font-variant-numeric: tabular-nums; }
+.md-deck-view .md-q-now { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text); box-shadow: inset 0 0 0 1px var(--md-muted); }
+.md-deck-view .md-q-now i { font-size: 8px; }
+.md-deck-view .md-queue-tense { box-shadow: inset 2px 0 0 var(--md-tense); }
+
+/* Scores: a folding list under the queue. A row is the name, its counts, and → A / → B in the decks' colours. */
+.md-deck-view .md-scores-sec { margin-top: 10px; }
+.md-deck-view .md-scores-icon { color: var(--md-accent); }
+.md-deck-view .md-scores { list-style: none; margin: 0; padding: 0; }
+.md-deck-view .md-score { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 4px; border-radius: 6px; }
+.md-deck-view .md-score:hover { background: var(--md-panel); }
+.md-deck-view .md-score .md-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--md-fs-body); font-weight: 600; }
+.md-deck-view .md-score .md-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md-deck-view .md-score-save { display: flex; gap: 6px; margin-top: 6px; }
+.md-deck-view .md-score-save .md-chip { flex: 1 1 0; justify-content: center; }
+
 /* The scene editor's C, T and B on each layer: the levels it plays at. All on is the default. */
 .md-scene-editor .md-ed-at { display: inline-flex; gap: 2px; }
 .md-scene-editor .md-ed-lv { width: 22px; height: 22px; min-height: 0; padding: 0; line-height: 1; border: 1px solid var(--md-line); border-radius: 4px; background: transparent; color: var(--md-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
