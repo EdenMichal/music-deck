@@ -98,7 +98,8 @@
 .music-deck-tab.md-deck-view input[data-slider=fader]::-moz-range-thumb { width: 10px; height: 18px; border-radius: 3px; }
 .music-deck-tab.md-deck-view input[type=range]::-webkit-slider-runnable-track { background: var(--range-track-color, var(--md-line)); height: 4px; border-radius: 2px; }
 .music-deck-tab.md-deck-view input[type=range]::-moz-range-track { background: var(--range-track-color, var(--md-line)); height: 4px; border-radius: 2px; }
-.music-deck-tab.md-deck-view input::placeholder { color: var(--md-muted); opacity: 1; }
+/* Placeholders: Foundry's own in the light theme; in the dark one its grey is too faint on its input, so ours. */
+.music-deck-tab.md-deck-view input::placeholder { color: var(--md-muted); color: light-dark(var(--input-placeholder-color), var(--md-muted)); opacity: 1; }
 
 /* Shared bits */
 .md-deck-view .md-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -120,8 +121,8 @@
 .md-deck-view .md-link { background: none; border: none; color: var(--md-text-2); font-size: var(--md-fs-meta); padding: 2px 0; min-height: 24px; cursor: pointer; width: auto; height: auto; }
 .md-deck-view .md-link:hover { color: var(--md-text); }
 .md-deck-view .md-empty { color: var(--md-muted); font-size: var(--md-fs-meta); line-height: 1.4; padding: 10px 4px; list-style: none; margin: 0; }
-.md-deck-view .md-add { width: 100%; margin-top: 8px; background: none; border: 1px dashed var(--md-line); color: var(--md-text-2); border-radius: 6px; padding: 8px; cursor: pointer; height: auto; }
-.md-deck-view .md-add:hover { color: var(--md-text); border-color: var(--md-muted); }
+.md-deck-view .md-add { width: 100%; margin-top: 8px; background: none; border: 1px dashed var(--md-edge); color: var(--md-text-2); border-radius: 6px; padding: 8px; cursor: pointer; height: auto; }
+.md-deck-view .md-add:hover { color: var(--md-text); border-color: var(--md-text-2); }
 .md-deck-view .md-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* A deck letter as a small key: the letter backs up the colour everywhere a deck is named. */
 .md-deck-view .md-key { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 800; line-height: 1; box-shadow: inset 0 0 0 1.5px currentColor; }
@@ -164,7 +165,7 @@
 .md-deck-view .md-playmode:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; }
 
 /* Stream Deck link */
-.md-deck-view .md-link-chip { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; min-height: 22px; border-radius: 999px; font-size: var(--md-fs-label); line-height: 16px; color: var(--md-text-2); border: 1px solid var(--md-line); }
+.md-deck-view .md-link-chip { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; min-height: 22px; border-radius: 999px; font-size: var(--md-fs-label); line-height: 16px; color: var(--md-text-2); border: 1px solid var(--md-edge); }
 .md-deck-view .md-link-chip.on { color: var(--md-amb); border-color: currentColor; }
 .md-deck-view .md-link-chip.off { color: var(--md-muted); border-style: dashed; }
 .md-deck-view .md-link-chip.pair { color: var(--md-ink-dark); background: var(--md-accent); border-color: var(--color-cool-5); font-weight: 700; }
@@ -281,7 +282,7 @@
 .md-deck-view .md-mode { display: flex; gap: 6px; margin-bottom: 8px; font-size: var(--md-fs-meta); color: var(--md-text-2); align-items: center; flex-wrap: wrap; }
 .md-deck-view .md-mode { --md-deck: var(--md-a); --md-deck-wash: var(--md-a-wash); }
 .md-deck-view .md-mode[data-deck=B] { --md-deck: var(--md-b); --md-deck-wash: var(--md-b-wash); }
-.md-deck-view .md-mode .md-pm { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; min-height: 26px; border-radius: 6px; font-size: var(--md-fs-meta); line-height: 16px; font-weight: 600; white-space: nowrap; color: var(--md-text-2); border: 1px solid var(--md-line); }
+.md-deck-view .md-mode .md-pm { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; min-height: 26px; border-radius: 6px; font-size: var(--md-fs-meta); line-height: 16px; font-weight: 600; white-space: nowrap; color: var(--md-text-2); border: 1px solid var(--md-edge); }
 .md-deck-view .md-mode .md-pm:hover { color: var(--md-text); border-color: var(--md-text-2); }
 .md-deck-view .md-mode .md-pm.on { color: var(--md-text); background: var(--md-deck-wash); border-color: var(--md-deck); }
 .md-deck-view .md-mode .md-pm.on .md-pm-icon { color: var(--md-deck); }
@@ -319,7 +320,7 @@
 .md-deck-view .md-layer { display: grid; grid-template-columns: minmax(0, 1fr) 68px 38px auto; gap: 6px; align-items: center; padding: 8px; border-radius: 6px; background: var(--md-panel); margin-bottom: 6px; }
 .md-deck-view .md-layer .md-name { color: var(--md-text-2); }
 .md-deck-view .md-layer.on .md-name { color: var(--md-text); font-weight: 600; }
-.md-deck-view .md-toggle { width: 38px; height: 22px; min-height: 0; border-radius: 11px; background: var(--md-line); position: relative; cursor: pointer; border: none; padding: 0; flex: none; }
+.md-deck-view .md-toggle { width: 38px; height: 22px; min-height: 0; border-radius: 11px; background: var(--md-line); position: relative; cursor: pointer; border: none; padding: 0; flex: none; box-shadow: inset 0 0 0 1px var(--md-edge); }
 .md-deck-view .md-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--md-muted); transition: translate .15s var(--md-ease), background-color .15s ease; }
 .md-deck-view .md-toggle.on { background: var(--md-amb-wash); box-shadow: inset 0 0 0 1px var(--md-amb); }
 .md-deck-view .md-toggle.on::after { translate: 16px 0; background: var(--md-amb); }
@@ -367,7 +368,7 @@
 .md-deck-view .md-scene-wrap:hover .md-scene-edit, .md-deck-view .md-scene-wrap:focus-within .md-scene-edit { opacity: 1; pointer-events: auto; }
 .md-deck-view .md-scene { padding: 4px 10px; min-height: 28px; font-size: var(--md-fs-meta); }
 .md-deck-view .md-scene.on { background: var(--md-amb); color: var(--md-ink); font-weight: 700; }
-.md-deck-view .md-scene-save { background: none; border: 1px dashed var(--md-line); color: var(--md-text-2); padding: 3px 9px; font-size: var(--md-fs-meta); }
+.md-deck-view .md-scene-save { background: none; border: 1px dashed var(--md-edge); color: var(--md-text-2); padding: 3px 9px; font-size: var(--md-fs-meta); }
 
 /* SFX: hot-cue pads with a lit top edge */
 .md-deck-view .md-pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; }
@@ -385,7 +386,7 @@
 
 /* Library */
 .md-deck-view .md-folders { margin-bottom: 6px; }
-.md-deck-view .md-search { width: 100%; background: var(--md-panel); border: 1px solid var(--md-line); color: var(--md-text); border-radius: 6px; padding: 6px 9px; margin-bottom: 8px; height: 32px; font-size: var(--md-fs-body); }
+.md-deck-view .md-search { width: 100%; background: var(--input-background-color); border: 1px solid var(--input-border-color); color: var(--input-text-color); border-radius: 6px; padding: 6px 9px; margin-bottom: 8px; height: 32px; font-size: var(--md-fs-body); }
 .md-deck-view .md-lib-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--md-fs-meta); color: var(--md-muted); }
 .md-deck-view .md-lib-list { list-style: none; padding-top: 0; }
 /* Room is left for cue sub-rows (track editor): indent them to the name column (34px) under their track. */
@@ -472,7 +473,7 @@
 .md-scene-editor .md-ed-add { position: relative; margin-top: 8px; }
 .md-scene-editor .md-ed-search-icon { position: absolute; left: 10px; top: 0; height: var(--input-height, 32px); display: flex; align-items: center; color: var(--md-muted); pointer-events: none; }
 .md-scene-editor .md-ed-search { padding-left: 30px; }
-.md-scene-editor .md-ed-search::placeholder { color: var(--md-muted); opacity: 1; }
+.md-scene-editor .md-ed-search::placeholder { color: var(--md-muted); color: light-dark(var(--input-placeholder-color), var(--md-muted)); opacity: 1; }
 .md-scene-editor .md-ed-results { list-style: none; margin: 4px 0 0; padding: 0; max-height: 30vh; overflow-y: auto; }
 .md-scene-editor .md-ed-results li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 4px; cursor: pointer; }
 .md-scene-editor .md-ed-results li:hover { background: var(--md-panel); }
@@ -484,7 +485,7 @@
    keeps its icon and word, so the level never rests on colour alone. Ink on the Tense and Battle fills is over 5:1. */
 .md-deck-view .md-tension { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
 .md-deck-view .md-tension-label { flex: none; margin-right: 2px; color: var(--md-muted); font-size: var(--md-fs-label); font-weight: 600; letter-spacing: .02em; }
-.md-deck-view .md-tension-btn { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: auto; min-height: 26px; padding: 2px 6px; border: 1px solid var(--md-line); border-radius: 6px; background: transparent; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.md-deck-view .md-tension-btn { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: auto; min-height: 26px; padding: 2px 6px; border: 1px solid var(--md-edge); border-radius: 6px; background: transparent; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .md-deck-view .md-tension-btn span { overflow: hidden; text-overflow: ellipsis; }
 .md-deck-view .md-tension-btn i { font-size: 11px; }
 .md-deck-view .md-tension-btn.tense i { color: var(--md-tense); }
@@ -536,7 +537,7 @@
 
 /* The scene editor's C, T and B on each layer: the levels it plays at. All on is the default. */
 .md-scene-editor .md-ed-at { display: inline-flex; gap: 2px; }
-.md-scene-editor .md-ed-lv { width: 22px; height: 22px; min-height: 0; padding: 0; line-height: 1; border: 1px solid var(--md-line); border-radius: 4px; background: transparent; color: var(--md-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
+.md-scene-editor .md-ed-lv { width: 22px; height: 22px; min-height: 0; padding: 0; line-height: 1; border: 1px solid var(--md-edge); border-radius: 4px; background: transparent; color: var(--md-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
 .md-scene-editor .md-ed-lv[aria-pressed=true] { background: var(--md-text-2); border-color: transparent; color: var(--md-ink); }
 .md-scene-editor .md-ed-lv.tense[aria-pressed=true] { background: var(--md-tense); }
 .md-scene-editor .md-ed-lv.battle[aria-pressed=true] { background: var(--md-battle); }
@@ -556,7 +557,7 @@
 /* Cues (track editor T3). Each chip carries its number as well as its colour (the Letter Rule): the cue you hear
    has a solid 2px ring and a tinted fill, a switch waiting for the end of the loop a dashed amber ring that blinks. */
 .md-deck-view .md-cues { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: -2px; }
-.md-deck-view .md-cue { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 24px; height: auto; width: auto; padding: 2px 8px 2px 3px; border: none; border-radius: 5px; background: transparent; box-shadow: inset 0 0 0 1px var(--md-line); font-size: var(--md-fs-label); font-weight: 600; color: var(--md-text-2); cursor: pointer; }
+.md-deck-view .md-cue { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 24px; height: auto; width: auto; padding: 2px 8px 2px 3px; border: none; border-radius: 5px; background: transparent; box-shadow: inset 0 0 0 1px var(--md-edge); font-size: var(--md-fs-label); font-weight: 600; color: var(--md-text-2); cursor: pointer; }
 .md-deck-view .md-cue:hover { background: var(--md-line); color: var(--md-text); }
 .md-deck-view .md-cue-n { display: inline-grid; place-items: center; flex: none; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; background: var(--cue); color: var(--md-ink-dark); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .md-deck-view .md-cue-name { min-width: 0; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -571,8 +572,8 @@
 #playlists-popout.md-deck-view .md-cue-name { max-width: 14em; }
 
 /* Library: the cue count on a track, and its cues as sub-rows indented to the name column (DESIGN.md "Reserved"). */
-.md-deck-view .md-cue-badge { display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 0 0; padding: 0 6px; min-height: 18px; height: auto; width: auto; border: none; border-radius: 4px; background: transparent; box-shadow: inset 0 0 0 1px var(--md-line); font-size: var(--md-fs-label); font-weight: 600; line-height: 16px; color: var(--md-text-2); cursor: pointer; vertical-align: 1px; }
-.md-deck-view .md-cue-badge:hover, .md-deck-view .md-cue-badge.on { color: var(--md-text); box-shadow: inset 0 0 0 1px var(--md-muted); }
+.md-deck-view .md-cue-badge { display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 0 0; padding: 0 6px; min-height: 18px; height: auto; width: auto; border: none; border-radius: 4px; background: transparent; box-shadow: inset 0 0 0 1px var(--md-edge); font-size: var(--md-fs-label); font-weight: 600; line-height: 16px; color: var(--md-text-2); cursor: pointer; vertical-align: 1px; }
+.md-deck-view .md-cue-badge:hover, .md-deck-view .md-cue-badge.on { color: var(--md-text); box-shadow: inset 0 0 0 1px var(--md-text-2); }
 .md-deck-view .md-cue-badge .md-badge-chev { font-size: 9px; transition: rotate .15s var(--md-ease); }
 .md-deck-view .md-cue-badge.on .md-badge-chev { rotate: 180deg; }
 /* The row's add chips float over its right side on hover; keep them off the badge while you're on it. */
@@ -627,7 +628,7 @@
 #music-deck-builder [hidden] { display: none !important; }
 #music-deck-builder button { font: inherit; color: inherit; line-height: 1.2; }
 #music-deck-builder :is(button, input, [tabindex]):focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; box-shadow: none; }
-#music-deck-builder input::placeholder { color: var(--md-muted); opacity: 1; }
+#music-deck-builder input::placeholder { color: var(--md-muted); color: light-dark(var(--input-placeholder-color), var(--md-muted)); opacity: 1; }
 /* The Builder button, last in the sidebar's column of tab icons: Foundry's own button look, set apart by a line. */
 #sidebar-tabs > menu > li.md-builder-tab { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .15); }
 /* Closed: nothing over the canvas. */
@@ -684,7 +685,7 @@
 /* The open Score: its name is a field (rename in place), then one line on what editing it does, and the loads. */
 #music-deck-builder .md-b-group-score { grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr); }
 #music-deck-builder .md-b-score-name { flex: 1 1 auto; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--md-text); font: inherit; font-size: var(--md-fs-title); font-weight: 600; }
-#music-deck-builder .md-b-score-name:hover { border-color: var(--md-line); }
+#music-deck-builder .md-b-score-name:hover { border-color: var(--md-edge); }
 #music-deck-builder .md-b-score-name:focus { border-color: var(--md-accent-line); background: var(--md-panel); }
 #music-deck-builder .md-b-close { flex: none; }
 #music-deck-builder .md-b-score-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
