@@ -9,7 +9,9 @@ import type { ChannelId } from "./crossfader";
 import { nodeFor, tracksFor } from "./library-sources";
 import { MODULE_ID } from "./live-gain";
 import { measureLater } from "./match";
-import { HELD_FLAG, oneAtATime, rememberLayer, reviveScenesOf, waitsForLevel } from "./scenes";
+import {
+  HELD_FLAG, RESUME_SCENES_FLAG, ambientResume, heldOf, oneAtATime, rememberLayer, reviveScenesOf, scenesOf, scenesPlaying, waitsForLevel,
+} from "./scenes";
 import { getSheet } from "./cue-sheets";
 import { cueLabel, findCue } from "./cues";
 
@@ -58,7 +60,11 @@ export function setLayerLevel(soundId: string, input: number): void {
   sound?.debounceVolume(input);
 }
 
-/** Pause all layers, remembering which were on; tap again to bring those back. Runs in turn with scene commands. */
+/**
+ * Pause all layers, remembering which were on and which scenes; tap again to bring those back. The scenes come back
+ * with what they play at the level by then, so a level change while the layers are paused is heard on the tap.
+ * Runs in turn with scene commands.
+ */
 export function toggleAmbient(): Promise<void> {
   return oneAtATime(pauseOrResumeAmbient);
 }
@@ -68,17 +74,21 @@ async function pauseOrResumeAmbient(): Promise<void> {
   if (!p) return;
   const on = p.sounds.filter((s: any) => s.playing).map((s: any) => s.id);
   if (on.length) {
-    // Every scene goes quiet, so none is held at this tension level any more.
+    // Every scene goes quiet, so none is held at this tension level any more; the tap brings them back.
     await p.update({
       playing: false, [`flags.${MODULE_ID}.resume`]: on, [`flags.${MODULE_ID}.${HELD_FLAG}`]: [],
+      [`flags.${MODULE_ID}.${RESUME_SCENES_FLAG}`]: scenesPlaying(scenesOf(p), on, heldOf(p)),
       sounds: on.map((_id: string) => ({ _id, playing: false })),
     });
     return;
   }
-  const resume: string[] = (p.getFlag(MODULE_ID, "resume") ?? []).filter((id: string) => p.sounds.has(id));
-  const ids = resume.length ? resume : p.sounds.map((s: any) => s.id);
-  reviveScenesOf(ids, p);
-  if (ids.length) await p.update({ playing: true, sounds: ids.map((_id: string) => ({ _id, playing: true })) });
+  const { start, held } = ambientResume(p);
+  reviveScenesOf(start, p);
+  if (!start.length && !held.length) return;
+  await p.update({
+    playing: start.length > 0, [`flags.${MODULE_ID}.${HELD_FLAG}`]: held, [`flags.${MODULE_ID}.${RESUME_SCENES_FLAG}`]: [],
+    sounds: start.map((_id: string) => ({ _id, playing: true })),
+  });
 }
 
 export function ambientPlaying(): boolean {

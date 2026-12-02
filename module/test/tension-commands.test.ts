@@ -128,3 +128,59 @@ describe("the tension level changes what plays", () => {
     expect(update).not.toHaveBeenCalled();
   });
 });
+
+describe("the Ambient Dial's pause and the level", () => {
+  // Camp: wind at every level, birds at Calm, drums at Tense. Siege: horns at Tense only. Thunder is General.
+  const scenes = () => [
+    { id: "camp", name: "Camp", layers: [{ id: "wind" }, { id: "birds", at: ["calm"] }, { id: "drums", at: ["tense"] }] as Layer[] },
+    { id: "siege", name: "Siege", layers: [{ id: "horns", at: ["tense"] }] as Layer[] },
+  ];
+
+  beforeEach(() => {
+    fake.playlist = ambientPlaylist(scenes(), ["wind", "birds", "thunder"], ["thunder", "crickets"]);
+    fake.mix = { sceneVols: {} };
+  });
+
+  it("a level change while paused is heard on the tap: the scene comes back at the level now", async () => {
+    await toggleAmbient();
+    expect(playingNow()).toEqual([]);
+    await setLevel("tense");
+    expect(playingNow()).toEqual([]);
+    await toggleAmbient();
+    expect(playingNow().sort()).toEqual(["drums", "thunder", "wind"]);
+  });
+
+  it("brings back only the General layers that were on", async () => {
+    await toggleAmbient();
+    await toggleAmbient();
+    expect(playingNow().sort()).toEqual(["birds", "thunder", "wind"]);
+  });
+
+  it("keeps a layer turned off in its scene off", async () => {
+    await toggleLayer("wind");
+    await toggleAmbient();
+    await setLevel("tense");
+    await toggleAmbient();
+    expect(playingNow().sort()).toEqual(["drums", "thunder"]);
+  });
+
+  it("a held scene comes back with its layers at the new level", async () => {
+    await stackScene("siege");
+    expect(activeScenes()).toEqual(["camp", "siege"]);
+    await toggleAmbient();
+    await setLevel("tense");
+    await toggleAmbient();
+    expect(playingNow().sort()).toEqual(["drums", "horns", "thunder", "wind"]);
+  });
+
+  it("a scene with nothing at the level now stays on, held", async () => {
+    fake.playlist = ambientPlaylist(scenes(), ["horns"]);
+    await setLevel("tense");
+    fake.playlist.sounds.get("horns").playing = true;
+    await toggleAmbient();
+    await setLevel("calm");
+    await toggleAmbient();
+    expect(playingNow()).toEqual([]);
+    expect(activeScenes()).toEqual(["siege"]);
+  });
+});

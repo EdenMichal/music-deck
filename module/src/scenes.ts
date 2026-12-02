@@ -147,6 +147,28 @@ export function levelPlan(
 }
 
 /**
+ * The Ambient Dial brings paused layers back (layers.ts). `resume`: the layers that were on; `resumeScenes`: the
+ * scenes that were on, held ones included. Each of those scenes plays what it plays at the level now, its layers
+ * turned off in it left off; the General layers that were on come back as they were. With nothing remembered, every
+ * scene and General layer comes back. `held`: the scenes on with nothing of theirs at this level.
+ */
+export function resumePlan(
+  scenes: readonly SoundScene[], resume: readonly string[], resumeScenes: readonly string[],
+  volumes: Readonly<Record<string, number>>, level: TensionLevel,
+): { start: string[]; held: string[] } {
+  const owner = owners(scenes);
+  const layers = resume.length || resumeScenes.length ? resume.filter(id => id in volumes) : Object.keys(volumes);
+  const on = scenes.filter(s => resumeScenes.includes(s.id) || layers.some(id => owner.get(id) === s.id)).map(s => s.id);
+  const general = layers.filter(id => !owner.has(id));
+  const seen = new Set<string>();
+  const own = scenes.filter(s => on.includes(s.id)).flatMap(s => layersOn(s, level)).map(l => l.id).filter(id => id in volumes);
+  return {
+    start: [...own, ...general].filter(id => !seen.has(id) && !!seen.add(id)),
+    held: heldScenes(scenes, on, volumes, level),
+  };
+}
+
+/**
  * A scene layer turned on or off: its scene remembers it, so recalling the scene brings back that mix.
  * Returns `scenes` itself when the layer is in no scene (a General layer).
  */
@@ -346,6 +368,19 @@ export function heldOf(p: any = ambient()): string[] {
   const ids = new Set(scenesOf(p).map(s => s.id));
   const held = p?.getFlag(MODULE_ID, HELD_FLAG);
   return Array.isArray(held) ? held.filter((id: string) => ids.has(id)) : [];
+}
+
+/**
+ * The Ambient Dial's pause: the layers on (the `resume` flag) and the scenes on, held ones included (this flag), so
+ * its tap brings back what those scenes play at the level by then (resumePlan).
+ */
+export const RESUME_SCENES_FLAG = "resumeScenes";
+
+/** What the Ambient Dial's tap brings back now, from what its pause (or the last scene to go quiet) remembered. */
+export function ambientResume(p: any = ambient()): { start: string[]; held: string[] } {
+  const resume: string[] = p?.getFlag(MODULE_ID, "resume") ?? [];
+  const scenes: string[] = p?.getFlag(MODULE_ID, RESUME_SCENES_FLAG) ?? [];
+  return resumePlan(scenesOf(p), resume, [...scenes, ...heldOf(p)], volumesOf(p), tensionOf(p).level);
 }
 
 /** The held scenes as they'll be after a command, as a flag to write with it; nothing when they don't change. */
@@ -680,7 +715,7 @@ async function apply(
   await p.update({
     playing: on > 0,
     // Going quiet remembers what was on, so a tap on the Ambient Dial brings it back.
-    ...(on === 0 ? { [`flags.${MODULE_ID}.resume`]: playing } : {}),
+    ...(on === 0 ? { [`flags.${MODULE_ID}.resume`]: playing, [`flags.${MODULE_ID}.${RESUME_SCENES_FLAG}`]: [] } : {}),
     ...flagged,
     sounds,
   });
