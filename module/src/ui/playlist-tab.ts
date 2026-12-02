@@ -23,6 +23,7 @@ import { HISTORY_HOOK, History } from "../history";
 import { editScene } from "./scene-editor";
 import { openTrackEditor } from "./track-editor";
 import { getSheet } from "../cue-sheets";
+import { mayTakeFocus } from "./focus";
 import { partFix } from "./part-order";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
@@ -279,6 +280,9 @@ export function createTabClass(Base: any) {
         if (part) content.append(part);
       }
       el.classList.toggle("md-deck-view", this.deckView);
+      // A click on a part of the deck view that takes no focus puts it on the tab, so ⌘Z still reaches its undo.
+      if (this.deckView && !el.hasAttribute("tabindex")) { el.tabIndex = -1; el.dataset.mdFocus = ""; }
+      else if (!this.deckView && el.dataset.mdFocus !== undefined) { el.removeAttribute("tabindex"); delete el.dataset.mdFocus; }
       if (!this.deckView) {
         if (game.user.isGM && !content.querySelector(":scope > .md-back")) {
           content.insertAdjacentHTML("afterbegin", `<button type="button" class="md-back" data-action="mdDeckView"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Music Deck view</button>`);
@@ -562,6 +566,8 @@ export function createTabClass(Base: any) {
           const from = Number(index);
           const to = Number(row.dataset.index);
           if (fromDeck === deck && Number.isFinite(from) && from !== to) decks.moveTrack(deck, from, to, list ?? "calm");
+          // The queue re-renders and its rows go; keep focus in the tab, so ⌘Z still reaches its undo.
+          if (mayTakeFocus(document.activeElement)) el.focus({ preventScroll: true });
         });
       }
     }
