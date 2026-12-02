@@ -1,30 +1,38 @@
 /**
- * The Builder: a drawer docked on the canvas side of the Playlists sidebar, for preparing music. The Library sits on
- * its left and the lists the GM fills on its right: Deck A's and Deck B's Calm and Tense queues, the Battle deck and
- * the Combat playlist. Tracks are dragged (or added from a menu) from the Library onto a list, and rows are dragged
- * within a list, or to another (a move; Alt copies). The sidebar tab stays the place to run the game.
+ * The Builder: a drawer docked on the canvas side of the Playlists sidebar, for preparing music. The Library and the
+ * Scores sit on its left and the lists the GM fills on its right: Deck A's and Deck B's Calm and Tense queues, the
+ * open Score's Calm and Tense lists, the Battle deck and the Combat playlist. Tracks are dragged (or added from a
+ * menu) from the Library onto a list, and rows are dragged within a list, or to another (a move; Alt copies). A Score
+ * is dragged onto Deck A or B to load it. The sidebar tab stays the place to run the game.
+ *
+ * One Score is open at a time. Its lists are the Score itself: editing them never touches a deck, even one it's
+ * loaded on. Load it onto a deck for that.
  *
  * GM only. It shows while the sidebar is open on the Music Deck tab, with a handle to open and close it; open or
- * closed and its width are remembered on this browser. The big mixer (the tab popped out) has no Builder: it docks
+ * closed, its width and the open Score are remembered on this browser. The big mixer (the tab popped out) has no Builder: it docks
  * on the sidebar only. Only the active GM writes; builder-plan.ts decides what a drop does and builder-lists.ts
  * writes it.
  */
 import {
-  BUILDER_MIN_WIDTH, BUILDER_WIDTH_STEP, LIST_IDS, PLAYING_REFUSAL, LIST_META, clampWidth, dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex,
-  isListId, payloadName, readBuilderState, stepIndex, type BuilderState, type DragPayload, type DropPlan, type ListId,
+  BUILDER_MIN_WIDTH, BUILDER_WIDTH_STEP, LIST_IDS, LIST_META, clampWidth, deckDropPlan, dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex,
+  isListId, isScoreList, openScoreOf, payloadName, readBuilderState, stepIndex, type BuilderState, type DeckNow, type DragPayload, type DropPlan,
+  type ListId,
 } from "../builder-plan";
-import { clearList, insertTracks, listCurrent, listPlaylist, listSounds, removeRow, reorderRow, trackOf } from "../builder-lists";
-import { activeQueue } from "../channels";
-import { battleIsDefault, inBattle } from "../combat";
-import { trackDuration } from "../decks";
+import { clearList, labelOf, listExists, listRows, openScore, setOpenScore } from "../builder-lists";
+import { activeQueue, deckPlaylists } from "../channels";
+import { battleIsDefault, heldOn, inBattle } from "../combat";
+import type { DeckId } from "../crossfader";
 import { HISTORY_HOOK } from "../history";
 import { LIBRARY_HOOK, libraryScannedAt, scanLibrary, togglePreview } from "../library";
 import { defaultSource, tracksFor } from "../library-sources";
 import type { LibSource } from "../library-tree";
 import { MODULE_ID, channelOf } from "../live-gain";
+import { SCORES_HOOK, loadedScore, playingOnDeck, scoresOf } from "../score-deck";
 import { TENSION_HOOK } from "../tension";
+import { applyPlan, loadScoreOnto, menuLabel, removeFromList } from "./list-actions";
+import { BUILDER_ICON, newScore, rename, saveDeckDialog, scoreActions } from "./score-actions";
 import { activeGMOnly, history, historyContext, loadVisibleDurations, undoOrRedoStep } from "./shared";
-import { formatTime, libraryContext, libraryListContext, saveSource, savedSource, type UiState } from "./view-model";
+import { libraryContext, libraryListContext, rowContext, saveSource, savedSource, scoresContext, type UiState } from "./view-model";
 
 const T = (name: string) => `modules/${MODULE_ID}/templates/${name}.hbs`;
 const STATE_KEY = "music-deck.builder";
@@ -32,10 +40,8 @@ const STATE_KEY = "music-deck.builder";
 export const BUILDER_HOOK = "musicDeck.builder";
 /** A drag that started in the Builder. Other drags (a Foundry document, a file) are left alone. */
 const DRAG_MIME = "application/x-music-deck";
-/** Dropping more tracks than this at once asks first. */
-const CONFIRM_OVER = 100;
-const IDLE_HINT = "Drag tracks from the Library onto a list, or use Add. Drag a row to move it; hold Alt (Option) to copy.";
-const CONTENT_PARTS = ["library", "libraryList", "lists", "foot"];
+const IDLE_HINT = "Drag tracks from the Library onto a list, or use Add. Drag a row to move it; hold Alt (Option) to copy. Drag a score onto a deck to load it.";
+const CONTENT_PARTS = ["library", "libraryList", "scores", "lists", "foot"];
 
 let instance: Builder | null = null;
 
@@ -45,6 +51,17 @@ export const builderOpen = (): boolean => !!instance?.state.open;
 /** Open or close the Builder (the tab's Builder link). */
 export function toggleBuilder(open?: boolean): void {
   instance?.setOpen(open ?? !instance.state.open);
+}
+
+/**
+ * Open the Builder from the tab: on a Score (its lists open), or on a list (its rows take focus). The tab must be
+ * showing on the sidebar, where the Builder docks.
+ */
+export function openBuilder({ score, list }: { score?: string; list?: ListId } = {}): void {
+  if (!instance) return;
+  instance.setOpen(true);
+  if (score) instance.openScore(score, { focus: "list" });
+  else if (list) instance.focusList(list);
 }
 
 /** Make the Builder for a GM, and keep it docked on the sidebar as the sidebar changes. */
@@ -60,8 +77,9 @@ export function startBuilder(): void {
   // A track on a playlist of your own changes the Library (Playlists source) too.
   const onSound = (sound: any) => instance?.refresh(channelOf(sound.parent) ? ["lists"] : ["lists", "library", "libraryList"]);
   for (const hook of ["createPlaylistSound", "updatePlaylistSound", "deletePlaylistSound"]) Hooks.on(hook, onSound);
-  // Music Deck's own playlists (the decks, ambience and SFX, where the tension level lives) aren't in the Library.
-  const onPlaylist = (p: any) => instance?.refresh(channelOf(p) ? ["lists"] : ["lists", "library", "libraryList"]);
+  // Music Deck's own playlists (the decks, ambience and SFX, where the tension level lives) aren't in the Library. A
+  // deck's playlist also says which Score is loaded on it.
+  const onPlaylist = (p: any) => instance?.refresh(channelOf(p) ? ["lists", "scores"] : ["lists", "library", "libraryList"]);
   for (const hook of ["createPlaylist", "updatePlaylist", "deletePlaylist"]) Hooks.on(hook, onPlaylist);
   const onFolder = (folder: any) => folder.type === "Playlist" && instance?.refresh(["library", "libraryList"]);
   for (const hook of ["createFolder", "updateFolder", "deleteFolder"]) Hooks.on(hook, onFolder);
@@ -69,6 +87,8 @@ export function startBuilder(): void {
   Hooks.on("musicDeck.cueSheets", () => instance?.refresh(["libraryList", "lists"]));
   Hooks.on(TENSION_HOOK, lists);
   Hooks.on(HISTORY_HOOK, () => instance?.refresh(["foot"]));
+  // Here, in the tab, or by another GM: a Score changed, or the open one was deleted.
+  Hooks.on(SCORES_HOOK, () => instance?.scoresChanged());
   // The battle music source decides whether the Combat playlist is in use.
   Hooks.on("updateSetting", (s: any) => s.key === `${MODULE_ID}.battleSource` && instance?.refresh(["lists", "libraryList"]));
 }
@@ -87,6 +107,13 @@ const listOf = (t: HTMLElement): ListId | null => {
   const id = t.closest<HTMLElement>("[data-list]")?.dataset.list;
   return isListId(id) ? id : null;
 };
+const scoreIdOf = (t: HTMLElement) => t.closest<HTMLElement>("[data-score-id]")?.dataset.scoreId;
+
+/** What a deck is doing, for what loading a Score there does to it. */
+function deckNow(deck: DeckId): DeckNow {
+  if (deckPlaylists(deck).some((p: any) => p.sounds.some((s: any) => s.playing))) return "playing";
+  return inBattle() && heldOn(deck) ? "held" : "silent";
+}
 
 /** One entry of the Builder's small menus. A heading has no `run`. */
 interface MenuItem { label: string; icon?: string; run?: () => unknown }
@@ -95,7 +122,7 @@ interface MenuItem { label: string; icon?: string; run?: () => unknown }
 function focusKey(el: Element): string {
   const d = (sel: string, key: string) => el.closest<HTMLElement>(sel)?.dataset[key] ?? "";
   const h = el as HTMLElement;
-  return [d("[data-list]", "list"), d("[data-sound-id]", "soundId"), d("[data-path]", "path"), d("[data-cue]", "cue"), d("[data-node]", "node"),
+  return [d("[data-list]", "list"), d("[data-sound-id]", "soundId"), d("[data-path]", "path"), d("[data-cue]", "cue"), d("[data-node]", "node"), d("[data-score-id]", "scoreId"),
     h.dataset?.action ?? "", h.dataset?.source ?? "", h.dataset?.node ?? "", h.getAttribute("name") ?? "", h.classList.contains("md-b-grip") ? "grip" : ""].join("|");
 }
 
@@ -117,10 +144,16 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       mdbUp: act((app, t) => app.step(t, -1)),
       mdbDown: act((app, t) => app.step(t, 1)),
       mdbRowMenu: act((app, t) => app.rowMenu(t)),
-      mdbRemove: act((app, t) => app.removeAt(t)),
+      mdRemove: act((app, t) => app.removeAt(t)),
       mdbClear: act((app, t) => app.clear(t)),
-      mdbUndo: act(() => undoOrRedoStep("undo")),
-      mdbRedo: act(() => undoOrRedoStep("redo")),
+      mdUndo: act(() => undoOrRedoStep("undo")),
+      mdRedo: act(() => undoOrRedoStep("redo")),
+      mdScoreEdit: act((app, t) => { const id = scoreIdOf(t); if (id) app.openScore(app.state.score === id ? undefined : id); }),
+      mdScoreLoad: act((_app, t) => { const id = scoreIdOf(t); return id && loadScoreOnto(id, t.dataset.deck as DeckId); }),
+      mdbScoreNew: act(async app => { const id = await newScore(); if (id) app.openScore(id, { focus: "name" }); }),
+      mdbScoreClose: act(app => app.openScore(undefined)),
+      mdbScoreMenu: act((app, t) => app.scoreMenu(t)),
+      mdbScoreSave: act((_app, t) => saveDeckDialog(t.dataset.deck as DeckId)),
     },
   };
 
@@ -128,11 +161,17 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     handle: { template: T("builder-handle") },
     library: { template: T("builder-library") },
     libraryList: { template: T("builder-library-list") },
+    scores: { template: T("builder-scores") },
     lists: { template: T("builder-lists") },
     foot: { template: T("builder-foot") },
   };
 
-  state: BuilderState = readState();
+  state: BuilderState = (() => {
+    const state = readState();
+    const score = openScoreOf(state, scoresOf().map(s => s.id));
+    setOpenScore(score);
+    return { ...state, score };
+  })();
   /** The Library pane's own place: its source, folder, search and opened cues. */
   ui: UiState = { view: "library", queue: "A", query: "", source: savedSource() ?? defaultSource(), at: "" };
   /** What is being dragged, while a drag that began here is on. */
@@ -141,7 +180,15 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   #pending = new Set<string>();
   #timer?: ReturnType<typeof setTimeout>;
   /** Before a render: the control that had focus (and its text selection), and each list's scroll position. */
-  #focus: { key: string; start: number | null; end: number | null } | null = null;
+  #focus: { key: string; start: number | null; end: number | null; value?: string } | null = null;
+  /** After a render: put focus on the open Score's name (to type a new one), or on its first list. */
+  #focusScore: "name" | "list" | null = null;
+  /** After a render: put focus on this list (the tab's Edit in Builder). */
+  #focusList: ListId | null = null;
+  /** After a render: put focus here, if focus was lost (a closed Score's row, New score). */
+  #focusSel: string | null = null;
+  /** After a keyboard move in a Score's list (its rows go by their place): the row and button to focus. */
+  #moved: { list: ListId; index: number; action: string } | null = null;
   #scroll = new Map<string, number>();
   /** After a keyboard edit took a row away: the row of that list to focus instead, for the next moment. */
   #focusRow: { list: ListId; index: number; until: number } | null = null;
@@ -244,7 +291,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       case "handle": return Object.assign(context, { open: this.state.open });
       case "library": return Object.assign(context, libraryContext(this.ui));
       case "libraryList": return Object.assign(context, libraryListContext(this.ui));
-      case "lists": return Object.assign(context, { groups: listsContext() });
+      case "scores": return Object.assign(context, { scores: scoresContext(this.state.score) });
+      case "lists": return Object.assign(context, { groups: listsContext(), scoreOpen: !!openScore() });
       case "foot": return Object.assign(context, { hint: IDLE_HINT, ...historyContext() });
     }
     return context;
@@ -260,6 +308,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.bindDrag(el);
     this.bindResize(el);
     this.bindSearch(el);
+    this.bindScoreName(el);
   }
 
   async _preRender(context: any, options: any) {
@@ -268,7 +317,11 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     if (!el) return;
     const active = document.activeElement as HTMLInputElement | null;
     this.#focus = active && active !== el && el.contains(active)
-      ? { key: focusKey(active), start: active.selectionStart ?? null, end: active.selectionEnd ?? null }
+      ? {
+        key: focusKey(active), start: active.selectionStart ?? null, end: active.selectionEnd ?? null,
+        // A name being typed survives a render that came from elsewhere.
+        ...(active.name === "mdb-score-name" ? { value: active.value } : {}),
+      }
       : null;
     this.#scroll.clear();
     for (const box of el.querySelectorAll<HTMLElement>("[data-scroll]")) this.#scroll.set(box.dataset.scroll!, box.scrollTop);
@@ -291,6 +344,29 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
     const want = this.#focus;
     this.#focus = null;
+    if (this.#focusScore && this.focusOpenScore(el, this.#focusScore)) {
+      this.#focusScore = null;
+      return;
+    }
+    const list = this.#focusList && el.querySelector<HTMLElement>(`.md-b-list[data-list="${this.#focusList}"]`);
+    if (list) {
+      this.#focusList = null;
+      const target = list.querySelector<HTMLElement>(".md-b-row [data-action=mdbRowMenu]") ?? list.querySelector<HTMLElement>(".md-b-rows");
+      target?.focus({ preventScroll: true });
+      list.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const sel = this.#focusSel;
+    this.#focusSel = null;
+    const there = sel && lost ? el.querySelector<HTMLElement>(sel) : null;
+    if (there) return void there.focus({ preventScroll: true });
+    const moved = this.#moved;
+    if (moved && lost) {
+      this.#moved = null;
+      const row = el.querySelectorAll<HTMLElement>(`.md-b-list[data-list="${moved.list}"] .md-b-row`)[moved.index];
+      const button = row?.querySelector<HTMLElement>(`[data-action=${moved.action}]:not(:disabled)`) ?? row?.querySelector<HTMLElement>("[data-action=mdbRowMenu]");
+      if (button) return void button.focus({ preventScroll: true });
+    }
     if (want && lost) {
       const same = [...el.querySelectorAll<HTMLElement>("button, input, [tabindex]")].filter(x => focusKey(x) === want.key);
       // Move up on a row that is now the first is disabled: stay on the row, on its next button.
@@ -298,6 +374,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
         ?? same[0]?.closest(".md-b-row")?.querySelector<HTMLElement>(".md-hover button:not(:disabled)");
       if (match) {
         match.focus({ preventScroll: true });
+        if (match instanceof HTMLInputElement && want.value !== undefined) match.value = want.value;
         if (match instanceof HTMLInputElement && want.start !== null) try { match.setSelectionRange(want.start, want.end); } catch { /* not a text field */ }
         return;
       }
@@ -318,6 +395,104 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.ui.at = id;
     this.ui.query = "";
     return this.render({ parts: ["library", "libraryList"] });
+  }
+
+  /* -------------------------------------------- */
+  /*  Scores                                      */
+  /* -------------------------------------------- */
+
+  /**
+   * Open a Score's lists (one at a time), or close them. Remembered on this browser. A Score just made may not be in
+   * the setting yet here; if it never comes, scoresChanged closes it.
+   */
+  openScore(id: string | undefined, { focus }: { focus?: "name" | "list" } = {}): void {
+    const score = id || undefined;
+    this.closeMenu(false);
+    const was = this.state.score;
+    this.state = { ...this.state, score };
+    saveState(this.state);
+    setOpenScore(score);
+    this.#focusScore = score ? focus ?? null : null;
+    // Closing from inside the Score: focus goes to its row in the Scores, or to New score once it's gone.
+    if (!score && (this.element as HTMLElement | undefined)?.querySelector(".md-b-group-score")?.contains(document.activeElement)) {
+      (document.activeElement as HTMLElement).blur();
+      this.#focusSel = scoresOf().some(s => s.id === was) ? `.md-score[data-score-id="${was}"] .md-score-main` : ".md-b-new";
+    }
+    this.refresh(["scores", "lists"]);
+    if (!this.state.open) return;
+    clearTimeout(this.#timer);
+    this.flush();
+  }
+
+  /** The Scores changed. If the open one is gone (deleted here, in the tab or by another GM), its lists close. */
+  scoresChanged(): void {
+    if (this.state.score && !openScoreOf(this.state, scoresOf().map(s => s.id))) {
+      this.openScore(undefined);
+      // If focus was on the deleted Score (its lists, or its row), it goes to New score.
+      this.#focusSel ??= ".md-b-new";
+      return;
+    }
+    this.refresh(["scores", "lists"]);
+  }
+
+  /** After a render: the open Score's name, selected to type over, or the first row (or list) of its Calm list. */
+  focusOpenScore(el: HTMLElement, what: "name" | "list"): boolean {
+    const group = el.querySelector<HTMLElement>(".md-b-group-score");
+    if (!group) return false;
+    if (what === "name") {
+      const input = group.querySelector<HTMLInputElement>("input[name=mdb-score-name]");
+      input?.focus({ preventScroll: true });
+      input?.select();
+      return !!input;
+    }
+    const target = group.querySelector<HTMLElement>(".md-b-row [data-action=mdbRowMenu]") ?? group.querySelector<HTMLElement>(".md-b-rows");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+    return !!target;
+  }
+
+  /** Put focus on a list (the tab's Edit in Builder): its first row, else the list. It happens as the lists render. */
+  focusList(list: ListId): void {
+    this.#focusList = list;
+    this.render({ parts: ["lists"] });
+  }
+
+  /** The open Score's name renames it in place: Enter or leaving the field keeps it, Escape puts the old one back. */
+  bindScoreName(el: HTMLElement): void {
+    const isName = (t: EventTarget | null): t is HTMLInputElement => (t as HTMLElement | null)?.getAttribute?.("name") === "mdb-score-name";
+    el.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (!isName(e.target)) return;
+      const input = e.target;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        input.blur();
+      } else if (e.key === "Escape") {
+        // Keep the drawer open, and the old name.
+        e.preventDefault();
+        e.stopPropagation();
+        input.value = openScore()?.name ?? input.value;
+        input.select();
+      }
+    }, true);
+    el.addEventListener("change", (e: Event) => {
+      if (!isName(e.target)) return;
+      const id = scoreIdOf(e.target);
+      if (id) void rename(id, e.target.value);
+    });
+  }
+
+  /** A Score's ⋯ menu: open or close it, rename, duplicate, update from a deck, delete. */
+  scoreMenu(anchor: HTMLElement): void {
+    const id = scoreIdOf(anchor);
+    if (!id) return;
+    const open = this.state.score === id;
+    const actions = scoreActions(id, {
+      edit: open
+        ? { label: "Close", icon: '<i class="fa-solid fa-xmark" aria-hidden="true"></i>', run: () => this.openScore(undefined) }
+        : { label: "Edit", icon: `<i class="fa-solid ${BUILDER_ICON}" aria-hidden="true"></i>`, run: () => this.openScore(id, { focus: "list" }) },
+      rename: () => this.openScore(id, { focus: "name" }),
+    });
+    this.openMenu(anchor, actions);
   }
 
   /** Typing searches as you go; only the list re-renders, so the field keeps focus and what's typed. */
@@ -400,11 +575,16 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     const row = el.closest<HTMLElement>(".md-b-row[data-sound-id]");
     if (row) {
       const list = listOf(row);
-      const sounds = list ? listSounds(list) : [];
-      const index = sounds.findIndex((s: any) => s.id === row.dataset.soundId);
+      const rows = list ? listRows(list) : [];
+      const index = rows.findIndex(r => r.id === row.dataset.soundId);
       if (!list || index < 0) return null;
-      const sound = sounds[index];
-      return { kind: "row", list, soundId: sound.id, index, playing: !!sound.playing, track: trackOf(sound) };
+      const r = rows[index];
+      return { kind: "row", list, soundId: r.id, index, playing: r.playing, track: r.track };
+    }
+    const score = el.closest<HTMLElement>(".md-score[data-score-id]");
+    if (score) {
+      const s = scoresOf().find(x => x.id === score.dataset.scoreId);
+      return s ? { kind: "score", id: s.id, name: s.name } : null;
     }
     const lib = el.closest<HTMLElement>(".md-lib[data-path]");
     if (lib) {
@@ -423,15 +603,21 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     return insertionIndex(e.clientY, rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; }));
   }
 
-  planFor(zone: HTMLElement, e: DragEvent): { list: ListId; index: number; plan: DropPlan } | null {
+  /** What a drop on `zone` would do: on a list, at the pointer; on Deck A's or B's heading, load a Score. */
+  planFor(zone: HTMLElement, e: DragEvent): { list?: ListId; index: number; plan: DropPlan } | null {
+    if (!this.#drag) return null;
+    const deck = zone.dataset.loadDeck as DeckId | undefined;
+    if (deck) return { index: 0, plan: deckDropPlan(this.#drag.payload, deck, deckNow(deck)) };
     const list = listOf(zone);
-    if (!list || !this.#drag || !listPlaylist(list)) return null;
+    if (!list || !listExists(list)) return null;
     const index = this.dropIndex(zone, e);
-    return { list, index, plan: dropPlan(this.#drag.payload, list, index, e.altKey, listSounds(list).length) };
+    const d = LIST_META[list].deck;
+    const now = d === "A" || d === "B" ? deckNow(d) : "silent";
+    return { list, index, plan: dropPlan(this.#drag.payload, list, index, e.altKey, listRows(list).length, now) };
   }
 
   bindDrag(el: HTMLElement): void {
-    const zoneOf = (e: Event) => (e.target as HTMLElement).closest?.<HTMLElement>(".md-b-list[data-list]") ?? null;
+    const zoneOf = (e: Event) => (e.target as HTMLElement).closest?.<HTMLElement>(".md-b-list[data-list], [data-load-deck]") ?? null;
     el.addEventListener("dragstart", (e: DragEvent) => {
       const source = (e.target as HTMLElement).closest?.<HTMLElement>("[draggable=true]");
       const payload = source && el.contains(source) ? this.payloadOf(source) : null;
@@ -456,10 +642,16 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
         return;
       }
       const verb = dropVerb(at.plan, this.#drag.payload);
+      if (verb === "none" && !at.list) {
+        // A deck's heading takes only a Score.
+        this.showDrop(null, 0, "none");
+        this.setHint(dragHint(this.#drag.payload, null));
+        return;
+      }
       e.preventDefault();
       e.dataTransfer.dropEffect = dropEffectOf(verb);
-      this.showDrop(zone, at.index, verb);
-      this.setHint(dragHint(this.#drag.payload, at.plan, at.list));
+      this.showDrop(zone, at.index, verb, at.plan);
+      this.setHint(dragHint(this.#drag.payload, at.plan, at.list, at.list && labelOf(at.list)));
     });
     el.addEventListener("dragleave", (e: DragEvent) => {
       if (this.#drag && !el.contains(e.relatedTarget as Node | null)) {
@@ -478,10 +670,14 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     });
   }
 
-  /** The insertion line: before row `index` of `zone`, or at its end; and the list's outline. */
-  showDrop(zone: HTMLElement | null, index: number, verb: string): void {
+  /** The insertion line: before row `index` of `zone`, or at its end; and the list's outline. A Score's load outlines the whole deck. */
+  showDrop(zone: HTMLElement | null, index: number, verb: string, plan?: DropPlan): void {
     for (const x of this.element.querySelectorAll(".drop-before, .drop-end, .is-target")) x.classList.remove("drop-before", "drop-end", "is-target");
     if (!zone || verb === "none" || verb === "refuse") return;
+    if (plan?.kind === "load") {
+      this.element.querySelector(`.md-b-group[data-group="${plan.deck}"]`)?.classList.add("is-target");
+      return;
+    }
     zone.classList.add("is-target");
     const rows = zone.querySelectorAll<HTMLElement>(".md-b-row");
     if (index < rows.length) rows[index].classList.add("drop-before");
@@ -507,40 +703,9 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   /*  Writing                                     */
   /* -------------------------------------------- */
 
-  /** Carry out a drop (or a menu's move, copy or add): write it, and record it so Undo can take it back. */
+  /** Carry out a drop (or a menu's move, copy, add or load): list-actions.ts writes it and records it for Undo. */
   async apply(plan: DropPlan, payload: DragPayload): Promise<void> {
-    if (plan.kind === "none") return;
-    if (plan.kind === "refuse") return void ui.notifications.warn(plan.reason);
-    if (!activeGMOnly("change these lists")) return;
-    if (plan.kind === "reorder") return reorderRow(plan.list, plan.from, plan.to);
-    if (plan.kind === "load") return;
-    const target = LIST_META[plan.list].label;
-    const what = payloadName(payload);
-    if (plan.tracks.length > CONFIRM_OVER) {
-      const ok = await foundry.applications.api.DialogV2.confirm({
-        window: { title: "Add tracks" },
-        content: `<p>Add all ${plan.tracks.length} tracks to ${foundry.utils.escapeHTML(target)}?</p>`,
-        rejectClose: false,
-      });
-      if (!ok) return;
-    }
-    // A move: check again that the track isn't playing now, before anything is written.
-    if (plan.remove && listPlaylist(plan.remove.list)?.sounds.get(plan.remove.soundId)?.playing) {
-      return void ui.notifications.warn(PLAYING_REFUSAL);
-    }
-    const added = await insertTracks(plan.list, plan.index, plan.tracks);
-    if (!added) return void ui.notifications.warn(`Music Deck: ${target} is missing. Reload Foundry as the active GM to make it again.`);
-    const removed = plan.remove ? await removeRow(plan.remove.list, plan.remove.soundId) : null;
-    const verb = dropVerb(plan, payload);
-    const from = plan.remove ? LIST_META[plan.remove.list].label : "";
-    const [done, undone] = verb === "move" ? [`Moved ${what} to ${target}`, `Moved ${what} back to ${from}`]
-      : verb === "copy" ? [`Copied ${what} to ${target}`, `Took the copy of ${what} off ${target}`]
-      : [`Added ${what} to ${target}`, `Took ${what} off ${target}`];
-    history.push({
-      label: what, done, undone,
-      undo: async () => { if (removed) await removed.undo(); await added.edit.undo(); },
-      redo: async () => { await added.edit.redo(); if (removed) await removed.redo(); },
-    });
+    await applyPlan(plan, payload);
   }
 
   /** Add (from the Library) to a list's end, from a menu. */
@@ -549,10 +714,10 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     if (!payload) return;
     this.openMenu(anchor, [
       { label: payload.kind === "tracks" && payload.tracks.length !== 1 ? `Add ${payload.tracks.length} tracks to` : "Add to" },
-      ...LIST_IDS.map(id => ({
-        label: LIST_META[id].label.replace(/^the /, "The "),
+      ...LIST_IDS.filter(listExists).map(id => ({
+        label: menuLabel(id),
         icon: listIcon(id),
-        run: () => { const size = listSounds(id).length; return this.apply(dropPlan(payload, id, size, false, size), payload); },
+        run: () => { const size = listRows(id).length; return this.apply(dropPlan(payload, id, size, false, size), payload); },
       })),
     ]);
   }
@@ -561,12 +726,12 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   rowMenu(anchor: HTMLElement): void {
     const payload = this.payloadOf(anchor);
     if (payload?.kind !== "row") return;
-    const others = LIST_IDS.filter(id => id !== payload.list && listPlaylist(id));
+    const others = LIST_IDS.filter(id => id !== payload.list && listExists(id));
     const item = (id: ListId, copy: boolean): MenuItem => ({
-      label: LIST_META[id].label.replace(/^the /, "The "),
+      label: menuLabel(id),
       icon: listIcon(id),
       run: () => {
-        const size = listSounds(id).length;
+        const size = listRows(id).length;
         if (!copy) this.#focusRow = { list: payload.list, index: payload.index, until: Date.now() + 2000 };
         return this.apply(dropPlan(payload, id, size, copy, size), payload);
       },
@@ -574,34 +739,36 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.openMenu(anchor, [{ label: "Move to" }, ...others.map(id => item(id, false)), { label: "Copy to" }, ...others.map(id => item(id, true))]);
   }
 
-  /** Move up or down one place. */
+  /** Move up or down one place. A Score's rows go by their place, so focus follows the row to its new one. */
   async step(t: HTMLElement, dir: -1 | 1): Promise<void> {
     const payload = this.payloadOf(t);
     if (payload?.kind !== "row") return;
-    const to = stepIndex(payload.index, dir, listSounds(payload.list).length);
+    const to = stepIndex(payload.index, dir, listRows(payload.list).length);
     if (to === null || !activeGMOnly("change these lists")) return;
-    await reorderRow(payload.list, payload.index, to);
+    if (isScoreList(payload.list)) this.#moved = { list: payload.list, index: to, action: dir < 0 ? "mdbUp" : "mdbDown" };
+    await applyPlan({ kind: "reorder", list: payload.list, from: payload.index, to }, payload);
   }
 
   /** Remove a row, so Undo can put it back. A playing track can be removed, as in the Music tab: it stops. */
   async removeAt(t: HTMLElement): Promise<void> {
     const payload = this.payloadOf(t);
-    if (payload?.kind !== "row" || !activeGMOnly("change these lists")) return;
+    if (payload?.kind !== "row") return;
     this.#focusRow = { list: payload.list, index: payload.index, until: Date.now() + 2000 };
-    const edit = await removeRow(payload.list, payload.soundId);
-    if (!edit) return;
-    history.push({ label: `${payloadName(payload)} from ${LIST_META[payload.list].label}`, ...edit });
+    await removeFromList(payload.list, payload.soundId);
   }
 
   /** Clear a list, after a confirm. A list with a track playing is left alone: stop it first. */
   async clear(t: HTMLElement): Promise<void> {
     const list = listOf(t);
     if (!list || !activeGMOnly("change these lists")) return;
-    const sounds = listSounds(list);
-    if (!sounds.length) return;
-    const label = LIST_META[list].label;
-    if (sounds.some((s: any) => s.playing)) return void ui.notifications.warn(`Music Deck: a track on ${label} is playing. Stop it first.`);
-    const n = `${sounds.length} track${sounds.length === 1 ? "" : "s"}`;
+    const rows = listRows(list);
+    if (!rows.length) return;
+    const label = labelOf(list);
+    const deck = LIST_META[list].deck;
+    if (rows.some(r => r.playing)) {
+      return void ui.notifications.warn(deck === "A" || deck === "B" ? playingOnDeck(deck) : `Music Deck: a track on ${label} is playing. Stop it first.`);
+    }
+    const n = `${rows.length} track${rows.length === 1 ? "" : "s"}`;
     const ok = await foundry.applications.api.DialogV2.confirm({
       window: { title: "Clear list" },
       content: `<p>Take all ${n} off ${foundry.utils.escapeHTML(label)}? Undo puts them back.</p>`,
@@ -699,52 +866,55 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   }
 }
 
-/** A list's icon: the deck letter's queue icons, or the Battle deck's. */
+/** A list's icon: each queue's tension icon (the tab's queue switch has the same), the Battle deck's, the Combat playlist's. */
 function listIcon(id: ListId): string {
   const icon = id === "combat" ? "fa-list" : id === "battle" ? "fa-khanda" : LIST_META[id].queue === "tense" ? "fa-eye" : "fa-feather";
   return `<i class="fa-solid ${icon}" aria-hidden="true"></i>`;
 }
 
-/** The lists pane: Deck A, Deck B and Battle, each with its two lists. */
+/** The lists pane: Deck A, Deck B, the open Score and Battle, each with its two lists. */
 function listsContext() {
-  const group = (id: "A" | "B" | "battle", title: string, lists: ListId[]) => ({
-    id, title, css: id.toLowerCase(), letter: id === "battle" ? "" : id, lists: lists.map(listContext),
-  });
-  return [group("A", "Deck A", ["A:calm", "A:tense"]), group("B", "Deck B", ["B:calm", "B:tense"]), group("battle", "Battle", ["battle", "combat"])];
+  const score = openScore();
+  const group = (id: "A" | "B" | "score" | "battle", title: string, lists: ListId[]) => {
+    const deck = id === "A" || id === "B" ? id : null;
+    const loaded = deck && loadedScore(deck);
+    return {
+      id, title, css: id.toLowerCase(), letter: deck ?? "", lists: lists.map(listContext),
+      loaded: (loaded && scoresOf().find(s => s.id === loaded)?.name) || "",
+      ...(id === "score" && score ? { score: { id: score.id, name: score.name } } : {}),
+    };
+  };
+  return [
+    group("A", "Deck A", ["A:calm", "A:tense"]),
+    group("B", "Deck B", ["B:calm", "B:tense"]),
+    ...(score ? [group("score", score.name, ["score:calm", "score:tense"])] : []),
+    group("battle", "Battle", ["battle", "combat"]),
+  ];
 }
 
 function listContext(id: ListId) {
   const meta = LIST_META[id];
-  const p = listPlaylist(id);
-  const sounds = listSounds(id);
-  const current = listCurrent(id);
+  const rows = listRows(id);
   const deck = meta.deck;
   // A and B: the queue the deck plays from now. The Battle deck: on while a battle is.
   const now = deck === "A" || deck === "B" ? activeQueue(deck) === meta.queue : deck === "battle" && inBattle();
-  const count = sounds.length;
+  const count = rows.length;
+  const label = labelOf(id);
   return {
     id,
     name: meta.name,
-    label: meta.label,
-    deck: deck ?? "combat",
+    label,
+    deck: deck ?? (isScoreList(id) ? "score" : "combat"),
     tense: meta.queue === "tense" && deck !== "battle",
     icon: listIcon(id),
-    missing: !p,
+    missing: !listExists(id),
     count,
     countLabel: `${count} track${count === 1 ? "" : "s"}`,
     now,
     nowTip: deck === "battle" ? "A battle is on: the Battle deck plays" : `Deck ${deck} plays from this queue now`,
     inUse: id === "combat" && battleIsDefault(),
     empty: meta.empty,
-    rows: sounds.map((s: any, i: number) => {
-      const isCurrent = s.id === current?.id;
-      return {
-        id: s.id, index: i, n: i + 1, name: s.name, duration: formatTime(trackDuration(s)),
-        playing: !!s.playing, current: isCurrent,
-        next: isCurrent && !s.playing && !s.pausedTime,
-        paused: isCurrent && !s.playing && !!s.pausedTime,
-        first: i === 0, last: i === count - 1,
-      };
-    }),
+    // A Score's rows don't know their length yet: the drawer fills it in from the file (data-path).
+    rows: rows.map((r, i) => ({ ...rowContext(r, i, count), listLabel: label, durationPath: r.duration === undefined ? r.path : "" })),
   };
 }

@@ -24,6 +24,7 @@ import { registerScoreSettings } from "./score-deck";
 import * as scenes from "./scenes";
 import { TENSION_HOOK, setTension, tensionLevel } from "./tension";
 import { startBuilder } from "./ui/builder";
+import { registerPartials } from "./ui/shared";
 import { createTabClass, registerTabSettings } from "./ui/playlist-tab";
 import { openTrackEditor } from "./ui/track-editor";
 
@@ -44,6 +45,7 @@ Hooks.once("init", () => {
   registerSceneSound();
   registerScoreSettings();
   if (!game.settings.get(MODULE_ID, "useClassicTab")) CONFIG.ui.playlists = createTabClass(CONFIG.ui.playlists);
+  registerPartials();
 
   // Foundry caches module.json until the world is relaunched; make sure the stylesheet is there either way.
   for (const file of ["music-deck.css", "track-editor.css"]) {

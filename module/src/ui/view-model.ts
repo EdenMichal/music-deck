@@ -1,6 +1,7 @@
 /**
  * Builds the template data for the Music Deck tab from the playlists, the mix and the library.
  */
+import { LIST_META, type ListId } from "../builder-plan";
 import { DECKS, activeQueue, currentOn, currentSound, deckPlaylist, endModeOf, playModeOf, playlistFor, queueOf, queuePlaylist } from "../channels";
 import { QUEUES, QUEUE_NAMES, type QueueId } from "../deck-queues";
 import { loadedScore, scoresOf } from "../score-deck";
@@ -317,12 +318,31 @@ export function battleContext() {
     summary: battleSummary(inBattle(), current?.playing ? current.name : null, p.sounds.size, mix.battleVol, mix.muted),
     note: !inBattle() ? (p.sounds.size ? "Ready · ▶ or Play now brings it in" : "Empty · ▶ loads your battle music")
       : combatBattle() ? "Combat · A and B resume after" : "On · A and B resume after",
-    rows: queueOf(p).map((s: any, i: number) => ({
-      id: s.id, n: i + 1, name: s.name, playing: !!s.playing, current: s.id === current?.id, duration: formatTime(durationOf(s)),
-      next: s.id === current?.id && !s.playing && !s.pausedTime,
-    })),
+    rows: soundRows(queueOf(p), current, { listLabel: "the Battle deck" }),
     modes: deckModes("battle"),
   };
+}
+
+/** A row as the shared row shows it (templates/parts/queue-row.hbs), in the tab and in the Builder. */
+export interface RowIn { id: string; name: string; playing: boolean; current: boolean; paused: boolean; duration?: number }
+
+export function rowContext(r: RowIn, i: number, count: number) {
+  return {
+    id: r.id, index: i, n: i + 1, name: r.name, duration: formatTime(r.duration),
+    playing: r.playing, current: r.current, paused: r.paused,
+    // The current track, waiting to start: not while it plays or sits paused.
+    next: r.current && !r.playing && !r.paused,
+    first: i === 0, last: i === count - 1,
+  };
+}
+
+/** A queue's sounds as rows, `current` being its current track; `extra` goes on every row (the tab's buttons need it). */
+export function soundRows(sounds: any[], current: any, extra: Record<string, unknown> = {}) {
+  return sounds.map((s: any, i: number) => {
+    const isCurrent = s.id === current?.id;
+    const row = { id: s.id, name: s.name, playing: !!s.playing, current: isCurrent, paused: isCurrent && !s.playing && !!s.pausedTime, duration: durationOf(s) };
+    return { ...rowContext(row, i, sounds.length), ...extra };
+  });
 }
 
 /** Where a queue's current track is: its id, and whether it plays, sits paused, or is cued to start. */
@@ -348,13 +368,19 @@ export function queueSwitch(deck: DeckId, shown: QueueId, active: QueueId) {
   });
 }
 
-/** The Scores list: each Score with its counts and whether it's loaded on A or B. */
-export function scoresContext() {
+/**
+ * The Scores list, in the tab and the Builder: each Score with its counts and whether it's loaded on A or B. `open`
+ * is the Score open in the Builder.
+ */
+export function scoresContext(open?: string) {
   const onA = loadedScore("A"), onB = loadedScore("B");
-  return scoresOf().map(s => ({
-    id: s.id, name: s.name, counts: scoreCounts(s),
-    on: [onA === s.id ? "A" : "", onB === s.id ? "B" : ""].filter(Boolean).join(" and "),
-  }));
+  return scoresOf().map(s => {
+    const decks = [onA === s.id ? "A" : "", onB === s.id ? "B" : ""].filter(Boolean);
+    return {
+      id: s.id, name: s.name, counts: scoreCounts(s), open: s.id === open,
+      on: decks.join(" and "), onLong: decks.map(d => `Deck ${d}`).join(" and "),
+    };
+  });
 }
 
 export function musicContext(state: UiState) {
@@ -362,24 +388,14 @@ export function musicContext(state: UiState) {
   const active = activeQueue(deck);
   const list = state.list ?? active;
   const p = queuePlaylist(deck, list);
-  const current = currentOn(p);
-  const rows = queueOf(p).map((s: any, i: number) => ({
-    id: s.id,
-    n: i + 1,
-    name: s.name,
-    duration: formatTime(durationOf(s)),
-    playing: s.playing,
-    current: s.id === current?.id,
-    // The current track, waiting to start: not while it plays or sits paused.
-    next: s.id === current?.id && !s.playing && !s.pausedTime,
-  }));
+  const other = otherDeck(deck);
+  const rows = soundRows(queueOf(p), currentOn(p), { other, otherCss: other.toLowerCase(), listLabel: LIST_META[`${deck}:${list}` as ListId].label });
   return {
     deck,
     list,
     tenseList: list === "tense",
     queues: queueSwitch(deck, list, active),
-    other: otherDeck(deck),
-    otherCss: otherDeck(deck).toLowerCase(),
+    listId: `${deck}:${list}`,
     tabs: DECKS.map(d => ({ id: d, css: d.toLowerCase(), active: d === deck })),
     rows,
     modes: deckModes(deck),

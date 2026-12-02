@@ -1,10 +1,17 @@
 /**
- * What the Music Deck tab and the Builder drawer share: the undo history, who may write, and filling in the
- * Library's track lengths.
+ * What the Music Deck tab and the Builder drawer share: the undo history, who may write, the templates both use
+ * (a list's row, a Score's row, the undo strip), and filling in the Library's track lengths.
  */
-import { HISTORY_HOOK, History, type Step } from "../history";
+import { HISTORY_HOOK, History, StepRefused, type Step } from "../history";
 import { loadDuration } from "../library";
+import { MODULE_ID } from "../live-gain";
 import { formatTime } from "./view-model";
+
+/** The templates the tab and the Builder share, as Handlebars partials: {{> md-queue-row}} and the others. */
+export function registerPartials(): void {
+  const T = (name: string) => `modules/${MODULE_ID}/templates/parts/${name}.hbs`;
+  void foundry.applications.handlebars.loadTemplates({ "md-queue-row": T("queue-row"), "md-score-row": T("score-row"), "md-undo": T("undo") });
+}
 
 /** This browser's undo history. Every Music Deck tab (sidebar and big mixer) and the Builder share it. */
 export const history = new History(25, () => Hooks.callAll(HISTORY_HOOK));
@@ -24,11 +31,20 @@ export function historyContext() {
   };
 }
 
-/** Undo or redo the latest step. A step that can't be reversed (its playlist is gone) says so. */
+/**
+ * Undo or redo the latest step. A step that can't be reversed (its playlist is gone) says so. One that can't run
+ * yet (a track on the deck is playing) says why, and stays.
+ */
 export async function undoOrRedoStep(which: "undo" | "redo"): Promise<void> {
   const step = which === "undo" ? history.nextUndo : history.nextRedo;
   if (!step) return;
-  const ok = await history[which]();
+  let ok: boolean;
+  try {
+    ok = await history[which]();
+  } catch (err) {
+    if (err instanceof StepRefused) return void ui.notifications.warn(err.message);
+    throw err;
+  }
   if (ok) return;
   ui.notifications.warn(step.done ? `Music Deck couldn't ${which}: ${step.done}.` : `Music Deck couldn't ${which} removing ${step.label}.`);
 }
@@ -43,9 +59,9 @@ export function activeGMOnly(what: string): boolean {
   return false;
 }
 
-/** Fetch the lengths of the Library rows in `el`, then fill them in without a re-render. */
+/** Fetch the lengths of the Library rows (and list rows that don't know theirs) in `el`, then fill them in without a re-render. */
 export function loadVisibleDurations(el: HTMLElement): void {
-  for (const row of el.querySelectorAll<HTMLElement>(".md-lib[data-path]")) {
+  for (const row of el.querySelectorAll<HTMLElement>(".md-lib[data-path], .md-row[data-path]")) {
     const cell = row.querySelector(".md-dur");
     if (!cell || cell.textContent) continue;
     loadDuration(row.dataset.path!).then(d => {

@@ -1,0 +1,16 @@
+{{!-- One Score, in the tab's Scores and the Builder's: its name, its counts, where it's loaded, and loading it onto
+  A or B. In the Builder the row opens the Score and drags onto a deck; in the tab a button opens it in the Builder. --}}
+<li class="md-score {{#if open}}is-open{{/if}}" data-score-id="{{id}}"{{#if builder}} draggable="true"{{/if}}>
+  {{#if builder}}<button type="button" class="md-score-main" data-action="mdScoreEdit" aria-pressed="{{#if open}}true{{else}}false{{/if}}"
+    aria-label="Edit {{name}}" data-tooltip="{{#if open}}Close the score{{else}}Edit its lists. Drag it onto Deck A or B to load it.{{/if}}">
+  {{else}}<span class="md-score-main">{{/if}}
+    <span class="md-name" data-tooltip="{{name}}">{{name}}</span>
+    <span class="md-meta">{{counts}}{{#if on}}<span class="md-score-on" data-tooltip="Loaded on {{onLong}}"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> on {{on}}</span>{{/if}}</span>
+  {{#if builder}}</button>{{else}}</span>{{/if}}
+  <span class="md-score-acts">
+    {{#unless builder}}{{#unless popout}}<button type="button" class="md-chip md-chip-x" data-action="mdScoreEdit" aria-label="Edit {{name}} in the Builder" data-tooltip="Edit in Builder"><i class="fa-solid fa-table-columns" aria-hidden="true"></i></button>{{/unless}}{{/unless}}
+    <button type="button" class="md-chip md-chip-a" data-action="mdScoreLoad" data-deck="A" data-tooltip="Load onto Deck A: it replaces both queues" aria-label="Load {{name}} onto Deck A">→ A</button>
+    <button type="button" class="md-chip md-chip-b" data-action="mdScoreLoad" data-deck="B" data-tooltip="Load onto Deck B: it replaces both queues" aria-label="Load {{name}} onto Deck B">→ B</button>
+    {{#if builder}}<button type="button" class="md-chip md-chip-x" data-action="mdbScoreMenu" aria-haspopup="menu" aria-expanded="false" aria-label="More for {{name}}" data-tooltip="Rename, duplicate, update or delete"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>{{/if}}
+  </span>
+</li>

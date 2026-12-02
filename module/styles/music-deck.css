@@ -467,15 +467,28 @@
 .md-deck-view .md-q-now { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text); box-shadow: inset 0 0 0 1px var(--md-muted); }
 .md-deck-view .md-q-now i { font-size: 8px; }
 .md-deck-view .md-queue-tense { box-shadow: inset 2px 0 0 var(--md-tense); }
+/* The way into the Builder, over the queue. */
+.md-deck-view .md-q-tools { display: flex; justify-content: flex-end; margin: 2px 0 -2px; }
+.md-deck-view .md-q-tools .md-link i, .md-deck-view .md-lib-builder i { margin-right: 3px; }
+.md-deck-view .md-lib-meta .md-lib-builder { margin-left: auto; }
 
-/* Scores: a folding list under the queue. A row is the name, its counts, and → A / → B in the decks' colours. */
+/* Scores: a folding list under the queue, and the Builder's Scores. A row is the name over its counts and where it's
+   loaded ("on A", icon and word), then → A / → B in the decks' colours. The row is the same in both
+   (templates/parts/score-row.hbs); in the Builder it opens the Score and drags onto a deck. */
 .md-deck-view .md-scores-sec { margin-top: 10px; }
 .md-deck-view .md-scores-icon { color: var(--md-accent); }
 .md-deck-view .md-scores { list-style: none; margin: 0; padding: 0; }
-.md-deck-view .md-score { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 4px; border-radius: 6px; }
-.md-deck-view .md-score:hover { background: var(--md-panel); }
-.md-deck-view .md-score .md-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--md-fs-body); font-weight: 600; }
-.md-deck-view .md-score .md-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md-deck-view .md-score { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 6px; }
+.md-deck-view .md-score:hover, .md-deck-view .md-score:focus-within { background: var(--md-panel); }
+.md-deck-view .md-score-main { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; margin: 0; padding: 0; border: none; background: none; text-align: left; height: auto; width: auto; }
+.md-deck-view button.md-score-main { cursor: pointer; border-radius: 4px; }
+.md-deck-view .md-score .md-name { max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--md-fs-body); font-weight: 600; }
+.md-deck-view .md-score .md-meta { display: flex; align-items: center; gap: 6px; max-width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md-deck-view .md-score-acts { display: flex; align-items: center; gap: 3px; }
+.md-deck-view .md-score-on { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--md-text-2); font-size: var(--md-fs-label); font-weight: 700; }
+.md-deck-view .md-score-on i { color: var(--md-accent); font-size: 9px; }
+/* The Score open in the Builder: an amber rule and its name in full white. */
+.md-deck-view .md-score.is-open { background: var(--md-panel); box-shadow: inset 2px 0 0 var(--md-accent); }
 .md-deck-view .md-score-save { display: flex; gap: 6px; margin-top: 6px; }
 .md-deck-view .md-score-save .md-chip { flex: 1 1 0; justify-content: center; }
 
@@ -551,10 +564,11 @@
   max-height: 100%;
   display: grid;
   grid-template-columns: var(--md-b-edge) 6px minmax(200px, 34%) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   grid-template-areas:
     "handle grip lib-head lists"
     "handle grip lib-list lists"
+    "handle grip scores lists"
     "handle grip foot foot";
   background: var(--md-bg);
   color: var(--md-text);
@@ -580,6 +594,7 @@
 #music-deck-builder > [data-application-part=library] { grid-area: lib-head; padding: 10px 10px 4px; }
 #music-deck-builder > [data-application-part=libraryList] { grid-area: lib-list; min-height: 0; overflow-y: auto; padding: 0 6px 8px 10px; }
 #music-deck-builder > [data-application-part=lists] { grid-area: lists; min-height: 0; min-width: 0; container-type: inline-size; border-left: 1px solid var(--md-line); }
+#music-deck-builder > [data-application-part=scores] { grid-area: scores; min-height: 0; border-top: 1px solid var(--md-line); }
 #music-deck-builder > [data-application-part=foot] { grid-area: foot; }
 
 /* The handle: a vertical tab with its name, on the canvas side. Closed, it sits alone on the sidebar's edge. */
@@ -605,11 +620,35 @@
 #music-deck-builder .md-lib[draggable=true], #music-deck-builder .md-lib-folder[draggable=true] { cursor: grab; }
 #music-deck-builder .md-lib .md-chip, #music-deck-builder .md-lib-folder .md-chip { display: inline-flex; align-items: center; gap: 4px; }
 
+/* The Scores, under the Library: a source like it, dragged onto a deck. At most about a third of the height; the
+   list scrolls. */
+#music-deck-builder .md-b-scores { display: flex; flex-direction: column; max-height: 34vh; padding: 8px 6px 6px 10px; }
+#music-deck-builder .md-b-scores-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+#music-deck-builder .md-b-scores-head .md-b-title { margin: 0; }
+#music-deck-builder .md-b-new { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+#music-deck-builder .md-b-score-list { min-height: 0; overflow-y: auto; }
+#music-deck-builder .md-score[draggable=true] { cursor: grab; }
+
 /* The lists. Wide: all six side by side, each deck's two queues under its name. Medium: three columns, each deck's
    queues stacked. Narrow: one column that scrolls. */
 #music-deck-builder .md-b-lists { height: 100%; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 10px; overflow: hidden; }
 #music-deck-builder .md-b-group { display: grid; grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px; min-width: 0; min-height: 0; }
 #music-deck-builder .md-b-group-title { margin: 0; }
+#music-deck-builder .md-b-group-head { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 26px; border-radius: 6px; }
+#music-deck-builder .md-b-group-head .md-b-group-title { flex: 0 1 auto; min-width: 0; }
+#music-deck-builder .md-b-group-head .md-score-on { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#music-deck-builder .md-b-save { margin-left: auto; }
+/* A Score dragged over a deck: the whole deck takes the outline, as both its queues are replaced. */
+#music-deck-builder .md-b-group.is-target { outline: 2px dashed var(--md-accent); outline-offset: 3px; border-radius: 8px; }
+/* The open Score: its name is a field (rename in place), then one line on what editing it does, and the loads. */
+#music-deck-builder .md-b-group-score { grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr); }
+#music-deck-builder .md-b-score-name { flex: 1 1 auto; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--md-text); font: inherit; font-size: var(--md-fs-title); font-weight: 600; }
+#music-deck-builder .md-b-score-name:hover { border-color: var(--md-line); }
+#music-deck-builder .md-b-score-name:focus { border-color: var(--md-accent); background: var(--md-panel); }
+#music-deck-builder .md-b-close { flex: none; }
+#music-deck-builder .md-b-score-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+#music-deck-builder .md-b-note { flex: 1 1 140px; display: flex; align-items: center; gap: 5px; margin: 0; font-size: var(--md-fs-meta); color: var(--md-text-2); }
+#music-deck-builder .md-b-note i { color: var(--md-muted); font-size: 11px; }
 #music-deck-builder .md-b-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--md-line); border-radius: 8px; }
 #music-deck-builder .md-b-list.is-tense { box-shadow: inset 2px 0 0 var(--md-tense); }
 #music-deck-builder .md-b-list.is-target { border-color: var(--md-accent); border-style: dashed; }
@@ -625,8 +664,10 @@
 #music-deck-builder .md-b-clear { margin-left: auto; width: 24px; height: 24px; font-size: 11px; color: var(--md-muted); }
 #music-deck-builder .md-b-rows { flex: 1 1 auto; min-height: 56px; overflow-y: auto; padding: 4px; outline-offset: -2px; }
 #music-deck-builder .md-b-rows .md-empty { padding: 8px 4px; }
+/* A Score open: Deck A and B over the Score and Battle, two by two. */
+#music-deck-builder .md-b-lists.has-score { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
 #music-deck-builder .md-b-act:hover { color: var(--md-text); }
-#music-deck-builder .md-b-paused { margin-left: 7px; padding: 0 5px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text-2); box-shadow: inset 0 0 0 1px var(--md-muted); vertical-align: 1px; }
+.md-deck-view .md-paused { margin-left: 7px; padding: 0 5px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text-2); box-shadow: inset 0 0 0 1px var(--md-muted); vertical-align: 1px; }
 /* The Battle deck and the Combat playlist: a playing row in the Battle deck's red, with its speaker icon. */
 #music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing { background: rgba(245, 98, 95, .18); }
 #music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing :is(.md-name, .md-num) { color: var(--md-danger); }
@@ -637,14 +678,16 @@
 #music-deck-builder .md-b-rows.drop-end::after { content: ""; display: block; height: 3px; margin: 2px 4px; border-radius: 2px; background: var(--md-accent); }
 #music-deck-builder .dragging { opacity: .4; }
 #music-deck-builder.is-dragging .md-hover, #music-deck-builder.is-dragging .md-lib-add { display: none; }
+#music-deck-builder .md-score.dragging { opacity: .4; }
 
 @container (min-width: 900px) {
   #music-deck-builder .md-b-group { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); column-gap: 6px; }
-  #music-deck-builder .md-b-group-title { grid-column: 1 / -1; }
+  #music-deck-builder .md-b-group-score { grid-template-rows: auto auto minmax(0, 1fr); }
+  #music-deck-builder .md-b-group-head, #music-deck-builder .md-b-score-bar { grid-column: 1 / -1; }
 }
 @container (max-width: 459px) {
-  #music-deck-builder .md-b-lists { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
-  #music-deck-builder .md-b-group { grid-template-rows: auto; }
+  #music-deck-builder .md-b-lists, #music-deck-builder .md-b-lists.has-score { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow-y: auto; }
+  #music-deck-builder .md-b-group, #music-deck-builder .md-b-group-score { grid-template-rows: auto; }
   #music-deck-builder .md-b-rows { max-height: 260px; }
 }
 
