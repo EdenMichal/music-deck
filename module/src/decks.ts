@@ -316,14 +316,25 @@ export async function addTrack(
   return created.id;
 }
 
-/** Add many tracks to the end of a deck's queue, in order (Library "＋A all"). Returns their ids. */
-export async function addTracks(deck: PlayDeck, tracks: readonly { path: string; name: string }[], queue?: QueueId): Promise<string[]> {
+/**
+ * Add many tracks to a deck's queue, in order: at the end (Library "＋A all"), or before row `index` (the Builder).
+ * A track can carry its cue, and the chain that goes with it. Returns their ids.
+ */
+export async function addTracks(
+  deck: PlayDeck, tracks: readonly { path: string; name: string; cue?: string; chain?: CueChain }[], queue?: QueueId, index?: number,
+): Promise<string[]> {
   const p = queueFor(deck, queue);
   if (!p || !tracks.length) return [];
   await forgetScore(deck);
-  const created = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(t => trackData(t.path, t.name)));
-  const newIds = created.map((c: any) => c.id);
-  const ids = [...queueOf(p).map((s: any) => s.id).filter((id: string) => !newIds.includes(id)), ...newIds];
+  const created = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(t => {
+    const data = trackData(t.path, t.name, t.cue);
+    if (t.chain && data.flags) data.flags[MODULE_ID].chain = t.chain;
+    return data;
+  }));
+  const newIds: string[] = created.map((c: any) => c.id);
+  const rest: string[] = queueOf(p).map((s: any) => s.id).filter((id: string) => !newIds.includes(id));
+  const at = index === undefined ? rest.length : Math.max(0, Math.min(index, rest.length));
+  const ids = [...rest.slice(0, at), ...newIds, ...rest.slice(at)];
   await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(ids), { render: false });
   return newIds;
 }

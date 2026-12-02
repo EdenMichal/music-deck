@@ -6,6 +6,7 @@
  * playlist. Each has an id, a group it is shown under, and a line that says what it is for. A new kind of list
  * (a Score's two queues, say) adds its ids here and a backend in builder-lists.ts.
  */
+import type { CueChain } from "./cues";
 import type { QueueId } from "./deck-queues";
 
 /** The lists the Builder shows, in order. */
@@ -42,7 +43,7 @@ export interface TrackIn {
   path: string;
   name: string;
   cue?: string;
-  chain?: unknown;
+  chain?: CueChain;
 }
 
 /** What is being dragged, or moved from the keyboard. */

@@ -1,11 +1,16 @@
 /**
- * Undo and redo for the GM's removes in the Music Deck tab (a queue track, an ambient layer, an SFX pad).
- * It's this browser's own history: it isn't saved, and it's cleared on reload.
+ * Undo and redo for the GM's removes in the Music Deck tab (a queue track, an ambient layer, an SFX pad), and for
+ * the Builder's adds, moves, copies and clears. It's this browser's own history: it isn't saved, and it's cleared
+ * on reload.
  */
 
 export interface Step {
-  /** What was done, for the footer and tooltips, e.g. `Removed "Tavern" from Deck A`. */
+  /** What a remove took away, for the footer and tooltips, e.g. `"Tavern" from Deck A`. */
   label: string;
+  /** Any other step: what was done, in full ("Moved “Tavern” to Deck B, Calm queue"). A remove leaves it out. */
+  done?: string;
+  /** And what undoing it did ("Moved “Tavern” back to Deck A, Calm queue"). */
+  undone?: string;
   undo(): Promise<unknown>;
   redo(): Promise<unknown>;
 }
