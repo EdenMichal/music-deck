@@ -47,7 +47,7 @@ export type SocketMessage = z.infer<typeof SocketMessageSchema>;
 
 export const DECK_PORT = 31420;
 /** Bump when either side's messages change shape; the plugin refuses a mismatched module. */
-export const DECK_PROTOCOL = 11;
+export const DECK_PROTOCOL = 12;
 
 /** WebSocket close codes the plugin uses. */
 export const CLOSE = {
@@ -58,6 +58,8 @@ export const CLOSE = {
 } as const;
 
 const DeckIdSchema = z.enum(["A", "B"]);
+/** The table's tension level (protocol 12). */
+export const TensionLevelSchema = z.enum(["calm", "tense", "battle"]);
 const delta = () => z.number().check(z.gte(-1), z.lte(1));
 
 const CueWhenSchema = z.enum(["now", "loopEnd"]);
@@ -93,6 +95,8 @@ export const DeckStateSchema = z.object({
    * `path` (protocol 11): its track's file, so a Set Track key lights while its track plays there.
    */
   battleDeck: z.nullable(z.object({ track: z.nullable(z.string()), path: z.nullable(z.string()), playing: z.boolean(), cue: z.nullable(DeckCueSchema) })),
+  /** The table's tension level (protocol 12), for the Tension keys. */
+  tension: TensionLevelSchema,
 });
 
 export type DeckState = z.infer<typeof DeckStateSchema>;
@@ -168,6 +172,11 @@ export const PluginMessageSchema = z.discriminatedUnion("type", [
    * it's there already; during a battle, that's the Battle deck. `name` is how the key's picker named it.
    */
   z.object({ type: z.literal("track.set"), path: z.string().check(z.minLength(1)), name: z.optional(z.string()) }),
+  /**
+   * A Tension key (protocol 12): set the table's level. Battle brings in the Battle deck; Calm or Tense during a
+   * battle ends it. "step" flips Calm and Tense, and from Battle goes back to the level before the battle.
+   */
+  z.object({ type: z.literal("tension.set"), level: z.union([TensionLevelSchema, z.literal("step")]) }),
 ]);
 
 export type PluginMessage = z.infer<typeof PluginMessageSchema>;

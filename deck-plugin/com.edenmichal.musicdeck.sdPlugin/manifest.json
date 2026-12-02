@@ -341,6 +341,29 @@
         }
       ],
       "DisableAutomaticStates": true
+    },
+    {
+      "Name": "Tension",
+      "UUID": "com.edenmichal.musicdeck.tension",
+      "Icon": "imgs/actions/tension-list",
+      "Tooltip": "Sets the table's tension: Calm, Tense or Battle, or Step between Calm and Tense. Scene layers follow it. Battle brings in the Battle deck. Lights while its level is on.",
+      "PropertyInspectorPath": "ui/tension.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/tension",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/tension-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ],
+      "DisableAutomaticStates": true
     }
   ]
 }

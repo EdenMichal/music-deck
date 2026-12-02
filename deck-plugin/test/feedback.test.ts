@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { DeckState } from "../../shared/protocol";
 import type { DeckCue } from "../../shared/protocol";
 import {
-  COLOR, ambientFeedback, comboKeyFace, comboSceneIds, balance, nextAmbientTarget, nextSceneOn, sceneMixFeedback, sceneMixTarget, cueKeyFace, cueKeyImage, fadeTarget, findKeyCue, keyLines, musicFeedback, nextPhaseFace, sfxFeedback, trackItems, trackKeyFace,
+  COLOR, ambientFeedback, comboKeyFace, comboSceneIds, balance, nextAmbientTarget, nextSceneOn, sceneMixFeedback, sceneMixTarget, cueKeyFace, cueKeyImage, fadeTarget, findKeyCue, keyLines, musicFeedback, nextPhaseFace, sfxFeedback, tensionKeyFace, tensionKeyLevel, trackItems, trackKeyFace,
 } from "../src/feedback";
 
 const state = (over: Partial<DeckState> = {}): DeckState => ({
-  fader: 0, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 0, battleVol: 0.8, battleDeck: null, fading: false,
+  fader: 0, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 0, battleVol: 0.8, battleDeck: null, fading: false, tension: "calm",
   decks: [{ id: "A", track: "Tavern", path: "music/tavern.ogg", playing: true, cue: null }, { id: "B", track: "Ambush", path: "music/ambush.ogg", playing: false, cue: null }],
   ambient: { on: true, names: "Rain · Fire", layers: [] },
   sfx: [],
@@ -322,5 +322,28 @@ describe("Set Track key (protocol 8)", () => {
       { label: "Inn", children: [{ label: "Tavern", value: "music/tavern.ogg" }] },
       { label: "Battle", children: [{ label: "Ambush in the Woods", value: "music/ambush.ogg" }, { label: "Storm", value: "music/storm.ogg" }] },
     ]);
+  });
+});
+
+describe("Tension key (protocol 12)", () => {
+  it("shows its level and lights while it's the table's", () => {
+    expect(tensionKeyFace(online({ tension: "tense" }), { level: "tense" })).toEqual({ title: "Tense", lit: true, blink: false });
+    expect(tensionKeyFace(online({ tension: "calm" }), { level: "battle" })).toEqual({ title: "Battle", lit: false, blink: false });
+  });
+
+  it("a Step key shows the level now and lights above Calm", () => {
+    expect(tensionKeyFace(online({ tension: "calm" }), { level: "step" })).toMatchObject({ title: "Calm", lit: false });
+    expect(tensionKeyFace(online({ tension: "battle" }), {})).toMatchObject({ title: "Battle", lit: true });
+  });
+
+  it("keeps its name and goes dark while Foundry is away", () => {
+    expect(tensionKeyFace({ status: "offline", code: null, state: null }, { level: "calm" })).toMatchObject({ title: "Calm", lit: false });
+    expect(tensionKeyFace({ status: "offline", code: null, state: null }, { level: "step" })).toMatchObject({ title: "Tension", lit: false });
+  });
+
+  it("sends step unless a level is set", () => {
+    expect(tensionKeyLevel({})).toBe("step");
+    expect(tensionKeyLevel({ level: "battle" })).toBe("battle");
+    expect(tensionKeyLevel({ level: "loud" as any })).toBe("step");
   });
 });

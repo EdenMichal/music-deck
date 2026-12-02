@@ -403,3 +403,29 @@ export function trackItems(library: readonly LibraryTrack[]): { label: string; c
   }
   return [...groups].map(([label, children]) => ({ label, children }));
 }
+
+// ── Tension keys (protocol 12) ───────────────────────────────────────────────
+
+type TensionLevel = DeckState["tension"];
+
+export type TensionKeySettings = {
+  /** The level it sets, or "step": Calm and Tense flip, and from Battle it goes back to the level before. */
+  level?: TensionLevel | "step";
+};
+
+const LEVEL_NAMES: Record<TensionLevel, string> = { calm: "Calm", tense: "Tense", battle: "Battle" };
+
+/** What a Tension key sends: its level, or a step. */
+export const tensionKeyLevel = (settings: TensionKeySettings): TensionLevel | "step" =>
+  settings.level && (settings.level === "step" || settings.level in LEVEL_NAMES) ? settings.level : "step";
+
+/**
+ * A Tension key: the level's name, lit while it's the table's level. A Step key shows the level now, and lights
+ * while the table is above Calm.
+ */
+export function tensionKeyFace(view: LinkView, settings: TensionKeySettings): KeyFace {
+  const level = tensionKeyLevel(settings);
+  const now = view.status === "online" ? view.state?.tension : undefined;
+  if (level === "step") return now ? { title: LEVEL_NAMES[now], lit: now !== "calm", blink: false } : offlineFace("Tension");
+  return { title: LEVEL_NAMES[level], lit: now === level, blink: false };
+}

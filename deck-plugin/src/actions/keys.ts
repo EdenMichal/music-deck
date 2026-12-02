@@ -1,6 +1,6 @@
 /**
  * Key actions: SFX Pad, Auto-fade, Panic, Deck Next, Set Track, Ambient Layer, Sound Scene, Scene Combo,
- * Go to Cue and Next Phase.
+ * Go to Cue, Next Phase and Tension.
  */
 import {
   SingletonAction, type KeyAction, type KeyDownEvent, type KeyUpEvent, type SendToPluginEvent, type WillAppearEvent,
@@ -9,7 +9,8 @@ import {
 import streamDeck from "@elgato/streamdeck";
 import {
   comboKeyFace, comboSceneIds, cueKeyFace, cueKeyImage, fadeTarget, findKeyCue, keyDeck, nextPhaseFace, nextPhaseKeyCue,
-  stepKeyCue, trackItems, trackKeyFace, type ComboSettings, type CueKeySettings, type KeyFace, type TrackKeySettings,
+  stepKeyCue, tensionKeyFace, tensionKeyLevel, trackItems, trackKeyFace, type ComboSettings, type CueKeySettings, type KeyFace,
+  type TensionKeySettings, type TrackKeySettings,
 } from "../feedback";
 import { link } from "../plugin-link";
 
@@ -394,5 +395,24 @@ export class NextPhase extends FaceKey<Record<string, any>> {
   override onKeyDown(ev: KeyDownEvent): void {
     const known = !link.state || !!nextPhaseKeyCue(keyDeck(link.state).cue);
     if (!known || !link.send({ type: "combat.nextPhase" })) this.alert(ev.action);
+  }
+}
+
+/**
+ * Tension (protocol 12): sets the table's level, Calm, Tense or Battle, or steps between Calm and Tense. Battle brings
+ * in the Battle deck; Calm or Tense during a battle ends it. Lit while its level is the table's, as a Sound Scene key
+ * lights while its scene plays.
+ */
+export class Tension extends LinkedKey<TensionKeySettings> {
+  override readonly manifestId = `${UUID}.tension`;
+
+  async render(action: KeyAction<TensionKeySettings>, settings?: TensionKeySettings): Promise<void> {
+    const face = tensionKeyFace(link, settings ?? (await action.getSettings()));
+    await action.setState(face.lit ? 1 : 0);
+    await action.setTitle(face.title);
+  }
+
+  override onKeyDown(ev: KeyDownEvent<TensionKeySettings>): void {
+    if (!link.send({ type: "tension.set", level: tensionKeyLevel(ev.payload.settings) })) this.alert(ev.action);
   }
 }

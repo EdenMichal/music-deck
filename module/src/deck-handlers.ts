@@ -15,6 +15,7 @@ import { cueLabel, deckCueState } from "./cues";
 import { colorOf } from "./ui/editor-model";
 import * as mixer from "./mixer";
 import * as scenes from "./scenes";
+import { setTension } from "./tension";
 
 /** The deck you're hearing more of; a dial's "next" skips on this one. */
 export const heardDeck = (fader: number): DeckId => (fader < 0.5 ? "A" : "B");
@@ -53,6 +54,7 @@ export function deckState(): DeckState {
     scenes: scenes.scenesOf().map(({ id, name }) => ({ id, name })),
     scenesOn: scenes.activeScenes(),
     battleDeck: heard() === "battle" ? deckEntry("battle") : null,
+    tension: scenes.tensionOf().level,
   };
 }
 
@@ -88,5 +90,6 @@ export async function runCommand(cmd: DeckCommand): Promise<void> {
     case "cue.prev": await decks.stepDeckCue(cmd.deck ?? heard(), -1); return;
     case "combat.nextPhase": await decks.nextPhase(); return;
     case "track.set": await decks.setTrack(cmd.path, cmd.name); return;
+    case "tension.set": await setTension(cmd.level); return;
   }
 }
