@@ -14,6 +14,7 @@
   font-size: 13px; line-height: 1.3; outline: none;
 }
 .mdte :is(button, input, select):focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; box-shadow: none; }
+.mdte-probe { display: none; color: var(--mdte-wave); background-color: var(--mdte-wave-dim); border-color: var(--md-line); }
 .mdte i[class*="fa-"] { font-size: 12px; }
 
 /* Header */
