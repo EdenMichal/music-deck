@@ -1,21 +1,33 @@
 /* Music Deck Playlists tab: "The Booth at Night" (see DESIGN.md at the repo root).
    Everything is scoped to the deck view, so the classic view keeps core's look. */
 
-/* Tokens. The scene editor, the players' banner, their Table-play note and the Builder sit outside the tab, so they
-   get them too. */
+/* Tokens. They sit on the module's own roots, where Foundry's theme variables exist, never on :root. The scene
+   editor, the players' Table-play note, the Builder and the track editor sit outside the tab, so they get them too.
+   Surfaces, text and the accent are Foundry's, so the tab follows its dark and light themes. The channel hues are
+   ours: each is declared with its dark value first, then, where the browser has light-dark(), with a deep value that
+   keeps AA contrast on parchment. Text on a hue fill (--md-ink) flips with it. */
 .music-deck-tab.md-deck-view,
 .music-deck-tab .md-back,
 #music-deck-builder,
 .md-scene-editor,
-#md-sound-banner,
-.md-table-note {
-  --md-bg: #1f2026;
-  --md-panel: #272830;
-  --md-line: #3a3b46;
-  --md-text: #e8e6e3;
-  --md-text-2: #c4c2cc;
-  --md-muted: #a3a1ad;
-  --md-accent: #e0a65a;
+.md-table-note,
+.mdte {
+  /* Surfaces: Foundry's own row fill, and that fill flattened onto the usual background for anything that must
+     cover what is under it (row actions over a long name, menus). --md-bg is kept for older rules: an opaque surface. */
+  --md-panel: var(--sidebar-entry-hover-bg, rgba(255, 255, 255, .1));
+  --md-cover: #23222b;
+  --md-bg: var(--md-cover);
+  --md-line: color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+  /* Outlines a control needs to be seen by: dashed Add, link chip, cue rings, toggles, switches. */
+  --md-edge: var(--color-text-subtle);
+  --md-text: var(--color-text-primary);
+  --md-text-2: var(--color-text-secondary);
+  --md-muted: color-mix(in srgb, var(--color-text-secondary) 72%, transparent);
+  /* The accent: a fill (Foundry's bright button orange, with dark ink), and a deeper line for text, rings and rules. */
+  --md-accent: var(--color-warm-1);
+  --md-accent-line: var(--color-warm-1);
+  --md-ink: var(--color-cool-5);
+  --md-ink-dark: var(--color-cool-5);
   --md-a: #6fb1e8;
   --md-b: #c58be8;
   --md-amb: #7cc79a;
@@ -23,16 +35,20 @@
   --md-table: #ec8db6;
   --md-online: #45c9cf;
   --md-danger: #f5625f;
-  /* Tension: Tense has its own colour; Battle is the Battle deck's (--md-danger); Calm stays neutral. */
+  /* Tension: Tense has its own colour; Battle has its own token, red like the danger colour; Calm stays neutral. */
   --md-tense: #f0c75e;
-  --md-battle: var(--md-danger);
-  --md-ink: #111318;
-  --md-a-wash: rgba(111, 177, 232, .28);
-  --md-b-wash: rgba(197, 139, 232, .28);
-  --md-amb-wash: rgba(124, 199, 154, .28);
-  --md-sfx-wash: rgba(232, 132, 111, .28);
-  --md-table-wash: rgba(236, 141, 182, .16);
-  --md-online-wash: rgba(69, 201, 207, .16);
+  --md-battle: #f5625f;
+  --md-a-wash: color-mix(in srgb, var(--md-a) 28%, transparent);
+  --md-b-wash: color-mix(in srgb, var(--md-b) 28%, transparent);
+  --md-amb-wash: color-mix(in srgb, var(--md-amb) 28%, transparent);
+  --md-sfx-wash: color-mix(in srgb, var(--md-sfx) 28%, transparent);
+  --md-table-wash: color-mix(in srgb, var(--md-table) 16%, transparent);
+  --md-online-wash: color-mix(in srgb, var(--md-online) 16%, transparent);
+  --md-battle-wash: color-mix(in srgb, var(--md-battle) 18%, transparent);
+  /* A playing row: its wash, made opaque, so the fade behind its actions matches it. */
+  --md-a-cover: color-mix(in srgb, var(--md-a) 28%, var(--md-cover));
+  --md-b-cover: color-mix(in srgb, var(--md-b) 28%, var(--md-cover));
+  --md-battle-cover: color-mix(in srgb, var(--md-battle) 18%, var(--md-cover));
   --md-radius: 8px;
   --md-fs-label: 11px;
   --md-fs-meta: 12px;
@@ -40,16 +56,36 @@
   --md-fs-title: 14px;
   --md-ease: cubic-bezier(.2, .8, .2, 1);
 }
+@supports (color: light-dark(#000, #fff)) {
+  .music-deck-tab.md-deck-view,
+  .music-deck-tab .md-back,
+  #music-deck-builder,
+  .md-scene-editor,
+  .md-table-note,
+  .mdte {
+    --md-cover: light-dark(#e3e2da, #23222b);
+    --md-muted: light-dark(var(--color-text-subtle), color-mix(in srgb, var(--color-text-secondary) 72%, transparent));
+    --md-accent-line: light-dark(#7d4500, var(--color-warm-1));
+    --md-ink: light-dark(var(--color-light-1), var(--color-cool-5));
+    --md-a: light-dark(#1b5a9a, #6fb1e8);
+    --md-b: light-dark(#6f3ea8, #c58be8);
+    --md-amb: light-dark(#1b6638, #7cc79a);
+    --md-sfx: light-dark(#963a24, #e8846f);
+    --md-table: light-dark(#992f63, #ec8db6);
+    --md-online: light-dark(#0a626b, #45c9cf);
+    --md-danger: light-dark(#a3222e, #f5625f);
+    --md-tense: light-dark(#6b5600, #f0c75e);
+    --md-battle: light-dark(#9e2b1f, #f5625f);
+  }
+}
+/* No background of ours: Foundry's sidebar, or the big mixer's window, shows through. */
 .music-deck-tab.md-deck-view {
-  background: var(--md-bg);
   color: var(--md-text);
   font-size: var(--md-fs-body);
   gap: 0;
   padding: 0;
-  scrollbar-color: var(--md-line) transparent;
 }
 .music-deck-tab.md-deck-view [hidden] { display: none !important; }
-.music-deck-tab.md-deck-view ::selection { background: rgba(224, 166, 90, .35); color: var(--md-text); }
 .music-deck-tab.md-deck-view button { font: inherit; color: inherit; line-height: 1.2; }
 .music-deck-tab.md-deck-view button:focus-visible,
 .music-deck-tab.md-deck-view input:focus-visible,
@@ -93,7 +129,7 @@
 
 /* Now playing */
 /* The Now block scrolls on its own once it outgrows the tab, so the list below always keeps room (min-height on .md-view). */
-.md-deck-view .md-now { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-bottom: 1px solid var(--md-line); background: linear-gradient(180deg, var(--md-panel), var(--md-bg) 120px); }
+.md-deck-view .md-now { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-bottom: var(--sidebar-separator); }
 .md-deck-view .md-status-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .md-deck-view .md-panic { background: transparent; border: 1px solid var(--md-danger); color: var(--md-danger); border-radius: 6px; padding: 3px 9px; min-height: 26px; font-size: var(--md-fs-meta); font-weight: 600; cursor: pointer; width: auto; height: auto; flex: none; }
 .md-deck-view .md-panic:hover { background: rgba(245, 98, 95, .14); }
@@ -220,7 +256,7 @@
 .md-deck-view .md-fold-sec.is-folded .md-fold-body { display: none; }
 
 /* Tabs */
-.md-deck-view .md-tabs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 30px; border-bottom: 1px solid var(--md-line); }
+.md-deck-view .md-tabs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 30px; border-bottom: var(--sidebar-separator); }
 .md-deck-view .md-tabs .md-tabs-fold { color: var(--md-muted); padding: 9px 0; }
 .md-deck-view .md-tabs .md-tabs-fold i { transition: rotate .15s var(--md-ease); }
 .md-deck-view .md-tabs.is-folded .md-tabs-fold i { rotate: 180deg; }
@@ -386,7 +422,7 @@
 .md-deck-view .md-bdeck-queue .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, #3d2b2c 10px); }
 
 /* Footer */
-.md-deck-view .md-foot { flex: none; padding: 6px 10px; border-top: 1px solid var(--md-line); }
+.md-deck-view .md-foot { flex: none; padding: 6px 10px; border-top: var(--sidebar-separator); }
 .md-deck-view .md-foot-links { display: flex; justify-content: space-between; }
 /* Undo strip: the last remove, with Undo and Redo. Quiet text; the button is the loud part. */
 .md-deck-view .md-undo { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--md-line); }
@@ -550,8 +586,9 @@
 .music-deck-tab.md-deck-view .md-scene-group.on .md-scene-level input[type=range] { --range-track-color: linear-gradient(90deg, var(--md-amb), var(--md-amb) var(--md-fill), var(--md-line) var(--md-fill)); }
 
 /* The Builder: a drawer docked on the canvas side of the sidebar, where the GM fills the lists from the Library.
-   It floats over the canvas, so it takes the banner's float shadow; inside it is flat like the tab. It opens from
-   the Builder button in the sidebar's tab strip; closed, nothing of it shows. */
+   It lives in the sidebar, so it follows the interface theme and takes the sidebar's own background and separators;
+   it floats over the canvas, so it takes a float shadow. It opens from the Builder button in the sidebar's tab strip;
+   closed, nothing of it shows. */
 #music-deck-builder {
   --md-b-width: 860px;
   position: absolute;
@@ -570,16 +607,15 @@
     "grip lib-list lists"
     "grip scores lists"
     "grip foot foot";
-  background: var(--md-bg);
+  background: var(--sidebar-background, var(--color-cool-5-90));
   color: var(--md-text);
   font-family: var(--font-body), Signika, sans-serif;
   font-size: var(--md-fs-body);
   border: 1px solid var(--md-line);
   border-right: none;
   border-radius: 8px 0 0 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, .45);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--color-shadow-dark) 45%, transparent);
   pointer-events: all;
-  scrollbar-color: var(--md-line) transparent;
 }
 #music-deck-builder.md-b-hidden { display: none; }
 #music-deck-builder [hidden] { display: none !important; }
@@ -594,12 +630,12 @@
 #music-deck-builder > [data-application-part=head] { display: contents; }
 #music-deck-builder > [data-application-part=library] { grid-area: lib-head; padding: 10px 10px 4px; }
 #music-deck-builder > [data-application-part=libraryList] { grid-area: lib-list; min-height: 0; overflow-y: auto; padding: 0 6px 8px 10px; }
-#music-deck-builder > [data-application-part=lists] { grid-area: lists; min-height: 0; min-width: 0; container-type: inline-size; border-left: 1px solid var(--md-line); }
-#music-deck-builder > [data-application-part=scores] { grid-area: scores; min-height: 0; border-top: 1px solid var(--md-line); }
+#music-deck-builder > [data-application-part=lists] { grid-area: lists; min-height: 0; min-width: 0; container-type: inline-size; border-left: var(--sidebar-separator); }
+#music-deck-builder > [data-application-part=scores] { grid-area: scores; min-height: 0; border-top: var(--sidebar-separator); }
 #music-deck-builder > [data-application-part=foot] { grid-area: foot; }
 
 /* The drawer's header: its name, and Close. */
-#music-deck-builder .md-b-head { grid-area: head; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 4px; border-bottom: 1px solid var(--md-line); }
+#music-deck-builder .md-b-head { grid-area: head; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 4px; border-bottom: var(--sidebar-separator); }
 #music-deck-builder .md-b-head .md-b-title { margin: 0; }
 #music-deck-builder .md-b-shut { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; }
 /* The resize grip on the drawer's canvas-side edge: a hairline that lights on hover, drag or focus. */
@@ -691,7 +727,7 @@
 }
 
 /* The foot: the drag hint, and the undo strip the tab has. */
-#music-deck-builder .md-b-foot { padding: 6px 10px; border-top: 1px solid var(--md-line); }
+#music-deck-builder .md-b-foot { padding: 6px 10px; border-top: var(--sidebar-separator); }
 #music-deck-builder .md-b-hint { display: flex; align-items: center; gap: 7px; margin: 0; min-height: 24px; font-size: var(--md-fs-meta); color: var(--md-muted); }
 #music-deck-builder .md-b-hint i { font-size: 11px; }
 #music-deck-builder.is-dragging .md-b-hint { color: var(--md-text); font-weight: 600; }
