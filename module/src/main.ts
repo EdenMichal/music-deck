@@ -20,6 +20,7 @@ import * as mixer from "./mixer";
 import { holdSilencedSound, registerPlayerSettings, startPlayers } from "./players";
 import { startPreload } from "./preload";
 import { registerSceneSound, startSceneSound } from "./scene-sound";
+import { registerScoreSettings } from "./score-deck";
 import * as scenes from "./scenes";
 import { TENSION_HOOK, setTension, tensionLevel } from "./tension";
 import { createTabClass, registerTabSettings } from "./ui/playlist-tab";
@@ -40,6 +41,7 @@ Hooks.once("init", () => {
   registerDuckSettings();
   registerCueSettings();
   registerSceneSound();
+  registerScoreSettings();
   if (!game.settings.get(MODULE_ID, "useClassicTab")) CONFIG.ui.playlists = createTabClass(CONFIG.ui.playlists);
 
   // Foundry caches module.json until the world is relaunched; make sure the stylesheet is there either way.
@@ -92,6 +94,8 @@ Hooks.once("ready", async () => {
   startSceneSound();
   startCuePlayer();
   startSeek();
+  // Decks A and B follow the tension level between their Calm and Tense queues (decks.followLevel).
+  Hooks.on(TENSION_HOOK, () => { if (game.users.activeGM?.isSelf) void decks.followLevel(); });
   game.modules.get(MODULE_ID).api = { getMix, setMix, readGains, ...mixer, decks, layers, scenes,
     cues: { getSheet, saveSheet, removeSheet, goToCue: decks.goToCue, openEditor: openTrackEditor, loadClips: clipsFor },
     nextPhase: decks.nextPhase,

@@ -1,21 +1,22 @@
 /**
  * Preload the track a stopped deck will play, on every client, so a crossfade starts it at once
- * everywhere instead of waiting for each player to fetch it.
+ * everywhere instead of waiting for each player to fetch it. The same goes for the cued track of the queue a deck
+ * isn't playing from, so a tension level change fades straight to it.
  *
  * A playing deck needs nothing: Foundry already loads a playlist's next track on every client
  * `CONFIG.Playlist.autoPreloadSeconds` before the current one ends. Each client works this out from
  * the playlists themselves, so nothing is sent over the socket.
  */
-import { DECKS, currentSound, playlistFor } from "./channels";
+import { DECKS, currentOn, deckPlaylists } from "./channels";
 import { channelOf } from "./live-gain";
 import { silencedHere } from "./players";
 
 const DEBOUNCE_MS = 250;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** The deck tracks that should be loaded now: the cued track of each stopped deck. */
+/** The deck tracks that should be loaded now: the cued track of each queue that isn't playing, on A and B. */
 export function cuedSounds(): any[] {
-  return DECKS.filter(d => !playlistFor(d)?.playing).map(currentSound).filter(Boolean);
+  return DECKS.flatMap(d => deckPlaylists(d).filter(p => !p.playing).map(currentOn)).filter(Boolean);
 }
 
 function preloadCued(): void {

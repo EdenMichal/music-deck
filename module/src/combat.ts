@@ -13,9 +13,12 @@
  * The run (which A/B tracks to resume) is a flag on the Battle deck's playlist, so a reload mid-combat keeps it.
  *
  * Tension: a battle sets the table's level to Battle, and remembers the level before; the blend back restores it
- * (tension-level.ts). Calm or Tense chosen during a battle ends it by hand with that level instead.
+ * (tension-level.ts). Calm or Tense chosen during a battle ends it by hand with that level instead. A and B wait on
+ * the queue of the level they go back to, so a battle begun at Tense resumes their Tense queues, and one that ends at
+ * another level resumes them on that level's queue instead (decks.resumeHeld).
  */
-import { addToCombat, combatPlaylist, playlistFor, queueOf } from "./channels";
+import { activeQueue, addToCombat, combatPlaylist, deckPlaylist, playlistFor, queueOf } from "./channels";
+import type { QueueId } from "./deck-queues";
 import { battleOrder, recovery, toResume } from "./combat-pick";
 import type { DeckId, PlayDeck } from "./crossfader";
 import * as decks from "./decks";
@@ -36,8 +39,11 @@ const START_VOL = "battleStartVol";
 /** The most battle tracks put on the Battle deck at once. */
 const MAX_TRACKS = 100;
 
-/** A battle in progress: the A/B tracks that were playing, to resume afterwards; and whether combat started it. */
-interface Run { held: { deck: DeckId; sound: string }[]; combat?: boolean }
+/**
+ * A battle in progress: the A/B tracks that were playing and the queue each was on, to resume afterwards; and
+ * whether combat started it. A run saved before decks had two queues has no `queue`: it was the Calm one.
+ */
+interface Run { held: { deck: DeckId; sound: string; queue?: QueueId }[]; combat?: boolean }
 const LAST = "battleLast";
 
 /** Combat has ended and the victory cue is playing; the blend back waits for it (or this fallback timer). */
@@ -178,8 +184,8 @@ export async function startBattle({ pick, combat = false }: { pick?: string; com
   if (!first) return;
   // What A and B are playing, to pause once they're silent and resume afterwards.
   const held = (["A", "B"] as DeckId[]).flatMap(deck => {
-    const sound = playlistFor(deck)?.sounds.find((s: any) => s.playing);
-    return sound ? [{ deck, sound: sound.id }] : [];
+    const sound = deckPlaylist(deck)?.sounds.find((s: any) => s.playing);
+    return sound ? [{ deck, sound: sound.id, queue: activeQueue(deck) }] : [];
   });
   battles++;
   await p.setFlag(MODULE_ID, RUN, { held, combat } satisfies Run);
@@ -247,12 +253,10 @@ async function fadeBack({ playHeard = false, to }: { playHeard?: boolean; to?: E
   const p = playlistFor("battle");
   const playing = p?.sounds.find((s: any) => s.playing);
   await p?.update({ [`flags.${MODULE_ID}.-=${RUN}`]: null, ...(playing ? { [`flags.${MODULE_ID}.${LAST}`]: playing.id } : {}) });
-  // The ambience goes back with the music: to the level before the battle.
+  // The ambience goes back with the music: to the level before the battle. The level comes first, so each deck
+  // resumes on the queue of the level it comes back to.
   await changeTension(state => battleEnds(state, to));
-  for (const h of toResume(run.held, getMix().fader)) {
-    const sound = playlistFor(h.deck)?.sounds.get(h.sound);
-    if (sound && !sound.playing) await decks.playTrack(h.deck, h.sound);
-  }
+  for (const h of toResume(run.held, getMix().fader)) await decks.resumeHeld(h.deck, h.queue ?? "calm", h.sound);
   const heard: DeckId = getMix().fader < 0.5 ? "A" : "B";
   if (playHeard && !decks.isPlaying(heard)) await decks.play(heard);
   await mixer.fadeBattle(0);

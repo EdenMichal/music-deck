@@ -3,8 +3,8 @@
  * Calm and Tense change the ambience. Battle brings in the Battle deck exactly as its ▶ does, and that sets the
  * level. Calm or Tense during a battle ends it by hand, as Back to A/B does, at that level. Active GM only.
  *
- * Music on decks A, B and the Battle deck doesn't change with Calm or Tense yet. Code that should can listen for
- * TENSION_HOOK ("musicDeck.tension", called with the level and the one before) on the active GM's client.
+ * Decks A and B follow it between their Calm and Tense queues (deck-queues.ts, decks.followLevel). Other code can
+ * listen for TENSION_HOOK ("musicDeck.tension", called with the level and the one before) on the active GM's client.
  */
 import { endBattle, inBattle, startBattle } from "./combat";
 import { TENSION_HOOK, changeTension, tensionOf } from "./scenes";
