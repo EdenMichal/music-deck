@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_SCORE_TRACKS, createScore, deleteScore, normalizeScore, normalizeScores, renameScore, scoreCounts, scoreName, targetDeck,
-  updateScore, withoutMissing, type Score,
+  MAX_SCORE_TRACKS, createScore, deleteScore, duplicateScore, freeName, insertInto, moveWithin, normalizeScore, normalizeScores, removeFrom,
+  renameScore, roomIn, scoreCounts, scoreName, serialWriter, setScoreList, targetDeck, updateScore, withoutMissing, type Score,
 } from "../src/scores";
 
 const forest: Score = {
@@ -79,5 +79,94 @@ describe("loading a Score", () => {
     expect(lists).toEqual({ calm: [{ path: "music/forest.ogg", name: "Forest" }], tense: [] });
     expect(skipped).toBe(2);
     expect(withoutMissing(forest, new Set()).skipped).toBe(0);
+  });
+});
+
+describe("making Scores in the Builder", () => {
+  it("names a new Score freely", () => {
+    expect(freeName([], "New score")).toBe("New score");
+    expect(freeName([{ name: "New score" }, { name: "New score 2" }], "New score")).toBe("New score 3");
+    expect(freeName([{ name: "Score" }], "  ")).toBe("Score 2");
+  });
+
+  it("duplicates a Score right after it, under a new id and name", () => {
+    const out = duplicateScore([forest, tavern], "s1", "s3");
+    expect(out.map(s => s.id)).toEqual(["s1", "s3", "s2"]);
+    expect(out[1]).toEqual({ ...forest, id: "s3", name: "Forest score copy" });
+    expect(out[1].calm).not.toBe(forest.calm);
+    expect(duplicateScore([forest], "nope", "s3")).toEqual([forest]);
+  });
+});
+
+describe("editing a Score's lists", () => {
+  const a = { path: "a.ogg", name: "A" }, b = { path: "b.ogg", name: "B" }, c = { path: "c.ogg", name: "C" };
+
+  it("inserts before a row, keeping a cue and dropping anything else a track carries", () => {
+    const chain = { stay: 2 } as any;
+    expect(insertInto([a, b], 1, [{ ...c, cue: "x", chain } as any])).toEqual([a, { ...c, cue: "x" }, b]);
+    expect(insertInto([a], 99, [b])).toEqual([a, b]);
+    expect(insertInto([a], Number.NaN, [b])).toEqual([a, b]);
+    expect(insertInto([a], -2, [b])).toEqual([b, a]);
+  });
+
+  it("keeps no more than a Score list holds", () => {
+    const full = Array.from({ length: MAX_SCORE_TRACKS }, (_, i) => ({ path: `${i}.ogg`, name: `${i}` }));
+    expect(insertInto(full, 0, [a])).toHaveLength(MAX_SCORE_TRACKS);
+    expect(roomIn(full)).toBe(0);
+    expect(roomIn([a])).toBe(MAX_SCORE_TRACKS - 1);
+  });
+
+  it("removes a row by its place, checked against its file", () => {
+    expect(removeFrom([a, b, c], 1, "b.ogg")).toEqual([a, c]);
+    expect(removeFrom([a, b, c], 1)).toEqual([a, c]);
+    // The list changed under it: the row with that file goes.
+    expect(removeFrom([c, a, b], 1, "b.ogg")).toEqual([c, a]);
+    expect(removeFrom([a, c], 1, "b.ogg")).toBeNull();
+    expect(removeFrom([a], 5)).toBeNull();
+  });
+
+  it("moves a row within a list", () => {
+    expect(moveWithin([a, b, c], 0, 2)).toEqual([b, c, a]);
+    expect(moveWithin([a, b, c], 2, 9)).toBeNull();
+    expect(moveWithin([a, b, c], 1, 9)).toEqual([a, c, b]);
+    expect(moveWithin([a, b], 1, 1)).toBeNull();
+    expect(moveWithin([a, b], 4, 0)).toBeNull();
+  });
+
+  it("replaces one list of one Score", () => {
+    const out = setScoreList([forest, tavern], "s2", "tense", [a]);
+    expect(out[1]).toEqual({ ...tavern, tense: [a] });
+    expect(out[0]).toBe(forest);
+  });
+});
+
+describe("serialWriter", () => {
+  /** A stored value whose writes take a while to land, as a world setting's do. */
+  function store(value: string[]) {
+    let stored = value;
+    const write = (v: string[]) => new Promise<void>(res => setTimeout(() => { stored = v; res(); }, 5));
+    return { read: () => stored, write, get value() { return stored; } };
+  }
+
+  it("runs two quick edits in turn, so the second reads what the first wrote", async () => {
+    const s = store(["a"]);
+    const edit = serialWriter(s.read, s.write);
+    const add = (x: string) => edit(list => ({ value: [...list, x], result: x }));
+    const results = await Promise.all([add("b"), add("c")]);
+    expect(results).toEqual(["b", "c"]);
+    expect(s.value).toEqual(["a", "b", "c"]);
+  });
+
+  it("writes nothing when the change says so, and carries on after a failed write", async () => {
+    const s = store(["a"]);
+    let fail = true;
+    const edit = serialWriter(s.read, async v => { if (fail) { fail = false; throw new Error("no"); } await s.write(v); });
+    const first = edit(list => ({ value: [...list, "x"], result: 1 }));
+    const skipped = edit(() => null);
+    const third = edit(list => ({ value: [...list, "y"], result: 3 }));
+    await expect(first).rejects.toThrow("no");
+    expect(await skipped).toBeNull();
+    expect(await third).toBe(3);
+    expect(s.value).toEqual(["a", "y"]);
   });
 });

@@ -44,6 +44,15 @@ export function reheld<T extends { deck: DeckId; sound: string; queue?: QueueId 
 }
 
 /**
+ * The held list with a deck's entry put back as it was before a Score load changed it (undoing the load): `entry`,
+ * or none. Other decks are left as they are.
+ */
+export function restoreHeld<T extends { deck: DeckId }>(held: readonly T[], deck: DeckId, entry: T | undefined): T[] {
+  const rest = held.filter(h => h.deck !== deck);
+  return entry ? [...rest, entry] : rest;
+}
+
+/**
  * What a reload does with the Battle deck: `back` blends back from a combat's battle whose combat is over; `in`
  * finishes a blend in that the reload cut short (A and B would otherwise stay part-heard under it, never paused);
  * `out` fades out a blend left on with no battle. Null: leave it as it is.

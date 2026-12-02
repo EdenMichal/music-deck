@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  BUILDER_DEFAULT_WIDTH, BUILDER_MIN_WIDTH, EMPTY_REFUSAL, LIST_IDS, LIST_META, PLAYING_REFUSAL, clampWidth, dragHint, dropEffectOf,
-  dropPlan, dropVerb, insertionIndex, isListId, readBuilderState, reorderTo, soundOrder, stepIndex, type DragPayload, type ListId,
+  BUILDER_DEFAULT_WIDTH, BUILDER_MIN_WIDTH, EMPTY_REFUSAL, LIST_IDS, LIST_META, PLAYING_REFUSAL, SCORE_REFUSAL, capital, clampWidth, deckDropPlan,
+  dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex, isListId, isScoreList, listLabel, openScoreOf, readBuilderState, reorderTo, soundOrder,
+  stepIndex, type DragPayload, type ListId,
 } from "../src/builder-plan";
 import { move } from "../src/queue";
 
@@ -12,8 +13,8 @@ const row = (list: ListId, index: number, playing = false, cue?: string): DragPa
 });
 
 describe("lists", () => {
-  it("has the six lists, each with a label and an empty line", () => {
-    expect(LIST_IDS).toEqual(["A:calm", "A:tense", "B:calm", "B:tense", "battle", "combat"]);
+  it("has the eight lists, each with a label and an empty line", () => {
+    expect(LIST_IDS).toEqual(["A:calm", "A:tense", "B:calm", "B:tense", "score:calm", "score:tense", "battle", "combat"]);
     for (const id of LIST_IDS) {
       expect(LIST_META[id].id).toBe(id);
       expect(LIST_META[id].label).toBeTruthy();
@@ -21,6 +22,17 @@ describe("lists", () => {
     }
     expect(LIST_META["B:tense"]).toMatchObject({ deck: "B", queue: "tense", group: "B" });
     expect(LIST_META.combat.deck).toBeUndefined();
+    expect(LIST_META["score:tense"]).toMatchObject({ group: "score", queue: "tense" });
+    expect(LIST_META["score:tense"].deck).toBeUndefined();
+  });
+
+  it("names the open Score's lists after it", () => {
+    expect(isScoreList("score:calm")).toBe(true);
+    expect(isScoreList("A:calm")).toBe(false);
+    expect(listLabel("score:calm", "Forest")).toBe("Score “Forest”, Calm list");
+    expect(listLabel("score:tense")).toBe("the score's Tense list");
+    expect(listLabel("B:calm", "Forest")).toBe("Deck B, Calm queue");
+    expect(capital(listLabel("combat"))).toBe("The Combat playlist");
   });
 
   it("knows its own ids", () => {
@@ -99,6 +111,37 @@ describe("dropPlan for a row", () => {
   });
 });
 
+describe("dropping a Score", () => {
+  const forest: DragPayload = { kind: "score", id: "s1", name: "Forest" };
+
+  it("loads onto either queue of Deck A or B", () => {
+    expect(dropPlan(forest, "A:tense", 0, false, 3)).toEqual({ kind: "load", deck: "A", score: "s1", now: "silent" });
+    expect(dropPlan(forest, "B:calm", 2, true, 3, "playing")).toEqual({ kind: "load", deck: "B", score: "s1", now: "playing" });
+  });
+
+  it("goes nowhere else", () => {
+    for (const id of ["battle", "combat", "score:calm", "score:tense"] as ListId[]) {
+      expect(dropPlan(forest, id, 0, false, 0)).toEqual({ kind: "refuse", reason: SCORE_REFUSAL });
+    }
+  });
+
+  it("loads from a deck's heading, which takes nothing else", () => {
+    expect(deckDropPlan(forest, "A", "held")).toEqual({ kind: "load", deck: "A", score: "s1", now: "held" });
+    expect(deckDropPlan(fromLibrary(tavern), "A")).toEqual({ kind: "none" });
+    expect(deckDropPlan(row("A:calm", 0), "B")).toEqual({ kind: "none" });
+  });
+
+  it("says plainly that it replaces both queues, and what the deck does", () => {
+    expect(dropVerb(deckDropPlan(forest, "A"), forest)).toBe("load");
+    expect(dropEffectOf("load")).toBe("copy");
+    expect(dragHint(forest, null)).toBe("Drop “Forest” on Deck A or Deck B to load it.");
+    expect(dragHint(forest, deckDropPlan(forest, "A"))).toBe("Load “Forest” onto Deck A. It replaces both queues.");
+    expect(dragHint(forest, deckDropPlan(forest, "B", "playing"))).toBe("Load “Forest” onto Deck B. It replaces both queues. Deck B fades to it.");
+    expect(dragHint(forest, deckDropPlan(forest, "A", "held"))).toContain("comes back on it after the battle");
+    expect(dragHint(forest, dropPlan(forest, "combat", 0, false, 0), "combat")).toBe("Drop “Forest” on Deck A or Deck B to load it.");
+  });
+});
+
 describe("dropVerb, effect and hint", () => {
   it("names what a drop does", () => {
     const lib = fromLibrary(tavern);
@@ -131,6 +174,13 @@ describe("dropVerb, effect and hint", () => {
     expect(dragHint(lib, dropPlan(lib, "B:tense", 0, false, 0), "B:tense")).toBe("Add 2 tracks to Deck B, Tense queue.");
     const playing = row("A:calm", 0, true);
     expect(dragHint(playing, dropPlan(playing, "B:calm", 0, false, 0), "B:calm")).toContain("is playing");
+    expect(dragHint(fromLibrary(), dropPlan(fromLibrary(), "A:calm", 0, false, 0), "A:calm")).toBe("There are no tracks there to add.");
+  });
+
+  it("takes the open Score's name for its lists", () => {
+    const lib = fromLibrary(tavern);
+    const plan = dropPlan(lib, "score:calm", 0, false, 0);
+    expect(dragHint(lib, plan, "score:calm", listLabel("score:calm", "Forest"))).toBe("Add “Tavern” to Score “Forest”, Calm list.");
   });
 });
 
@@ -168,5 +218,14 @@ describe("helpers", () => {
     expect(readBuilderState(undefined)).toEqual({ open: false, width: BUILDER_DEFAULT_WIDTH });
     expect(readBuilderState({ open: true, width: 700.4 })).toEqual({ open: true, width: 700 });
     expect(readBuilderState({ open: "yes", width: -3 })).toEqual({ open: false, width: BUILDER_DEFAULT_WIDTH });
+  });
+
+  it("remembers the open Score, while it still exists", () => {
+    const state = readBuilderState({ open: true, width: 700, score: "s1" });
+    expect(state.score).toBe("s1");
+    expect(readBuilderState({ score: 4 }).score).toBeUndefined();
+    expect(openScoreOf(state, ["s0", "s1"])).toBe("s1");
+    expect(openScoreOf(state, ["s0"])).toBeUndefined();
+    expect(openScoreOf(readBuilderState(null), ["s0"])).toBeUndefined();
   });
 });

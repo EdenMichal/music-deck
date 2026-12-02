@@ -513,6 +513,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     if (plan.kind === "refuse") return void ui.notifications.warn(plan.reason);
     if (!activeGMOnly("change these lists")) return;
     if (plan.kind === "reorder") return reorderRow(plan.list, plan.from, plan.to);
+    if (plan.kind === "load") return;
     const target = LIST_META[plan.list].label;
     const what = payloadName(payload);
     if (plan.tracks.length > CONFIRM_OVER) {

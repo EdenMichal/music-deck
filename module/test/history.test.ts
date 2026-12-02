@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { History, type Step } from "../src/history";
+import { History, StepRefused, type Step } from "../src/history";
 
 function step(log: string[], name: string, fail = false): Step {
   return {
@@ -60,5 +60,17 @@ describe("History", () => {
     expect(h.nextUndo?.label).toBe("older");
     expect(h.nextRedo?.label).toBe("newer");
     expect(changed).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a step that refuses, and passes the refusal on", async () => {
+    let playing = true;
+    const h = new History();
+    h.push({ label: "load", undo: async () => { if (playing) throw new StepRefused("Stop it first."); }, redo: async () => {} });
+    await expect(h.undo()).rejects.toThrow("Stop it first.");
+    expect(h.nextUndo?.label).toBe("load");
+    expect(h.canRedo).toBe(false);
+    playing = false;
+    expect(await h.undo()).toBe(true);
+    expect(h.nextRedo?.label).toBe("load");
   });
 });

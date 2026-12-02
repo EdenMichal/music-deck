@@ -15,7 +15,16 @@ export interface Step {
   redo(): Promise<unknown>;
 }
 
+/** A change that can be taken back and done again. */
+export type Undoable = Pick<Step, "undo" | "redo">;
+
 export const HISTORY_HOOK = "musicDeck.history";
+
+/**
+ * Thrown by a step's undo or redo that can't run yet, but may later (a track on the deck is playing: stop it
+ * first). The step stays where it was, and the error goes to the caller, whose message says why.
+ */
+export class StepRefused extends Error {}
 
 export class History {
   #done: Step[] = [];
@@ -39,7 +48,10 @@ export class History {
     this.changed();
   }
 
-  /** Reverse the latest step. False if there was nothing to undo, or it failed (the step is then dropped). */
+  /**
+   * Reverse the latest step. False if there was nothing to undo, or it failed (the step is then dropped). A step
+   * that refuses (StepRefused) stays, and the refusal is thrown.
+   */
   undo(): Promise<boolean> {
     return this.#run(this.#done, this.#undone, s => s.undo());
   }
@@ -59,6 +71,10 @@ export class History {
       to.push(step);
       return true;
     } catch (err) {
+      if (err instanceof StepRefused) {
+        from.push(step);
+        throw err;
+      }
       console.warn("Music Deck | couldn't undo or redo", step.label, err);
       return false;
     } finally {

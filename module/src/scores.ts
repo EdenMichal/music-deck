@@ -6,6 +6,7 @@
  * Pure parts, unit-tested.
  */
 import type { QueueId } from "./deck-queues";
+import { move } from "./queue";
 
 /** What a deck queue entry needs: the file, its name, and the cue it starts on (a track with cues). */
 export interface ScoreTrack {
@@ -78,6 +79,84 @@ export function updateScore(scores: readonly Score[], id: string, lists: ScoreLi
 
 export function deleteScore(scores: readonly Score[], id: string): Score[] {
   return scores.filter(s => s.id !== id);
+}
+
+/** A copy of a Score, right after it, under a new id: "Forest score copy". */
+export function duplicateScore(scores: readonly Score[], id: string, newId: string): Score[] {
+  const i = scores.findIndex(s => s.id === id);
+  if (i < 0) return [...scores];
+  const s = scores[i];
+  const copy: Score = { id: newId, name: freeName(scores, `${s.name} copy`), calm: [...s.calm], tense: [...s.tense] };
+  return [...scores.slice(0, i + 1), copy, ...scores.slice(i + 1)];
+}
+
+/** `name`, or "name 2", "name 3"… when a Score already has it. */
+export function freeName(scores: readonly Pick<Score, "name">[], name: string): string {
+  const base = scoreName(name);
+  const taken = new Set(scores.map(s => s.name));
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const next = scoreName(`${base.slice(0, 76)} ${n}`);
+    if (!taken.has(next)) return next;
+  }
+}
+
+/* -------------------------------------------- */
+/*  Editing a Score's lists (the Builder)       */
+/* -------------------------------------------- */
+
+/** A track as a Score keeps it: its file, name and cue. */
+export const scoreTrack = (t: { path: string; name: string; cue?: string }): ScoreTrack =>
+  t.cue ? { path: t.path, name: t.name, cue: t.cue } : { path: t.path, name: t.name };
+
+/** Put tracks into a list before row `index` (clamped; the end when it isn't a number). */
+export function insertInto(list: readonly ScoreTrack[], index: number, tracks: readonly { path: string; name: string; cue?: string }[]): ScoreTrack[] {
+  const at = Math.max(0, Math.min(Number.isFinite(index) ? Math.trunc(index) : list.length, list.length));
+  return normalizeTracks([...list.slice(0, at), ...tracks.map(scoreTrack), ...list.slice(at)]);
+}
+
+/**
+ * Take a row off a list. The row is found by its place, checked against its file: if the list changed under the
+ * GM (another GM's edit), the first row with that file goes instead. Null when no row has it.
+ */
+export function removeFrom(list: readonly ScoreTrack[], index: number, path?: string): ScoreTrack[] | null {
+  let at = index >= 0 && index < list.length && (path === undefined || list[index].path === path) ? index : -1;
+  if (at < 0 && path !== undefined) at = list.findIndex(t => t.path === path);
+  return at < 0 ? null : [...list.slice(0, at), ...list.slice(at + 1)];
+}
+
+/** Move the row at `from` to `to` (clamped). Null when `from` isn't a row, or it stays where it is. */
+export function moveWithin(list: readonly ScoreTrack[], from: number, to: number): ScoreTrack[] | null {
+  const at = Math.max(0, Math.min(to, list.length - 1));
+  if (from < 0 || from >= list.length || from === at) return null;
+  return move(list, from, at);
+}
+
+/** A Score's list replaced, the rest of it and the other Scores as they were. */
+export function setScoreList(scores: readonly Score[], id: string, queue: QueueId, list: readonly ScoreTrack[]): Score[] {
+  return scores.map(s => (s.id === id ? { ...s, [queue]: normalizeTracks(list) } : s));
+}
+
+/** How many more tracks a list can take. */
+export const roomIn = (list: readonly unknown[]): number => Math.max(0, MAX_SCORE_TRACKS - list.length);
+
+/**
+ * Writes to one stored value, one at a time and in order: each reads the value the one before it wrote. Two quick
+ * edits to the Scores (a move is two) would otherwise both read the old list, and the second would undo the first.
+ * `change` returns the new value, or null to write nothing. Resolves to what was written, or null.
+ */
+export function serialWriter<T>(read: () => T, write: (value: T) => Promise<unknown>) {
+  let last: Promise<unknown> = Promise.resolve();
+  return <R>(change: (value: T) => { value: T; result: R } | null): Promise<R | null> => {
+    const run = last.then(async () => {
+      const out = change(read());
+      if (!out) return null;
+      await write(out.value);
+      return out.result;
+    });
+    last = run.catch(() => undefined);
+    return run;
+  };
 }
 
 /** A Score's row in the Music tab: "3 calm · 2 tense". */
