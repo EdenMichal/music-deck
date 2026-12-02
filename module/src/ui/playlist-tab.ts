@@ -296,7 +296,11 @@ export function createTabClass(Base: any) {
       const content: HTMLElement = (this.hasFrame && el.querySelector<HTMLElement>(":scope > .window-content")) || el;
       // After a switch (classic ⇄ deck) the other view's parts linger and a shared part keeps its old place.
       const partEls = () => [...content.querySelectorAll<HTMLElement>(":scope > [data-application-part]")];
-      const fix = partFix(partEls().map(c => c.dataset.applicationPart!), Object.keys(this._configureRenderParts(options)));
+      // The deck view's parts go in its order. Foundry places the classic parts itself; only its footer goes last.
+      const fix = partFix(
+        partEls().map(c => c.dataset.applicationPart!), Object.keys(this._configureRenderParts(options)),
+        this.deckView ? undefined : "footer",
+      );
       for (const child of partEls()) if (fix.remove.includes(child.dataset.applicationPart!)) child.remove();
       for (const id of fix.order) {
         const part = content.querySelector<HTMLElement>(`:scope > [data-application-part="${id}"]`);
@@ -307,9 +311,10 @@ export function createTabClass(Base: any) {
       if (this.deckView && !el.hasAttribute("tabindex")) { el.tabIndex = -1; el.dataset.mdFocus = ""; }
       else if (!this.deckView && el.dataset.mdFocus !== undefined) { el.removeAttribute("tabindex"); delete el.dataset.mdFocus; }
       if (!this.deckView) {
-        if (game.user.isGM && !content.querySelector(":scope > .md-back")) {
+        const back = content.querySelector<HTMLElement>(":scope > .md-back");
+        if (game.user.isGM && !back) {
           content.insertAdjacentHTML("afterbegin", `<button type="button" class="md-back" data-action="mdDeckView"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Music Deck view</button>`);
-        }
+        } else if (back && content.firstElementChild !== back) content.prepend(back);
         return;
       }
       el.querySelector(".md-back")?.remove();

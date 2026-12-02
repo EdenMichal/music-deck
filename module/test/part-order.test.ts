@@ -14,9 +14,17 @@ describe("partFix", () => {
     expect(partFix(present, DECK)).toEqual({ remove: ["header", "controls", "playing", "directory"], order: DECK });
   });
 
-  it("deck view to classic: the footer goes after the classic parts", () => {
+  it("deck view to classic: drops the deck parts and puts only the footer last", () => {
     const present = [...DECK, ...CLASSIC.filter(id => id !== "footer")];
-    expect(partFix(present, CLASSIC)).toEqual({ remove: DECK.filter(id => id !== "footer"), order: CLASSIC });
+    expect(partFix(present, CLASSIC, "footer")).toEqual({ remove: DECK.filter(id => id !== "footer"), order: ["footer"] });
+  });
+
+  it("classic view: leaves Foundry's placement of Currently Playing alone, at the top or the bottom", () => {
+    const top = ["header", "controls", "playing", "directory", "footer"];
+    const bottom = ["header", "controls", "directory", "playing", "footer"];
+    expect(partFix(top, bottom, "footer")).toEqual({ remove: [], order: [] });
+    expect(partFix(bottom, top, "footer")).toEqual({ remove: [], order: [] });
+    expect(partFix(["header", "footer", "controls", "playing", "directory"], bottom, "footer")).toEqual({ remove: [], order: ["footer"] });
   });
 
   it("orders only the parts that are there", () => {
