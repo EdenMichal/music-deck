@@ -5,7 +5,7 @@
  * frames before it), and decode just those. The decoded audio lines up with a whole-file decode to the sample
  * (checked against ffmpeg and in the browser), so cues sit exactly where the editor put them.
  *
- * Pure parsing and planning, no DOM: M4A/MP4 AAC (plain and fragmented, e.g. YouTube downloads, even when the
+ * Pure parsing and planning, no DOM: M4A/MP4 AAC (plain and fragmented, as files saved from video sites often are, even when the
  * file is named .mp3), MP3 (MPEG-1/2/2.5 Layer III) and WAV (PCM, float). Anything else keeps streaming.
  */
 

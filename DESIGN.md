@@ -178,7 +178,7 @@ Music Deck is a DJ booth in a dim room. The GM sits in the dark with the table l
 
 The booth is Foundry's own room. Surfaces, text, controls and the accent come from Foundry's theme variables, so the tab sits in the sidebar like a native part of it and follows Foundry's dark and light themes. The name stays: in the light theme the booth has the lights on, and the lamps still mark the channels.
 
-It lives inside Foundry VTT's Playlists sidebar, a column roughly 300px wide, and in a pop-out "big mixer" at 440px and up. That width sets the density: one column, short labels, controls that reveal on hover in lists, and no second column until the pop-out has room. The reference is Pioneer rekordbox: deck colours you read instantly, hot-cue pads, and state you understand at a glance. The Stream Deck+ uses the same hues, letters and names, so the two must stay twins.
+It lives inside Foundry VTT's Playlists sidebar, a column roughly 300px wide, and in a pop-out "big mixer" at 440px and up. That width sets the density: one column, short labels, controls that reveal on hover in lists, and no second column until the pop-out has room. The reference is professional DJ software: deck colours you read instantly, hot-cue pads, and state you understand at a glance. The Stream Deck+ uses the same hues, letters and names, so the two must stay twins.
 
 Controls are tactile. Pads and deck keys look pressable, with a lit edge and a small press-down; the chrome around them (tabs, rows, footers) is flat and tonal. There is no parchment of our own, no medieval type and no fantasy ornament: the game world lives in the music, not in the chrome. Foundry's light theme brings its parchment, and the tab sits on it.
 
@@ -304,7 +304,7 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 *The heart of the booth: what's on each deck, at a glance.*
 - **Shape:** Panel, 8px radius, a three-track grid: letter tile (26px), info, controls.
 - **Letter tile:** 28px. Filled in the deck colour with its letter in Ink on Colour while the players hear the deck; outlined (2px ring, letter in the deck colour) when the crossfader, mute or Panic has it off air. Fill versus outline is the colour-free cue.
-- **On air:** a small filled tag after the title while the deck is audible *and* playing, the way rekordbox marks the deck on air.
+- **On air:** a small filled tag after the title while the deck is audible *and* playing, the way DJ software marks the deck that is on air.
 - **Tense tag:** while the deck plays from (or is cued on) its Tense queue, a small Tense Gold tag right after the title: an eye icon and the word "Tense" in Ink on Colour, 11px 700. Icon and word, never the colour alone.
 - **Info:** title (14px 600, ellipsis), then a readout line (13px 500 tabular) led by a state glyph: playing (Lamp Text, play glyph in the deck colour), paused (Readout Text, pause glyph), cued (Amber Line, dot glyph, "Cued · ready"), empty (Chrome Text). Then a 4px progress bar in the deck colour on a Seam track.
 - **Scrub bar:** the progress bar is also the scrubber. Its 4px track sits in a 16px hit area. Hover, focus or a drag thickens it to 6px and shows a Lamp Text cap at the playhead, like the fader's; arrow keys move it while it has focus.

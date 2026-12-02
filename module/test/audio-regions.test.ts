@@ -7,7 +7,7 @@ import { WARMUP_FRAMES, indexAudio, planRegions, sliceFor, wavRange } from "../s
 const file = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 
 describe("indexAudio", () => {
-  it("reads a fragmented M4A's AAC frames (as YouTube downloads are)", () => {
+  it("reads a fragmented M4A's AAC frames (as files saved from video sites often are)", () => {
     const x = indexAudio(file("tone-frag.m4a"))!;
     expect(x).toMatchObject({ kind: "aac", sampleRate: 44100, channels: 2, objectType: 2, sfIndex: 4, samplesPerFrame: 1024 });
     if (x.kind !== "aac") throw new Error();
