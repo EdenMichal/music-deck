@@ -83,27 +83,49 @@ async function setCurrentOn(p: any, soundId: string): Promise<void> {
 }
 
 /**
+ * The queues a deck is switching away from, while it does (playOn). A track that ends on one of them doesn't go on to
+ * the next (onDeckTrackEnd), so the queue the deck is leaving can't start again under the one it goes to.
+ */
+const leaving = new Map<any, number>();
+const markLeaving = (ps: readonly any[], by: 1 | -1) => {
+  for (const p of ps) {
+    const n = (leaving.get(p) ?? 0) + by;
+    if (n > 0) leaving.set(p, n);
+    else leaving.delete(p);
+  }
+};
+
+/**
  * Play a track of one of the deck's queues. A track already playing on that queue fades out as it always has
  * (Foundry's playlist fade); one playing on the deck's other queue fades out too, and is kept paused where it was,
  * so going back to that queue resumes it. Either way the new track loads first, so the two crossfade.
+ * Only one queue of a deck plays: a track the other queue started during the switch (its track ended and Foundry
+ * went on to the next) fades out too once the switch is done.
  */
 async function playOn(deck: PlayDeck, p: any, sound: any): Promise<void> {
-  const others = deckPlaylists(deck).filter(o => o !== p && o.playing);
-  if (p.playing || others.length) await loadFirst(sound);
-  await setCurrentOn(p, sound.id);
-  await Promise.all([p.playSound(sound), ...others.map(fadeOutKeeping)]);
+  const others = deckPlaylists(deck).filter(o => o !== p);
+  markLeaving(others, 1);
+  try {
+    const playing = others.filter(o => o.playing);
+    if (p.playing || playing.length) await loadFirst(sound);
+    await setCurrentOn(p, sound.id);
+    await Promise.all([p.playSound(sound), ...playing.map(o => fadeOutKeeping(o))]);
+    for (const o of others) for (const late of o.sounds.filter((s: any) => s.playing)) await fadeOutKeeping(o, late);
+  } finally {
+    markLeaving(others, -1);
+  }
 }
 
 /**
- * Fade out what a queue is playing, with its playlist's fade, and keep where it was. Foundry cuts a sound paused
- * with a position, so it stops first (that fades) and gets its position just after: by then it is stopping,
- * which a position no longer cuts short.
+ * Fade out what a queue is playing (or `sound` on it), with its playlist's fade, and keep where it was. Foundry cuts
+ * a sound that stops while it has a position, and a track resumed from a pause, scrubbed or brought back after a
+ * battle still has one while it plays. So the stop clears it (that fades), and the position is written just after:
+ * by then the sound is stopping, which a position no longer cuts short.
  */
-async function fadeOutKeeping(p: any): Promise<void> {
-  const sound = p.sounds.find((s: any) => s.playing);
-  if (!sound) return;
+async function fadeOutKeeping(p: any, sound: any = p.sounds.find((s: any) => s.playing)): Promise<void> {
+  if (!sound?.playing) return;
   const at = sound.sound?.currentTime ?? sound.pausedTime ?? 0;
-  await sound.update({ playing: false });
+  await sound.update({ playing: false, pausedTime: null });
   await sound.update({ pausedTime: at });
   await setCurrentOn(p, sound.id);
 }
@@ -367,7 +389,16 @@ export async function setEndMode(deck: PlayDeck, end: EndMode): Promise<void> {
  */
 export async function onDeckTrackEnd(playlist: any, sound: any): Promise<boolean> {
   const deck = ([...DECKS, "battle"] as PlayDeck[]).find(d => deckPlaylists(d).includes(playlist));
-  if (!deck || endModeOf(deck) !== "stop") return false;
+  if (!deck) return false;
+  if (leaving.has(playlist) || deckPlaylists(deck).some(o => o !== playlist && o.playing)) {
+    // The deck is switching to (or plays from) its other queue: this one stops here, cued on its next track for
+    // the way back, rather than starting it under the other queue's.
+    const next = afterEnd(playlist.playbackOrder, sound.id, endModeOf(deck)) ?? playlist.playbackOrder[0];
+    await playlist.stopSound(sound);
+    if (next) await setCurrentOn(playlist, next);
+    return true;
+  }
+  if (endModeOf(deck) !== "stop") return false;
   if (afterEnd(playlist.playbackOrder, sound.id, "stop") !== null) return false;
   await rewind(playlist);
   await setCurrentOn(playlist, playlist.playbackOrder[0]);
@@ -493,8 +524,12 @@ export async function resumeHeld(deck: DeckId, queue: QueueId, soundId: string):
  * Replace both of a deck's queues (loading a Score, score-deck.ts). A silent, cued or paused deck is cued on the
  * first track of the queue the level asks for. A playing deck fades to that track with its own track fade, as Set
  * Track does, and the track it was playing goes once it has faded. Each queue is cued on its first track.
+ * Returns where the deck now waits: that queue, and its first track if it has one (a battle holding the deck resumes
+ * that instead of the track it held, combat.reholdDeck).
  */
-export async function replaceQueues(deck: DeckId, lists: Record<QueueId, readonly { path: string; name: string; cue?: string }[]>): Promise<void> {
+export async function replaceQueues(
+  deck: DeckId, lists: Record<QueueId, readonly { path: string; name: string; cue?: string }[]>,
+): Promise<{ queue: QueueId; sound?: string }> {
   const playing = deckPlaylists(deck).map(p => ({ p, s: p.sounds.find((x: any) => x.playing) })).find(x => x.s);
   const firsts: Partial<Record<QueueId, string>> = {};
   for (const q of QUEUES) {
@@ -509,11 +544,15 @@ export async function replaceQueues(deck: DeckId, lists: Record<QueueId, readonl
     if (ids[0]) await setCurrentOn(p, ids[0]);
     else if (p.getFlag(MODULE_ID, "current")) await p.unsetFlag(MODULE_ID, "current");
   }
-  if (!playing) return;
   const q = wantedQueue(tensionOf(), lists.tense.length);
+  const waits = { queue: q, ...(firsts[q] ? { sound: firsts[q] } : {}) };
+  if (!playing) return waits;
   const target = queuePlaylist(deck, q);
   const first = firsts[q] ? target?.sounds.get(firsts[q]) : undefined;
   if (first) await playOn(deck, target, first);
-  // Already stopping (it fades out), so taking it off the queue doesn't cut it short; with nothing to go to, it fades out here.
+  // With nothing to go to, it fades out here (clearing any position, which would cut it).
+  else await playing.s.update({ playing: false, pausedTime: null });
+  // Already stopping (it fades out), so taking it off the queue doesn't cut it short.
   await playing.s.delete();
+  return waits;
 }

@@ -1,4 +1,5 @@
 import { silentDeck, type DeckId } from "./crossfader";
+import type { QueueId } from "./deck-queues";
 
 /** The next battle track: random, but not the one that just played unless it's the only one. */
 export function pickNext<T>(tracks: readonly T[], last: T | undefined, rand: () => number = Math.random): T | undefined {
@@ -29,6 +30,17 @@ export function battleOrder<T>(tracks: readonly T[], last: T | undefined, max = 
 export function toResume<T extends { deck: DeckId }>(held: readonly T[], fader: number): T[] {
   const silent = silentDeck(fader);
   return held.filter(h => h.deck !== silent);
+}
+
+/**
+ * A Score loaded on a deck that a battle holds took the held track off it. The deck now waits on `at`: the Score's
+ * first track on the queue for the level the battle goes back to, which the end of the battle resumes instead. With
+ * no such track the deck has nothing to resume. Decks the battle doesn't hold are left out, as before.
+ */
+export function reheld<T extends { deck: DeckId; sound: string; queue?: QueueId }>(
+  held: readonly T[], deck: DeckId, at: { queue: QueueId; sound?: string },
+): { deck: DeckId; sound: string; queue?: QueueId }[] {
+  return held.flatMap(h => (h.deck !== deck ? [h] : at.sound ? [{ ...h, sound: at.sound, queue: at.queue }] : []));
 }
 
 /**

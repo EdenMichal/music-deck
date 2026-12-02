@@ -19,7 +19,7 @@
  */
 import { activeQueue, addToCombat, combatPlaylist, deckPlaylist, playlistFor, queueOf } from "./channels";
 import type { QueueId } from "./deck-queues";
-import { battleOrder, recovery, toResume } from "./combat-pick";
+import { battleOrder, recovery, reheld, toResume } from "./combat-pick";
 import type { DeckId, PlayDeck } from "./crossfader";
 import * as decks from "./decks";
 import { nodeFor, tracksFor } from "./library-sources";
@@ -214,6 +214,17 @@ async function onCombatStart(): Promise<void> {
  */
 export async function endBattle({ to }: { to?: Exclude<TensionLevel, "battle"> } = {}): Promise<void> {
   if (isActiveGM()) await fadeBack({ playHeard: true, to });
+}
+
+/**
+ * A Score was loaded on a deck (score-deck.ts), which replaced the track a battle holds on it: once the battle is
+ * over the deck comes back on the Score's music instead, from the first track of the queue for the level it returns
+ * to (decks.replaceQueues says which). Nothing to do with no battle on, or one that doesn't hold the deck.
+ */
+export async function reholdDeck(deck: DeckId, at: { queue: QueueId; sound?: string }): Promise<void> {
+  const run = runOf();
+  if (!isActiveGM() || !run?.held.some(h => h.deck === deck)) return;
+  await playlistFor("battle")?.setFlag(MODULE_ID, RUN, { ...run, held: reheld(run.held, deck, at) } satisfies Run);
 }
 
 async function onCombatEnd(): Promise<void> {

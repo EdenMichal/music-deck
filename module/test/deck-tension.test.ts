@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 type FakeSound = {
   id: string; path: string; name: string; sort: number; playing: boolean; pausedTime: number | null;
-  sound?: { currentTime: number }; flags: Record<string, unknown>; parent?: any;
+  sound?: { currentTime: number; duration: number }; flags: Record<string, unknown>; parent?: any;
 };
 const fake = vi.hoisted(() => ({ playlists: [] as any[], tension: { level: "calm", back: null } as { level: string; back: string | null }, fader: 0 }));
 
@@ -22,9 +22,15 @@ vi.mock("../src/cue-player", () => ({ goToCue: async () => false, playingCueOf: 
 vi.mock("../src/mixer", () => ({ autofade: async () => undefined }));
 
 import { activeQueue, currentSound, deckPlaylist } from "../src/channels";
-import { followLevel, forgetScore, pause, play, replaceQueues, resumeHeld } from "../src/decks";
+import { reheld } from "../src/combat-pick";
+import { followLevel, forgetScore, onDeckTrackEnd, pause, play, playTrack, replaceQueues, resumeHeld, seek } from "../src/decks";
 
 let nextId = 0;
+/**
+ * Foundry's rule (PlaylistSound#sync): a sound that stops while its stored `pausedTime` is set is cut, else it fades
+ * with the playlist's fade. Recorded on the sound, every stop, to check.
+ */
+const stopped = (s: any) => { s.stops = [...(s.stops ?? []), s.pausedTime ? "cut" : "fade"]; s.stoppedWith = s.stops.at(-1); };
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 function playlist(channel: string, queue: "calm" | "tense", tracks: { path: string; playing?: boolean; pausedTime?: number; at?: number }[]) {
@@ -42,11 +48,15 @@ function playlist(channel: string, queue: "calm" | "tense", tracks: { path: stri
       getFlag: (_scope: string, key: string) => s.flags[key],
       async update(change: any) {
         await tick();
-        // Foundry: a sound that stops with a position is cut; without one it fades. Record which, to check.
-        if (change.playing === false && s.playing) s.stoppedWith = "pausedTime" in change && change.pausedTime ? "cut" : "fade";
+        const was = s.playing;
         Object.assign(s, change);
+        if (was && !s.playing) stopped(s);
       },
-      async delete() { await tick(); all.splice(all.indexOf(s), 1); },
+      async delete() {
+        await tick();
+        if (s.playing) { s.playing = false; stopped(s); }
+        all.splice(all.indexOf(s), 1);
+      },
     };
     return s;
   };
@@ -71,18 +81,31 @@ function playlist(channel: string, queue: "calm" | "tense", tracks: { path: stri
     async updateEmbeddedDocuments(_type: string, updates: { _id: string; sort: number }[]) {
       for (const u of updates) Object.assign(sounds.get(u._id)!, { sort: u.sort });
     },
-    // Foundry's playSound on a sequential playlist: this sound plays, the others stop (with the fade) and lose their place.
+    // Foundry's playSound on a sequential playlist: this sound plays (keeping its position), the others stop and lose theirs.
     async playSound(sound: FakeSound) {
       await tick();
       for (const s of all) {
         if (s.id === sound.id) s.playing = true;
-        else { if (s.playing) (s as any).stoppedWith = "fade"; s.playing = false; s.pausedTime = null; }
+        else { const was = s.playing; s.playing = false; s.pausedTime = null; if (was) stopped(s); }
+      }
+    },
+    async stopSound(sound: FakeSound) { await (sound as any).update({ playing: false, pausedTime: null } as any); },
+    // Foundry's playNext, after a track ends on its own: the next track in order plays, every position is dropped.
+    async playNext(soundId: string) {
+      await tick();
+      const order = p.playbackOrder;
+      const next = order[(order.indexOf(soundId) + 1) % order.length];
+      for (const s of all) {
+        const was = s.playing;
+        s.playing = s.id === next;
+        s.pausedTime = null;
+        if (was && !s.playing) stopped(s);
       }
     },
   };
   tracks.forEach((t, i) => all.push(make({
     path: t.path, name: t.path, sort: (i + 1) * 100_000, playing: !!t.playing, pausedTime: t.pausedTime ?? null,
-    sound: { currentTime: t.at ?? 0 },
+    sound: { currentTime: t.at ?? 0, duration: 300 },
   })));
   return p;
 }
@@ -96,6 +119,7 @@ beforeEach(() => {
   fake.fader = 0;
   (globalThis as any).game = { audio: { locked: true }, users: { activeGM: { isSelf: true } } };
   (globalThis as any).CONST = { PLAYLIST_MODES: { SEQUENTIAL: 0, SHUFFLE: 1 } };
+  (globalThis as any).foundry = { utils: { randomID: () => "r" } };
   fake.playlists = [
     playlist("A", "calm", [{ path: "calm/road.ogg", playing: true, at: 42 }, { path: "calm/inn.ogg" }]),
     playlist("A", "tense", [{ path: "tense/drums.ogg" }, { path: "tense/storm.ogg" }]),
@@ -155,6 +179,77 @@ describe("a level change", () => {
   });
 });
 
+describe("a switch always fades the track it leaves", () => {
+  const switchTo = async (level: "calm" | "tense") => {
+    fake.tension = { level, back: null };
+    await followLevel();
+  };
+
+  it("on the second, third and fourth switch too, and each queue keeps its place", async () => {
+    const road = byPath("A", "calm", "calm/road.ogg");
+    const drums = byPath("A", "tense", "tense/drums.ogg");
+    drums.sound!.currentTime = 7;
+    await switchTo("tense");
+    await switchTo("calm");
+    // Road resumed at 42 and still has that position while it plays: the third switch must not cut it.
+    expect(road.pausedTime).toBe(42);
+    await switchTo("tense");
+    await switchTo("calm");
+    expect((road as any).stops).toEqual(["fade", "fade"]);
+    expect((drums as any).stops).toEqual(["fade", "fade"]);
+    expect(playingOn("A")).toEqual(["calm/road.ogg"]);
+    expect(road.pausedTime).toBe(42);
+    expect(drums.pausedTime).toBe(7);
+  });
+
+  it("after a seek", async () => {
+    const road = byPath("A", "calm", "calm/road.ogg");
+    expect(await seek("A", 90)).toBe(true);
+    expect(road.pausedTime).toBe(90);
+    road.sound!.currentTime = 90;
+    await switchTo("tense");
+    expect((road as any).stops).toEqual(["fade"]);
+    expect(road.pausedTime).toBe(90);
+  });
+
+  it("a track that ends during a switch doesn't start its queue again under the other", async () => {
+    const calm = on("A", "calm");
+    const tense = on("A", "tense");
+    const road = byPath("A", "calm", "calm/road.ogg");
+    const playSound = tense.playSound;
+    tense.playSound = async (sound: FakeSound) => {
+      await playSound(sound);
+      // Road ends on its own as the switch lands. As in main.ts: Music Deck first, else Foundry's next track.
+      if (!(await onDeckTrackEnd(calm, road))) await calm.playNext(road.id);
+    };
+    await switchTo("tense");
+    expect(playingOn("A")).toEqual(["tense/drums.ogg"]);
+  });
+
+  it("a next track that starts late on the queue it left fades out once the switch is done", async () => {
+    const calm = on("A", "calm");
+    const tense = on("A", "tense");
+    const road = byPath("A", "calm", "calm/road.ogg");
+    const playSound = tense.playSound;
+    tense.playSound = async (sound: FakeSound) => {
+      await playSound(sound);
+      // Foundry's advance, sent before the switch began, lands after it read what Calm was playing.
+      await calm.playNext(road.id);
+    };
+    await switchTo("tense");
+    expect(playingOn("A")).toEqual(["tense/drums.ogg"]);
+    expect((byPath("A", "calm", "calm/inn.ogg") as any).stops).toEqual(["fade"]);
+  });
+
+  it("playing a track from the other queue by hand fades the one playing", async () => {
+    const road = byPath("A", "calm", "calm/road.ogg");
+    road.pausedTime = 42;
+    await playTrack("A", byPath("A", "tense", "tense/storm.ogg").id);
+    expect(playingOn("A")).toEqual(["tense/storm.ogg"]);
+    expect((road as any).stops).toEqual(["fade"]);
+  });
+});
+
 describe("the end of a battle", () => {
   beforeEach(async () => {
     // A battle began at Tense: A was playing its Tense queue and was paused under the Battle deck.
@@ -204,6 +299,42 @@ describe("loading a Score", () => {
     await replaceQueues("A", lists);
     expect(playingOn("A")).toEqual(["score/hunt.ogg"]);
     expect(on("A", "calm").sounds.map((s: FakeSound) => s.path)).toEqual(["score/camp.ogg", "score/river.ogg"]);
+  });
+
+  it("onto a playing deck with nothing to go to: the old track fades out, even one resumed from a pause", async () => {
+    const road = byPath("A", "calm", "calm/road.ogg");
+    road.pausedTime = 42;
+    await replaceQueues("A", { calm: [], tense: [] });
+    expect(playingOn("A")).toEqual([]);
+    expect((road as any).stops).toEqual(["fade"]);
+  });
+
+  describe("during a battle that holds the deck", () => {
+    let held: { deck: "A"; sound: string; queue: "calm" | "tense" };
+    beforeEach(async () => {
+      // A battle began at Tense: A was playing its Tense queue and was paused under the Battle deck.
+      fake.tension = { level: "tense", back: null };
+      await followLevel();
+      held = { deck: "A", sound: byPath("A", "tense", "tense/drums.ogg").id, queue: "tense" };
+      await pause("A");
+      fake.tension = { level: "battle", back: "tense" };
+    });
+
+    it("back at Tense, the deck comes back on the Score's first Tense track", async () => {
+      const [h] = reheld([held], "A", await replaceQueues("A", lists));
+      expect(h).toMatchObject({ deck: "A", queue: "tense" });
+      fake.tension = { level: "tense", back: null };
+      await resumeHeld("A", h.queue!, h.sound);
+      expect(playingOn("A")).toEqual(["score/hunt.ogg"]);
+    });
+
+    it("ending at Calm, on the Score's first Calm track", async () => {
+      const [h] = reheld([held], "A", await replaceQueues("A", lists));
+      fake.tension = { level: "calm", back: null };
+      await followLevel();
+      await resumeHeld("A", h.queue!, h.sound);
+      expect(playingOn("A")).toEqual(["score/camp.ogg"]);
+    });
   });
 
   it("a hand edit forgets the loaded Score", async () => {

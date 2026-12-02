@@ -4,6 +4,7 @@
  * can light; editing that deck's queues by hand forgets it (decks.forgetScore). Writing is for the active GM.
  */
 import { playlistFor, queueOf, queuePlaylist } from "./channels";
+import { reholdDeck } from "./combat";
 import type { DeckId } from "./crossfader";
 import type { QueueId } from "./deck-queues";
 import { SCORE_FLAG, replaceQueues } from "./decks";
@@ -93,7 +94,8 @@ async function missingFiles(paths: readonly string[]): Promise<Set<string>> {
 /**
  * Load a Score onto A, B or the deck you're not hearing: its lists replace that deck's two queues. A silent deck is
  * cued on the first track of the queue the level asks for; a playing one fades to it with its own track fade.
- * Nothing else on the table changes. Files that are missing are skipped, with one warning. Loads run one at a time.
+ * During a battle that holds the deck, it comes back on the Score once the battle is over. Nothing else on the
+ * table changes. Files that are missing are skipped, with one warning. Loads run one at a time.
  */
 export const loadScore = oneAtATime(async (id: string, target: ScoreTarget): Promise<void> => {
   if (!isActiveGM()) return;
@@ -105,7 +107,8 @@ export const loadScore = oneAtATime(async (id: string, target: ScoreTarget): Pro
   if (skipped) {
     ui.notifications.warn(`Music Deck: ${skipped} track${skipped === 1 ? " is" : "s are"} missing from ${score.name}, so ${skipped === 1 ? "it was" : "they were"} skipped.`);
   }
-  await replaceQueues(deck, lists);
+  // A battle holding this deck resumes it on the Score afterwards, not on the track the Score took off.
+  await reholdDeck(deck, await replaceQueues(deck, lists));
   await markLoaded(deck, id);
   ui.notifications.info(`Music Deck: ${score.name} is on deck ${deck}.`);
 });

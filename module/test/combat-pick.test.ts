@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { battleOrder, pickNext, recovery, toResume } from "../src/combat-pick";
+import { battleOrder, pickNext, recovery, reheld, toResume } from "../src/combat-pick";
 
 describe("pickNext", () => {
   it("picks at random, never the same one twice in a row", () => {
@@ -51,5 +51,16 @@ describe("recovery", () => {
     expect(recovery(null, true, 0)).toBeNull();
     expect(recovery({ combat: true }, true, 1)).toBeNull();
     expect(recovery({}, false, 1)).toBeNull();
+  });
+});
+
+describe("reheld", () => {
+  const held = [{ deck: "A" as const, sound: "a1", queue: "calm" as const }, { deck: "B" as const, sound: "b1" }];
+  it("a Score loaded on a held deck: the deck waits on the Score's track instead", () => {
+    expect(reheld(held, "A", { queue: "tense", sound: "s1" })).toEqual([{ deck: "A", sound: "s1", queue: "tense" }, held[1]]);
+  });
+  it("lets go of the deck when the Score has no track for it, and leaves a deck it doesn't hold alone", () => {
+    expect(reheld(held, "A", { queue: "calm" })).toEqual([held[1]]);
+    expect(reheld([held[1]], "A", { queue: "calm", sound: "s1" })).toEqual([held[1]]);
   });
 });
