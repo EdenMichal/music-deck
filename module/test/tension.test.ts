@@ -189,9 +189,35 @@ describe("protocol 12", () => {
   it("sends the level in the deck state", () => {
     const state = {
       fader: 0, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 0, battleVol: 0.3, fading: false,
-      decks: [], ambient: { on: false, names: "", layers: [] }, sfx: [], scenes: [], scenesOn: [], battleDeck: null,
+      decks: [], ambient: { on: false, names: "", layers: [] }, sfx: [], scenes: [], scenesOn: [], battleDeck: null, scores: [],
     };
     expect(FoundryMessageSchema.safeParse({ type: "state", state: { ...state, tension: "tense" } }).success).toBe(true);
     expect(FoundryMessageSchema.safeParse({ type: "state", state }).success).toBe(false);
+  });
+});
+
+describe("protocol 12: Scores and the two queues", () => {
+  const deck = { id: "A", track: "Forest", path: "music/forest.ogg", playing: true, cue: null, queue: "tense", hasTense: true, score: "s1" };
+  const state = {
+    fader: 0, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 0, battleVol: 0.3, fading: false,
+    ambient: { on: false, names: "", layers: [] }, sfx: [], scenes: [], scenesOn: [], battleDeck: null, tension: "tense",
+    decks: [deck], scores: [{ id: "s1", name: "Forest score" }],
+  };
+
+  it("carries each deck's queue, whether it has a Tense queue, its loaded Score, and the Scores", () => {
+    const parsed = FoundryMessageSchema.parse({ type: "state", state });
+    expect(parsed.type === "state" && parsed.state.decks[0]).toMatchObject({ queue: "tense", hasTense: true, score: "s1" });
+    expect(parsed.type === "state" && parsed.state.scores).toEqual([{ id: "s1", name: "Forest score" }]);
+    expect(FoundryMessageSchema.safeParse({ type: "state", state: { ...state, decks: [{ ...deck, queue: "battle" }] } }).success).toBe(false);
+    expect(FoundryMessageSchema.safeParse({ type: "state", state: { ...state, decks: [{ ...deck, score: null }] } }).success).toBe(true);
+    const { scores: _scores, ...noScores } = state;
+    expect(FoundryMessageSchema.safeParse({ type: "state", state: noScores }).success).toBe(false);
+  });
+
+  it("accepts score.load onto A, B or the other deck, and nothing else", () => {
+    for (const target of ["A", "B", "other"]) expect(PluginMessageSchema.safeParse({ type: "score.load", scoreId: "s1", target }).success).toBe(true);
+    expect(PluginMessageSchema.safeParse({ type: "score.load", scoreId: "s1", target: "battle" }).success).toBe(false);
+    expect(PluginMessageSchema.safeParse({ type: "score.load", scoreId: "", target: "A" }).success).toBe(false);
+    expect(PluginMessageSchema.safeParse({ type: "score.load", target: "A" }).success).toBe(false);
   });
 });

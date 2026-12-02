@@ -364,6 +364,29 @@
         }
       ],
       "DisableAutomaticStates": true
+    },
+    {
+      "Name": "Score",
+      "UUID": "com.edenmichal.musicdeck.score",
+      "Icon": "imgs/actions/score-list",
+      "Tooltip": "Loads a score onto deck A, deck B, or the deck you're not hearing: its Calm and Tense lists replace that deck's two queues. A playing deck fades to the first track. Lights while that score is on its deck.",
+      "PropertyInspectorPath": "ui/score.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/score",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/actions/score-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ],
+      "DisableAutomaticStates": true
     }
   ]
 }

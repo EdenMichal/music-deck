@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Score</title>
+    <script src="sdpi-components.js"></script>
+  </head>
+  <body>
+    <sdpi-item label="Score">
+      <sdpi-select setting="scoreId" datasource="getScores" hot-reload loading="Loading scores…" placeholder="Pick a score"></sdpi-select>
+    </sdpi-item>
+    <sdpi-item label="Load onto">
+      <sdpi-select setting="target" default="other">
+        <option value="other">The deck you're not hearing</option>
+        <option value="A">Deck A</option>
+        <option value="B">Deck B</option>
+      </sdpi-select>
+    </sdpi-item>
+    <sdpi-item>
+      <p style="margin: 0; opacity: 0.7; font-size: 11px;">Loads a score: its Calm and Tense lists replace that deck's two queues. A silent deck is cued on the first track of the queue the tension asks for. A playing deck fades to it with its own track fade. "The deck you're not hearing" follows the crossfader, so you can load the next score there and fade over. The key lights while its score is on its deck, and says Deleted if the score was deleted. Save scores in Foundry's Music tab.</p>
+    </sdpi-item>
+  </body>
+</html>

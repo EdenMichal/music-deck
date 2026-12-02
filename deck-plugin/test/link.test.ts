@@ -45,7 +45,7 @@ async function foundry(token?: string) {
 const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
 
 const state: DeckState = {
-  fader: 0.5, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 0, battleVol: 0.8, battleDeck: null, fading: false, tension: "calm",
+  fader: 0.5, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 0, battleVol: 0.8, battleDeck: null, fading: false, tension: "calm", scores: [],
   decks: [], ambient: { on: false, names: "", layers: [] }, sfx: [], scenes: [], scenesOn: [],
 };
 

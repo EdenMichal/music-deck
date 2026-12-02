@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { DeckState } from "../../shared/protocol";
 import type { DeckCue } from "../../shared/protocol";
 import {
-  COLOR, ambientFeedback, comboKeyFace, comboSceneIds, balance, nextAmbientTarget, nextSceneOn, sceneMixFeedback, sceneMixTarget, cueKeyFace, cueKeyImage, fadeTarget, findKeyCue, keyLines, musicFeedback, nextPhaseFace, sfxFeedback, tensionKeyFace, tensionKeyLevel, trackItems, trackKeyFace,
+  COLOR, ambientFeedback, comboKeyFace, comboSceneIds, balance, nextAmbientTarget, nextSceneOn, sceneMixFeedback, sceneMixTarget, cueKeyFace, cueKeyImage, fadeTarget, findKeyCue, keyLines, musicFeedback, nextPhaseFace, sfxFeedback, scoreKeyFace, scoreKeyTarget, scoreTargetDeck, tensionKeyFace, tensionKeyLevel, trackItems, trackKeyFace,
 } from "../src/feedback";
 
 const state = (over: Partial<DeckState> = {}): DeckState => ({
-  fader: 0, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 0, battleVol: 0.8, battleDeck: null, fading: false, tension: "calm",
-  decks: [{ id: "A", track: "Tavern", path: "music/tavern.ogg", playing: true, cue: null }, { id: "B", track: "Ambush", path: "music/ambush.ogg", playing: false, cue: null }],
+  fader: 0, musicVol: 0.8, muted: false, ambientVol: 0.6, ambientMuted: false, sfxVol: 1, sfxMuted: false, panic: false, sceneVols: {}, battle: 0, battleVol: 0.8, battleDeck: null, fading: false, tension: "calm", scores: [],
+  decks: [{ id: "A", track: "Tavern", path: "music/tavern.ogg", playing: true, cue: null, queue: "calm", hasTense: false, score: null }, { id: "B", track: "Ambush", path: "music/ambush.ogg", playing: false, cue: null, queue: "calm", hasTense: false, score: null }],
   ambient: { on: true, names: "Rain · Fire", layers: [] },
   sfx: [],
   scenes: [],
@@ -139,7 +139,7 @@ describe("cue keys", () => {
     ...over,
   });
   const withCue = (cue: DeckCue | null, fader = 0) =>
-    online({ fader, decks: [{ id: "A", track: "Boss · Phase 1", path: "music/boss.ogg", playing: true, cue }, { id: "B", track: "Tavern", path: "music/tavern.ogg", playing: false, cue: null }] });
+    online({ fader, decks: [{ id: "A", track: "Boss · Phase 1", path: "music/boss.ogg", playing: true, cue, queue: "calm", hasTense: false, score: null }, { id: "B", track: "Tavern", path: "music/tavern.ogg", playing: false, cue: null, queue: "calm", hasTense: false, score: null }] });
 
   it("finds a cue by pad number, then position, or by name in any case", () => {
     expect(findKeyCue(boss(), "3")?.id).toBe("p2");
@@ -302,7 +302,7 @@ describe("Set Track key (protocol 8)", () => {
   });
 
   it("lights during a battle while its track plays on the Battle deck (protocol 11), not for A/B paused under it", () => {
-    const paused = [{ id: "A" as const, track: "Tavern", path: "music/tavern.ogg", playing: false, cue: null }, { id: "B" as const, track: "Ambush", path: "music/ambush.ogg", playing: false, cue: null }];
+    const paused = [{ id: "A" as const, track: "Tavern", path: "music/tavern.ogg", playing: false, cue: null, queue: "calm" as const, hasTense: false, score: null }, { id: "B" as const, track: "Ambush", path: "music/ambush.ogg", playing: false, cue: null, queue: "calm" as const, hasTense: false, score: null }];
     const battle = online({ battle: 1, decks: paused, battleDeck: { track: "Storm", path: "music/storm.ogg", playing: true, cue: null } });
     expect(trackKeyFace(battle, { path: "music/storm.ogg" }, library).lit).toBe(true);
     expect(trackKeyFace(battle, { path: "music/tavern.ogg" }, library).lit).toBe(false);
@@ -345,5 +345,36 @@ describe("Tension key (protocol 12)", () => {
     expect(tensionKeyLevel({})).toBe("step");
     expect(tensionKeyLevel({ level: "battle" })).toBe("battle");
     expect(tensionKeyLevel({ level: "loud" as any })).toBe("step");
+  });
+});
+
+describe("Score keys (protocol 12)", () => {
+  const scores = [{ id: "s1", name: "Forest score" }, { id: "s2", name: "Tavern" }];
+  const withScore = (over: Partial<DeckState> = {}) => {
+    const base = state();
+    return online({ scores, decks: [{ ...base.decks[0], score: "s1" }, { ...base.decks[1], score: "s2" }], ...over });
+  };
+
+  it("loads onto the deck you're not hearing unless set to A or B", () => {
+    expect(scoreKeyTarget({})).toBe("other");
+    expect(scoreKeyTarget({ target: "B" })).toBe("B");
+    expect(scoreKeyTarget({ target: "x" as any })).toBe("other");
+    expect(scoreTargetDeck(state({ fader: 0.2 }), "other")).toBe("B");
+    expect(scoreTargetDeck(state({ fader: 0.8 }), "other")).toBe("A");
+    expect(scoreTargetDeck(state({ fader: 0.8 }), "B")).toBe("B");
+  });
+
+  it("shows the Score's name, lit while it's the one loaded on its deck", () => {
+    expect(scoreKeyFace(withScore(), { scoreId: "s1", target: "A" })).toEqual({ title: "Forest\nscore", lit: true, blink: false });
+    expect(scoreKeyFace(withScore(), { scoreId: "s1", target: "B" })).toMatchObject({ lit: false });
+    // "other" with the fader on A is deck B, which has Tavern.
+    expect(scoreKeyFace(withScore({ fader: 0 }), { scoreId: "s2" })).toMatchObject({ title: "Tavern", lit: true });
+    expect(scoreKeyFace(withScore({ fader: 1 }), { scoreId: "s2" })).toMatchObject({ lit: false });
+  });
+
+  it("warns when its Score was deleted, and keeps its name while Foundry is away", () => {
+    expect(scoreKeyFace(withScore(), { scoreId: "gone", name: "Old" })).toEqual({ title: "Old\nDeleted", lit: false, blink: false });
+    expect(scoreKeyFace({ status: "offline", code: null, state: null }, { scoreId: "s1", name: "Forest score" })).toEqual({ title: "Forest\nscore", lit: false, blink: false });
+    expect(scoreKeyFace(withScore(), {})).toMatchObject({ title: "Pick a\nscore" });
   });
 });
