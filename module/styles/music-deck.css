@@ -745,6 +745,11 @@
 #music-deck-builder .md-b-clear { margin-left: auto; width: 24px; height: 24px; font-size: 11px; color: var(--md-muted); }
 #music-deck-builder .md-b-rows { flex: 1 1 auto; min-height: 56px; overflow-y: auto; padding: 4px; outline-offset: -2px; }
 #music-deck-builder .md-b-rows .md-empty { padding: 8px 4px; }
+/* A row's name gives way before its "next" or "paused" tag. With no room for the tag at all, it moves to a second
+   line, which is out of sight, rather than showing a sliver of it. */
+#music-deck-builder .md-b-row .md-name { display: flex; flex-wrap: wrap; align-items: center; height: 18px; row-gap: 8px; text-overflow: clip; }
+#music-deck-builder .md-b-row .md-name-text { flex: 1 0 0; min-width: 2em; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#music-deck-builder .md-b-row :is(.md-next, .md-paused) { flex: none; margin-left: 4px; }
 /* A Score open: Deck A and B over the Score and Battle, two by two. */
 #music-deck-builder .md-b-lists.has-score { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
 #music-deck-builder .md-b-act:hover { color: var(--md-text); }
