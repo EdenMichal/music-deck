@@ -20,7 +20,7 @@ import * as scenes from "../scenes";
 import { setTension } from "../tension";
 import type { TensionLevel } from "../tension-level";
 import { HISTORY_HOOK } from "../history";
-import { history, historyContext, loadVisibleDurations, undoOrRedoStep } from "./shared";
+import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, partialsLoaded, undoOrRedoStep } from "./shared";
 import { BUILDER_HOOK, builderOpen, openBuilder, toggleBuilder } from "./builder";
 import { addToList, deckList, loadScoreOnto, menuLabel, noticeOf, removeFromList } from "./list-actions";
 import { BUILDER_ICON, renameDialog, saveDeckDialog, scoreActions } from "./score-actions";
@@ -54,8 +54,9 @@ const VIEW_PARTS: Record<View, string[]> = {
 };
 
 type Handler = (this: any, event: Event, target: HTMLElement) => unknown;
+/** An action handler. Foundry doesn't wait for what it returns, so a failure is caught and told (shared.ts guard). */
 const act = (fn: (app: any, target: HTMLElement, event: Event) => unknown): Handler =>
-  function (this: any, event, target) { return fn(this, target, event); };
+  function (this: any, event, target) { guard(fn(this, target, event)); };
 const deckOf = (t: HTMLElement) => t.closest<HTMLElement>("[data-deck]")!.dataset.deck as PlayDeck;
 /** A/B only, for what the Battle deck doesn't have (Cue on the other deck, the queue tabs). */
 const abDeckOf = (t: HTMLElement): DeckId | null => { const d = deckOf(t); return d === "battle" ? null : d; };
@@ -214,11 +215,17 @@ export function createTabClass(Base: any) {
           case "sfx": return sfxContext();
           case "library": return libraryContext(this.ui);
           case "libraryList": return libraryListContext(this.ui);
-          case "footer": return { builder: builderOpen(), ...historyContext() };
+          case "footer": return { builder: builderOpen(), ...historyContext(!builderOpen()) };
         }
       })();
       // The big mixer has no Builder (it docks on the sidebar), so it has no way into it.
       return Object.assign(context, part, { popout: this.isPopout, hidden: viewOf ? viewOf !== this.ui.view || !!savedFolds().view : false });
+    }
+
+    /** The shared partials (a queue row, the undo strip) are registered before anything renders with them. */
+    async _preFirstRender(context: any, options: any) {
+      await super._preFirstRender(context, options);
+      await partialsLoaded();
     }
 
     async _onFirstRender(context: any, options: any) {
@@ -233,6 +240,10 @@ export function createTabClass(Base: any) {
         link?.setAttribute("aria-expanded", String(open));
         const text = link?.querySelector(".md-builder-text");
         if (text) text.textContent = open ? "Close Builder" : "Open Builder";
+        // One undo strip reads steps out: the Builder's while it's open.
+        const what = this.element?.querySelector(".md-undo-what");
+        if (open) what?.removeAttribute("aria-live");
+        else what?.setAttribute("aria-live", "polite");
       });
       // ⌘Z / Ctrl+Z (and ⇧ for redo) while focus is in the tab. Stops here so Foundry's canvas undo doesn't also run.
       this.element.addEventListener("keydown", (e: KeyboardEvent) => {
@@ -570,7 +581,9 @@ export function createTabClass(Base: any) {
           const [fromDeck, index] = e.dataTransfer!.getData("text/plain").split(":");
           const from = Number(index);
           const to = Number(row.dataset.index);
-          if (fromDeck === deck && Number.isFinite(from) && from !== to) decks.moveTrack(deck, from, to, list ?? "calm");
+          if (fromDeck !== deck || !Number.isFinite(from) || from === to) return;
+          // A queue is a music list: as every edit to one, it's the active GM's to change.
+          if (activeGMOnly("change these lists")) guard(decks.moveTrack(deck, from, to, list ?? "calm"));
         });
       }
     }
@@ -691,6 +704,8 @@ async function toggleDeckMode(deck: PlayDeck, mode: string): Promise<void> {
 
 async function libraryAdd(app: any, channel: string, path: string, name?: string, cue?: string): Promise<void> {
   if (channel === "combat") {
+    // The Battle deck is a music list: as every edit to one, it's the active GM's to change.
+    if (!activeGMOnly("change these lists")) return;
     const added = await addToBattle(path, name);
     if (added === "already") ui.notifications.info("Music Deck: that track is already on the Battle deck.");
     else if (added) {

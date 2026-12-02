@@ -1,7 +1,8 @@
-{{!-- The undo strip, the same in the tab's footer and the Builder's: the last step, Undo and Redo. --}}
+{{!-- The undo strip, the same in the tab's footer and the Builder's: the last step, Undo and Redo. Only one of them
+  reads each step out (live): the Builder's while it's open, else the tab's. --}}
 {{#if history}}
 <div class="md-undo" role="group" aria-label="Undo and redo">
-  <span class="md-undo-what" aria-live="polite" data-tooltip="{{lastLabel}}">{{lastLabel}}</span>
+  <span class="md-undo-what" {{#if live}}aria-live="polite"{{/if}} data-tooltip="{{lastLabel}}">{{lastLabel}}</span>
   <button type="button" class="md-chip md-undo-btn" data-action="mdUndo" {{#unless undoLabel}}disabled{{/unless}} data-tooltip="{{#if undoLabel}}Undo: {{undoLabel}} (⌘Z){{else}}Nothing to undo{{/if}}"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Undo</button>
   <button type="button" class="md-icon md-redo-btn" data-action="mdRedo" {{#unless redoLabel}}disabled{{/unless}} data-tooltip="{{#if redoLabel}}Redo: {{redoLabel}} (⇧⌘Z){{else}}Nothing to redo{{/if}}" aria-label="Redo"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
 </div>
