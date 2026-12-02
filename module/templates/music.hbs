@@ -2,7 +2,7 @@
   <div class="md-seg" role="group" aria-label="Which deck's queue">
     {{#each tabs}}<button type="button" class="{{#if active}}on{{/if}}" data-action="mdQueue" data-deck="{{id}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}"><span class="md-key {{css}}" aria-hidden="true">{{id}}</span> Deck {{id}} queue</button>{{/each}}
   </div>
-  <div class="md-seg md-qswitch" role="group" aria-label="Which of deck {{deck}}'s queues">
+  <div class="md-seg md-qswitch" role="group" aria-label="Which of Deck {{deck}}'s queues">
     {{#each queues}}<button type="button" class="md-q-{{id}} {{#if on}}on{{/if}}" data-action="mdList" data-list="{{id}}" aria-pressed="{{#if on}}true{{else}}false{{/if}}" data-tooltip="{{tip}}">
       <i class="fa-solid {{icon}}" aria-hidden="true"></i> {{name}} <span class="md-q-count">{{count}}</span>{{#if now}}<span class="md-q-now"><i class="fa-solid fa-volume-high" aria-hidden="true"></i> now</span>{{/if}}</button>{{/each}}
   </div>
@@ -10,27 +10,18 @@
     {{#each modes}}<button type="button" class="md-pm {{#if on}}on{{/if}}" data-action="mdDeckMode" data-mode="{{mode}}" aria-pressed="{{#if on}}true{{else}}false{{/if}}" data-tooltip="{{tip}}">
       <span class="md-pm-icon" aria-hidden="true"><i class="fa-solid {{icon}}"></i>{{#if one}}<b>1</b>{{/if}}</span>{{label}}</button>{{/each}}
   </div>
+  {{#unless popout}}<div class="md-q-tools">
+    <button type="button" class="md-link" data-action="mdBuilderAt" data-list="{{listId}}" aria-controls="music-deck-builder" data-tooltip="Fill this queue in the Builder: drag from the Library, reorder, move between lists"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Edit in Builder</button>
+  </div>{{/unless}}
   <ol class="md-queue {{#if tenseList}}md-queue-tense{{/if}}" data-deck="{{deck}}" data-queue="{{list}}">
-    {{#each rows}}
-    <li class="md-row {{#if current}}current{{/if}} {{#if playing}}playing{{/if}}" draggable="true" data-index="{{@index}}" data-sound-id="{{id}}">
-      <span class="md-grip" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
-      <span class="md-num">{{#if playing}}<i class="fa-solid fa-volume-high" aria-label="Playing"></i>{{else}}{{n}}{{/if}}</span>
-      <span class="md-name">{{name}}{{#if next}}<span class="md-next">next</span>{{/if}}</span>
-      <span class="md-dur">{{duration}}</span>
-      <span class="md-hover">
-        <button type="button" class="md-chip" data-action="mdPlayNow">Play now</button>
-        <button type="button" class="md-chip md-chip-{{../otherCss}}" data-action="mdCue">Cue on {{../other}}</button>
-        <button type="button" class="md-chip md-chip-x" data-action="mdEditCues" data-tooltip="Edit cues" aria-label="Edit cues of {{name}}"><i class="fa-solid fa-scissors"></i></button>
-        <button type="button" class="md-chip md-chip-x" data-action="mdRemove" data-tooltip="Remove from queue" aria-label="Remove {{name}} from the queue"><i class="fa-solid fa-xmark"></i></button>
-      </span>
-    </li>
+    {{#each rows}}{{> md-queue-row}}
     {{else}}
     {{#if tenseList}}<li class="md-empty">Deck {{deck}}'s Tense queue is empty, so the deck plays its Calm queue at every level. Fill it to change the music when the tension is Tense.</li>
     {{else}}<li class="md-empty">Deck {{deck}}'s queue is empty.</li>{{/if}}
     {{/each}}
   </ol>
   {{#if tenseList}}
-  <button type="button" class="md-add" data-action="mdGoLibrary" data-tooltip="In the Library, right-click a track, folder or playlist › Add to deck {{deck}}, tense"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add tracks from Library</button>
+  <button type="button" class="md-add" data-action="mdGoLibrary" data-tooltip="In the Library, right-click a track, folder or playlist › Add to Deck {{deck}}, Tense queue"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add tracks from Library</button>
   {{else}}
   <button type="button" class="md-add" data-action="mdGoLibrary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add tracks from Library</button>
   {{/if}}
@@ -41,20 +32,14 @@
     </button>
     <div class="md-fold-body">
       <ol class="md-scores" aria-label="Scores">
-        {{#each scores}}
-        <li class="md-score" data-score-id="{{id}}">
-          <span class="md-name" data-tooltip="{{name}}">{{name}}</span>
-          <span class="md-meta">{{counts}}{{#if on}} · on {{on}}{{/if}}</span>
-          <button type="button" class="md-chip md-chip-a" data-action="mdScoreLoad" data-deck="A" data-tooltip="Load {{name}} onto deck A: its Calm and Tense queues" aria-label="Load {{name}} onto deck A">→ A</button>
-          <button type="button" class="md-chip md-chip-b" data-action="mdScoreLoad" data-deck="B" data-tooltip="Load {{name}} onto deck B: its Calm and Tense queues" aria-label="Load {{name}} onto deck B">→ B</button>
-        </li>
+        {{#each scores}}{{> md-score-row popout=@root.popout}}
         {{else}}
-        <li class="md-empty">No scores yet. A score keeps a deck's Calm and Tense queues under a name, to load back later.</li>
+        <li class="md-empty">No scores yet. A score keeps a deck's Calm and Tense queues under a name, to load back later.{{#unless popout}} Save a deck below, or make one in the Builder.{{/unless}}</li>
         {{/each}}
       </ol>
       <div class="md-score-save">
-        <button type="button" class="md-chip" data-action="mdScoreSave" data-deck="A" data-tooltip="Keep deck A's Calm and Tense queues as a score">Save deck A as score…</button>
-        <button type="button" class="md-chip" data-action="mdScoreSave" data-deck="B" data-tooltip="Keep deck B's Calm and Tense queues as a score">Save deck B as score…</button>
+        <button type="button" class="md-chip" data-action="mdScoreSave" data-deck="A" data-tooltip="Keep Deck A's Calm and Tense queues as a new score">Save Deck A as score…</button>
+        <button type="button" class="md-chip" data-action="mdScoreSave" data-deck="B" data-tooltip="Keep Deck B's Calm and Tense queues as a new score">Save Deck B as score…</button>
       </div>
     </div>
   </section>

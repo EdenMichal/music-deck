@@ -10,5 +10,6 @@
     {{#if files}}<span>Data/music/ · scanned {{scanned}}</span>
     <button type="button" class="md-link" data-action="mdRescan"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Rescan</button>
     {{else}}<span>From Foundry's Playlists. Right-click a folder for battle music.</span>{{/if}}
+    {{#unless popout}}<button type="button" class="md-link md-lib-builder" data-action="mdBuilderAt" aria-controls="music-deck-builder" data-tooltip="Drag tracks onto the decks, the Battle deck and your scores"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Open Builder</button>{{/unless}}
   </div>
 </section>
