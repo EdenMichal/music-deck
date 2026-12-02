@@ -300,6 +300,15 @@ export async function forgetScore(deck: PlayDeck): Promise<void> {
   if (p?.getFlag(MODULE_ID, SCORE_FLAG)) await p.unsetFlag(MODULE_ID, SCORE_FLAG);
 }
 
+/** The Score a deck has loaded, by id, else null (the Battle deck never has one). */
+export const scoreOn = (deck: PlayDeck): string | null => (deck === "battle" ? null : playlistFor(deck)?.getFlag(MODULE_ID, SCORE_FLAG) ?? null);
+
+/** Put back the Score an edit made a deck forget (undo), unless another one has been loaded there since. */
+export async function rememberScore(deck: PlayDeck, id: string): Promise<void> {
+  const p = deck === "battle" ? undefined : playlistFor(deck);
+  if (p && !p.getFlag(MODULE_ID, SCORE_FLAG)) await p.setFlag(MODULE_ID, SCORE_FLAG, id);
+}
+
 /** Add a file to one of a deck's queues (its active one if none is given), at the end or at `index`. Returns the new sound's id. */
 export async function addTrack(
   deck: PlayDeck, path: string,
@@ -316,13 +325,20 @@ export async function addTrack(
   return created.id;
 }
 
-/** Add many tracks to the end of a deck's queue, in order (Library "＋A all"). Returns their ids. */
-export async function addTracks(deck: PlayDeck, tracks: readonly { path: string; name: string }[], queue?: QueueId): Promise<string[]> {
+/**
+ * Add many tracks to a deck's queue, in order: at the end (Library "＋A all"), or before row `index` (the Builder).
+ * A track can carry its cue, and the chain that goes with it. Returns their ids.
+ */
+export async function addTracks(
+  deck: PlayDeck, tracks: readonly { path: string; name: string; cue?: string; chain?: CueChain }[], queue?: QueueId, index?: number,
+): Promise<string[]> {
   const p = queueFor(deck, queue);
   if (!p || !tracks.length) return [];
   await forgetScore(deck);
-  const newIds = await createdSounds(p, tracks.map(t => trackData(t.path, t.name)));
-  const ids = [...queueOf(p).map((s: any) => s.id).filter((id: string) => !newIds.includes(id)), ...newIds];
+  const newIds = await createdSounds(p, tracks.map(trackDataOf));
+  const rest: string[] = queueOf(p).map((s: any) => s.id).filter((id: string) => !newIds.includes(id));
+  const at = index === undefined ? rest.length : Math.max(0, Math.min(index, rest.length));
+  const ids = [...rest.slice(0, at), ...newIds, ...rest.slice(at)];
   await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(ids), { render: false });
   return newIds;
 }
@@ -414,6 +430,17 @@ export function trackData(path: string, name?: string, cue?: string) {
   const base = name?.split(" · ")[0] ?? trackName(path);
   const data: any = { name: chosen ? cueLabel(base, chosen) : name ?? base, path, volume: 1 };
   if (chosen) data.flags = { [MODULE_ID]: { cue: chosen.id } };
+  return data;
+}
+
+/**
+ * A new deck track from a track that carries its cue, and the chain that goes with it. A deck track plays at volume
+ * 1 with its deck's own fade and repeat (the mixer sets its level), so a volume, fade or repeat it carries from
+ * another playlist stays behind.
+ */
+export function trackDataOf(t: { path: string; name?: string; cue?: string; chain?: CueChain }) {
+  const data = trackData(t.path, t.name, t.cue);
+  if (t.chain && data.flags) data.flags[MODULE_ID].chain = t.chain;
   return data;
 }
 
@@ -527,7 +554,7 @@ export async function resumeHeld(deck: DeckId, queue: QueueId, soundId: string):
  * that instead of the track it held, combat.reholdDeck).
  */
 export async function replaceQueues(
-  deck: DeckId, lists: Record<QueueId, readonly { path: string; name: string; cue?: string }[]>,
+  deck: DeckId, lists: Record<QueueId, readonly { path: string; name: string; cue?: string; chain?: CueChain }[]>,
 ): Promise<{ queue: QueueId; sound?: string }> {
   const playing = deckPlaylists(deck).map(p => ({ p, s: p.sounds.find((x: any) => x.playing) })).find(x => x.s);
   const firsts: Partial<Record<QueueId, string>> = {};
@@ -536,7 +563,7 @@ export async function replaceQueues(
     if (!p) continue;
     const gone = p.sounds.filter((x: any) => x.id !== playing?.s.id).map((x: any) => x.id);
     if (gone.length) await p.deleteEmbeddedDocuments("PlaylistSound", gone);
-    const ids = await createdSounds(p, lists[q].map(t => trackData(t.path, t.name, t.cue)));
+    const ids = await createdSounds(p, lists[q].map(trackDataOf));
     if (ids.length) await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(ids), { render: false });
     firsts[q] = ids[0];
     if (ids[0]) await setCurrentOn(p, ids[0]);

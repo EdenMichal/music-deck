@@ -4,14 +4,14 @@
  */
 import { DECKS, deckSound, endModeOf, playModeOf, playlistFor, trackName } from "../channels";
 import type { QueueId } from "../deck-queues";
-import { SCORES_HOOK, loadScore, removeScore, renameScoreTo, saveDeckAsScore, scoresOf, updateScoreFromDeck } from "../score-deck";
+import { SCORES_HOOK } from "../score-deck";
 import { LINK_HOOK, askForCode } from "../deck-client";
 import { battleGain, channelGains, deckGains, type DeckId, type PlayDeck } from "../crossfader";
 import * as decks from "../decks";
 import { followsFolder, generalSource, setGeneralSource } from "../general";
 import * as layers from "../layers";
 import { addToBattle, battleIsDefault, battleSource, endBattle, inBattle, reloadBattle, setBattleSource, startBattle } from "../combat";
-import { libraryScannedAt, loadDuration, scanLibrary, togglePreview } from "../library";
+import { libraryScannedAt, scanLibrary, togglePreview } from "../library";
 import { defaultSource, tracksFor } from "../library-sources";
 import { MIX_HOOK, MODULE_ID, channelOf, getMix } from "../live-gain";
 import * as mixer from "../mixer";
@@ -19,7 +19,12 @@ import { HEARING_HOOK, setPlayMode, type PlayMode } from "../players";
 import * as scenes from "../scenes";
 import { setTension } from "../tension";
 import type { TensionLevel } from "../tension-level";
-import { HISTORY_HOOK, History } from "../history";
+import { HISTORY_HOOK } from "../history";
+import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, partialsLoaded, undoOrRedoStep } from "./shared";
+import { BUILDER_HOOK, builderOpen, openBuilder } from "./builder";
+import { addToList, deckList, loadScoreOnto, menuLabel, noticeOf, removeFromList } from "./list-actions";
+import { BUILDER_ICON, renameDialog, saveDeckDialog, scoreActions } from "./score-actions";
+import { isListId, type ListId, type TrackIn } from "../builder-plan";
 import { editScene } from "./scene-editor";
 import { openTrackEditor } from "./track-editor";
 import { getSheet } from "../cue-sheets";
@@ -27,7 +32,7 @@ import { mayTakeFocus } from "./focus";
 import { partFix } from "./part-order";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
-  GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, formatTime, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
+  GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
   positionStatus, queueCurrent, seekFraction, seekState, stepSeek, type UiState, type View,
 } from "./view-model";
 
@@ -51,8 +56,9 @@ const VIEW_PARTS: Record<View, string[]> = {
 };
 
 type Handler = (this: any, event: Event, target: HTMLElement) => unknown;
+/** An action handler. Foundry doesn't wait for what it returns, so a failure is caught and told (shared.ts guard). */
 const act = (fn: (app: any, target: HTMLElement, event: Event) => unknown): Handler =>
-  function (this: any, event, target) { return fn(this, target, event); };
+  function (this: any, event, target) { guard(fn(this, target, event)); };
 const deckOf = (t: HTMLElement) => t.closest<HTMLElement>("[data-deck]")!.dataset.deck as PlayDeck;
 /** A/B only, for what the Battle deck doesn't have (Cue on the other deck, the queue tabs). */
 const abDeckOf = (t: HTMLElement): DeckId | null => { const d = deckOf(t); return d === "battle" ? null : d; };
@@ -99,8 +105,10 @@ export function createTabClass(Base: any) {
         mdFold: act((app, t) => app.toggleFold(t.dataset.fold as Fold)),
         mdQueue: act((app, t) => { app.ui.queue = t.dataset.deck as DeckId; app.ui.list = undefined; app.render({ parts: ["music"] }); }),
         mdList: act((app, t) => { app.ui.list = t.dataset.list as QueueId; app.render({ parts: ["music"] }); }),
-        mdScoreLoad: act((_app, t) => activeGMOnly("load scores") && loadScore(scoreOf(t), t.dataset.deck as DeckId)),
-        mdScoreSave: act((_app, t) => saveScoreDialog(t.dataset.deck as DeckId)),
+        mdScoreLoad: act((_app, t) => loadScoreOnto(scoreOf(t), t.dataset.deck as DeckId)),
+        mdScoreSave: act((_app, t) => saveDeckDialog(t.dataset.deck as DeckId)),
+        mdScoreEdit: act((_app, t) => openBuilder({ score: scoreOf(t) })),
+        mdBuilderAt: act((_app, t) => { const list = t.dataset.list; openBuilder(isListId(list) ? { list } : {}); }),
         mdPanic: act(() => mixer.togglePanic()),
         mdTension: act((_app, t) => setTension(t.dataset.level as TensionLevel)),
         mdFade: act(() => mixer.autofade()),
@@ -111,7 +119,7 @@ export function createTabClass(Base: any) {
         mdBattleReload: act(() => reloadBattle()),
         mdPlayNow: act((_app, t) => playNow(deckOf(t), soundOf(t))),
         mdCue: act((_app, t) => { const d = abDeckOf(t); return d && decks.cueOnOther(d, soundOf(t)); }),
-        mdRemove: act((app, t) => removeUndoably(app, deckOf(t), soundOf(t), deckOf(t) === "battle" ? "the Battle deck" : listOf(t) === "tense" ? `Deck ${deckOf(t)}'s Tense queue` : `Deck ${deckOf(t)}`)),
+        mdRemove: act((app, t) => removeQueueRow(app, deckList(deckOf(t), listOf(t)), soundOf(t))),
         mdEditCues: act((_app, t) => editCues(t)),
         mdNextPhase: act((_app, t) => decks.nextPhase(deckOf(t))),
         mdGoCue: act((_app, t, e) => decks.goToCue(deckOf(t), cueIdOf(t), (e as MouseEvent).shiftKey ? "now" : undefined)),
@@ -156,6 +164,7 @@ export function createTabClass(Base: any) {
     #linkHook?: number;
     #hearingHook?: number;
     #historyHook?: number;
+    #builderHook?: number;
     #undoHadFocus = false;
     #cueHooks: [string, number][] = [];
     #ticker?: ReturnType<typeof setInterval>;
@@ -207,10 +216,17 @@ export function createTabClass(Base: any) {
           case "sfx": return sfxContext();
           case "library": return libraryContext(this.ui);
           case "libraryList": return libraryListContext(this.ui);
-          case "footer": return { popout: this.isPopout, ...historyContext() };
+          case "footer": return historyContext(!builderOpen());
         }
       })();
-      return Object.assign(context, part, { hidden: viewOf ? viewOf !== this.ui.view || !!savedFolds().view : false });
+      // The big mixer has no Builder (it docks on the sidebar), so it has no way into it.
+      return Object.assign(context, part, { popout: this.isPopout, hidden: viewOf ? viewOf !== this.ui.view || !!savedFolds().view : false });
+    }
+
+    /** The shared partials (a queue row, the undo strip) are registered before anything renders with them. */
+    async _preFirstRender(context: any, options: any) {
+      await super._preFirstRender(context, options);
+      await partialsLoaded();
     }
 
     async _onFirstRender(context: any, options: any) {
@@ -219,6 +235,12 @@ export function createTabClass(Base: any) {
       this.#linkHook = Hooks.on(LINK_HOOK, () => this.deckView && this.render({ parts: ["now"] }));
       this.#hearingHook = Hooks.on(HEARING_HOOK, () => this.deckView && this.render({ parts: ["now"] }));
       this.#historyHook = Hooks.on(HISTORY_HOOK, () => this.deckView && this.render({ parts: ["footer"] }));
+      this.#builderHook = Hooks.on(BUILDER_HOOK, (open: boolean) => {
+        // One undo strip reads steps out: the Builder's while it's open.
+        const what = this.element?.querySelector(".md-undo-what");
+        if (open) what?.removeAttribute("aria-live");
+        else what?.setAttribute("aria-live", "polite");
+      });
       // ⌘Z / Ctrl+Z (and ⇧ for redo) while focus is in the tab. Stops here so Foundry's canvas undo doesn't also run.
       this.element.addEventListener("keydown", (e: KeyboardEvent) => {
         if (!this.deckView || !(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
@@ -236,7 +258,7 @@ export function createTabClass(Base: any) {
       menu(".md-queue .md-row", queueItems, t => queueMenu(t, queueItems));
       menu(".md-deck[data-sound-id], .md-pad-wrap", [editCuesItem()]);
       menu(".md-lib[data-path]:not(.md-lib-cue)", tenseTrackMenu());
-      menu(".md-score[data-score-id]", scoreMenu());
+      menu(".md-score[data-score-id]", scoreMenu(this.isPopout));
       const layerItems: any[] = [];
       menu(".md-layer", layerItems, t => layerMenu(t, layerItems));
       this.#cueHooks = [
@@ -254,6 +276,7 @@ export function createTabClass(Base: any) {
       Hooks.off(LINK_HOOK, this.#linkHook);
       Hooks.off(HEARING_HOOK, this.#hearingHook);
       Hooks.off(HISTORY_HOOK, this.#historyHook);
+      Hooks.off(BUILDER_HOOK, this.#builderHook);
       for (const [h, id] of this.#cueHooks) Hooks.off(h, id);
       this.#cueHooks = [];
       clearInterval(this.#ticker);
@@ -307,7 +330,7 @@ export function createTabClass(Base: any) {
         const owner = document.activeElement;
         if (!owner || owner === document.body || el.contains(owner)) undoBtn.focus({ preventScroll: true });
       }
-      this.loadVisibleDurations(el);
+      loadVisibleDurations(el);
       this.syncLive();
       // A render replaces the bar you were stepping with the arrow keys; keep the keys on it.
       if (this.#barFocus && (!document.activeElement || document.activeElement === document.body)) {
@@ -395,14 +418,16 @@ export function createTabClass(Base: any) {
         row.classList.toggle("current", current);
         if (row.classList.contains("playing") !== playing) {
           row.classList.toggle("playing", playing);
+          // As the shared row (templates/parts/queue-row.hbs) has it.
           row.querySelector(".md-num")!.innerHTML = playing
-            ? '<i class="fa-solid fa-volume-high" aria-label="Playing"></i>'
+            ? '<i class="fa-solid fa-volume-high" aria-hidden="true"></i><span class="md-sr">Playing:</span>'
             : String(Number(row.dataset.index) + 1);
         }
-        const tag = row.querySelector(".md-next");
-        const next = current && info.state === "cued";
-        if (next && !tag) row.querySelector(".md-name")!.insertAdjacentHTML("beforeend", '<span class="md-next">next</span>');
-        else if (!next) tag?.remove();
+        for (const [cls, on] of [["md-next", current && info.state === "cued"], ["md-paused", current && info.state === "paused"]] as const) {
+          const tag = row.querySelector(`.${cls}`);
+          if (on && !tag) row.querySelector(".md-name")!.insertAdjacentHTML("beforeend", `<span class="${cls}">${cls === "md-next" ? "next" : "paused"}</span>`);
+          else if (!on) tag?.remove();
+        }
       }
     }
 
@@ -572,9 +597,11 @@ export function createTabClass(Base: any) {
           const [fromDeck, index] = e.dataTransfer!.getData("text/plain").split(":");
           const from = Number(index);
           const to = Number(row.dataset.index);
-          if (fromDeck === deck && Number.isFinite(from) && from !== to) decks.moveTrack(deck, from, to, list ?? "calm");
           // The queue re-renders and its rows go; keep focus in the tab, so ⌘Z still reaches its undo.
           if (mayTakeFocus(document.activeElement)) el.focus({ preventScroll: true });
+          if (fromDeck !== deck || !Number.isFinite(from) || from === to) return;
+          // A queue is a music list: as every edit to one, it's the active GM's to change.
+          if (activeGMOnly("change these lists")) guard(decks.moveTrack(deck, from, to, list ?? "calm"));
         });
       }
     }
@@ -589,17 +616,6 @@ export function createTabClass(Base: any) {
           this.render({ parts: ["libraryList"] });
         }, 150);
       });
-    }
-
-    /** Fetch durations for the library rows on screen, then fill them in without a re-render. */
-    loadVisibleDurations(el: HTMLElement) {
-      for (const row of el.querySelectorAll<HTMLElement>(".md-lib[data-path]")) {
-        const cell = row.querySelector(".md-dur");
-        if (!cell || cell.textContent) continue;
-        loadDuration(row.dataset.path!).then(d => {
-          if (d !== undefined) cell.textContent = formatTime(d);
-        });
-      }
     }
 
     /** Update the fader, levels and progress in place: called on every mix change and once a second. */
@@ -706,6 +722,8 @@ async function toggleDeckMode(deck: PlayDeck, mode: string): Promise<void> {
 
 async function libraryAdd(app: any, channel: string, path: string, name?: string, cue?: string): Promise<void> {
   if (channel === "combat") {
+    // The Battle deck is a music list: as every edit to one, it's the active GM's to change.
+    if (!activeGMOnly("change these lists")) return;
     const added = await addToBattle(path, name);
     if (added === "already") ui.notifications.info("Music Deck: that track is already on the Battle deck.");
     else if (added) {
@@ -714,11 +732,19 @@ async function libraryAdd(app: any, channel: string, path: string, name?: string
     }
     return;
   }
-  // ＋A and ＋B always fill the Calm queue; a Tense queue is filled from the right-click menu (tenseTrackMenu).
-  if (channel === "A" || channel === "B") await decks.addTrack(channel, path, { name, cue, queue: "calm" });
-  else if (channel === "ambient") return addLayer(app, path, name, cue);
-  else if (channel === "sfx") await layers.addToChannel(channel, path, name, undefined, cue);
-  ui.notifications.info(`Music Deck: added to ${channel === "sfx" ? "SFX" : `Deck ${channel}`}.`);
+  // ＋A and ＋B always fill the Calm queue; a Tense queue is filled from the right-click menu (tenseTrackMenu). As in
+  // the Builder, Undo takes the track off again.
+  if (channel === "A" || channel === "B") return addTracksTo(deckList(channel, "calm"), [{ path, name: name ?? trackName(path), ...(cue ? { cue } : {}) }]);
+  if (channel === "ambient") return addLayer(app, path, name, cue);
+  if (channel === "sfx") await layers.addToChannel(channel, path, name, undefined, cue);
+  ui.notifications.info("Music Deck: added to SFX.");
+}
+
+/** Add tracks to the end of a list, undoably (list-actions.ts), and say so. */
+async function addTracksTo(list: ListId, tracks: TrackIn[]): Promise<void> {
+  if (!tracks.length) return void ui.notifications.warn("Music Deck: there are no tracks there to add.");
+  const step = await addToList(list, tracks);
+  if (step?.done) ui.notifications.info(noticeOf(step.done));
 }
 
 /** ＋Amb: a new ambient layer in the scene whose "Add a layer" was pressed, else the scene that's on, else General. */
@@ -730,21 +756,16 @@ async function addLayer(app: any, path: string, name?: string, cue?: string): Pr
   ui.notifications.info(`Music Deck: added to ${target ? `the ${target.name} scene` : "General ambience"}.`);
 }
 
-async function addAll(deck: DeckId, nodeId: string, queue: QueueId = "calm"): Promise<void> {
-  const tracks = tracksFor(nodeId);
-  await decks.addTracks(deck, tracks, queue);
-  const where = queue === "tense" ? `deck ${deck}'s Tense queue` : `Deck ${deck}`;
-  ui.notifications.info(`Music Deck: added ${tracks.length} track${tracks.length === 1 ? "" : "s"} to ${where}.`);
+/** ＋A all and ＋B all on a folder or playlist (and its right-click menu for a Tense queue). */
+function addAll(deck: DeckId, nodeId: string, queue: QueueId = "calm"): Promise<void> {
+  return addTracksTo(deckList(deck, queue), tracksFor(nodeId).map(t => ({ path: t.path, name: t.name })));
 }
 
-/** Right-click on a Library track: add it to deck A's or B's Tense queue. */
+/** Right-click on a Library track: add it to Deck A's or B's Tense queue. */
 function tenseTrackMenu() {
   return (["A", "B"] as DeckId[]).map(deck => ({
-    label: `Add to deck ${deck}, tense`, icon: '<i class="fa-solid fa-eye"></i>',
-    onClick: async (_e: Event, t: HTMLElement) => {
-      await decks.addTrack(deck, pathOf(t), { name: nameOf(t), queue: "tense" });
-      ui.notifications.info(`Music Deck: added to deck ${deck}'s Tense queue.`);
-    },
+    label: `Add to ${menuLabel(deckList(deck, "tense"))}`, icon: '<i class="fa-solid fa-eye"></i>',
+    onClick: (_e: Event, t: HTMLElement) => addTracksTo(deckList(deck, "tense"), [{ path: pathOf(t), name: nameOf(t) ?? trackName(pathOf(t)) }]),
   }));
 }
 
@@ -759,7 +780,7 @@ function battleMenu() {
   const isGeneral = (t: HTMLElement) => generalSource() === nodeOf(t);
   return [
     ...(["A", "B"] as DeckId[]).map(deck => ({
-      label: `Add all to deck ${deck}, tense`, icon: '<i class="fa-solid fa-eye"></i>',
+      label: `Add all to ${menuLabel(deckList(deck, "tense"))}`, icon: '<i class="fa-solid fa-eye"></i>',
       onClick: (_e: Event, t: HTMLElement) => addAll(deck, nodeOf(t), "tense"),
     })),
     { label: "Use for general ambience", icon: '<i class="fa-solid fa-cloud-rain"></i>', visible: (t: HTMLElement) => !isGeneral(t), onClick: (_e: Event, t: HTMLElement) => setGeneralSource(nodeOf(t)) },
@@ -777,21 +798,19 @@ async function removeSound(app: unknown, target: HTMLElement): Promise<void> {
 /** Set by a remove, undo or redo: the tab whose Undo (or else Redo) should take focus over the next renders, if nothing else has it. */
 let focusUndoIn: { app: unknown; until: number } | undefined;
 
-/** This browser's undo history for removes. Every open Music Deck tab (sidebar and big mixer) shares it. */
-const history = new History(25, () => Hooks.callAll(HISTORY_HOOK));
+/** Remove a track from a deck queue or the Battle deck, as the Builder does (list-actions.ts), so Undo can put it back. */
+async function removeQueueRow(app: unknown, list: ListId, soundId: string): Promise<void> {
+  if (await removeFromList(list, soundId)) keepFocus(app);
+}
 
 /**
- * Remove a sound from a deck queue, the ambient layers or the SFX pads, so Undo can put it back: same id
- * (sound scenes and Stream Deck keys keep pointing at it), same place in the list, and silent.
+ * Remove a sound from the ambient layers or the SFX pads, so Undo can put it back: same id (sound scenes and
+ * Stream Deck keys keep pointing at it), same place in the list, and silent.
  */
-async function removeUndoably(app: unknown, channel: PlayDeck | "ambient" | "sfx", soundId: string, where: string): Promise<void> {
-  const found = channel === "ambient" || channel === "sfx"
-    ? { playlist: playlistFor(channel), sound: playlistFor(channel)?.sounds.get(soundId) }
-    : deckSound(channel, soundId);
-  const { playlist, sound } = found ?? {};
+async function removeUndoably(app: unknown, channel: "ambient" | "sfx", soundId: string, where: string): Promise<void> {
+  const playlist = playlistFor(channel);
+  const sound = playlist?.sounds.get(soundId);
   if (!sound) return;
-  // A deck's queue edited by hand is no longer the Score loaded on it.
-  if (channel === "A" || channel === "B") await decks.forgetScore(channel);
   const data = { ...sound.toObject(), playing: false, pausedTime: null };
   const playlistId = playlist.id;
   await sound.delete();
@@ -815,21 +834,9 @@ function keepFocus(app: unknown): void {
 }
 
 async function undoOrRedo(app: unknown, which: "undo" | "redo"): Promise<void> {
-  const step = which === "undo" ? history.nextUndo : history.nextRedo;
-  if (!step) return;
+  if (!(which === "undo" ? history.nextUndo : history.nextRedo)) return;
   keepFocus(app);
-  const ok = await history[which]();
-  if (!ok) ui.notifications.warn(`Music Deck couldn't ${which} removing ${step.label}.`);
-}
-
-function historyContext() {
-  const undo = history.nextUndo, redo = history.nextRedo;
-  return {
-    history: !!(undo || redo),
-    undoLabel: undo && `Removed ${undo.label}`,
-    redoLabel: redo && `Removed ${redo.label}`,
-    lastLabel: undo ? `Removed ${undo.label}` : redo ? `Put back ${redo.label}` : "",
-  };
+  await undoOrRedoStep(which);
 }
 
 /** "Edit cues…", for any row or card that knows its sound or path. */
@@ -913,71 +920,14 @@ function sceneMenu() {
   ];
 }
 
-/**
- * Scores are a world setting that only the active GM writes (score-deck.ts). Another GM is told so, plainly, before
- * anything is asked of them. True on the active GM's client.
- */
-function activeGMOnly(what: string): boolean {
-  if (game.users.activeGM?.isSelf) return true;
-  ui.notifications.warn(`Music Deck: only the active GM can ${what}.`);
-  return false;
-}
-
-/** Ask for a name, then keep a deck's Calm and Tense queues as a new Score. */
-async function saveScoreDialog(deck: DeckId): Promise<void> {
-  if (!activeGMOnly("save scores")) return;
-  const name = await askName(`Save deck ${deck} as score`, "", "Save");
-  if (name === null) return;
-  if (await saveDeckAsScore(deck, name)) ui.notifications.info(`Music Deck: saved deck ${deck} as ${name.trim() || "Score"}.`);
-  else activeGMOnly("save scores");
-}
-
-/** A one-field dialog for a Score's name. Null when cancelled. */
-async function askName(title: string, value: string, label: string): Promise<string | null> {
-  const escape = foundry.utils.escapeHTML;
-  const name = await foundry.applications.api.DialogV2.prompt({
-    window: { title },
-    content: `<div class="form-group"><label for="md-score-name">Name</label><input id="md-score-name" name="name" type="text" value="${escape(value)}" placeholder="Forest score" autofocus></div>`,
-    ok: { label, callback: (_e: Event, button: any) => String(button.form.elements.name.value ?? "") },
-    rejectClose: false,
+/** Right-click on a Score: edit it in the Builder, rename, duplicate, update from a deck, delete (score-actions.ts). */
+function scoreMenu(popout: boolean) {
+  const actionsFor = (id: string) => scoreActions(id, {
+    edit: { label: "Edit in Builder", icon: `<i class="fa-solid ${BUILDER_ICON}"></i>`, run: () => openBuilder({ score: id }) },
+    rename: () => renameDialog(id),
   });
-  return typeof name === "string" ? name : null;
-}
-
-/** Right-click on a Score: rename, update from a deck, delete. */
-function scoreMenu() {
-  const score = (t: HTMLElement) => scoresOf().find(s => s.id === scoreOf(t));
-  return [
-    {
-      label: "Rename…", icon: '<i class="fa-solid fa-pen"></i>',
-      onClick: async (_e: Event, t: HTMLElement) => {
-        const s = score(t);
-        if (!s || !activeGMOnly("rename scores")) return;
-        const name = await askName("Rename score", s.name, "Rename");
-        if (name !== null && !(await renameScoreTo(s.id, name))) activeGMOnly("rename scores");
-      },
-    },
-    ...(["A", "B"] as DeckId[]).map(deck => ({
-      label: `Update from deck ${deck}`, icon: '<i class="fa-solid fa-arrows-rotate"></i>',
-      onClick: async (_e: Event, t: HTMLElement) => {
-        const s = score(t);
-        if (!s || !activeGMOnly("update scores")) return;
-        if (await updateScoreFromDeck(s.id, deck)) ui.notifications.info(`Music Deck: ${s.name} now holds deck ${deck}'s queues.`);
-        else if (activeGMOnly("update scores")) ui.notifications.warn("Music Deck: that score has been deleted.");
-      },
-    })),
-    {
-      label: "Delete", icon: '<i class="fa-solid fa-trash"></i>',
-      onClick: async (_e: Event, t: HTMLElement) => {
-        const s = score(t);
-        if (!s || !activeGMOnly("delete scores")) return;
-        const ok = await foundry.applications.api.DialogV2.confirm({
-          window: { title: "Delete score" },
-          content: `<p>Delete <strong>${foundry.utils.escapeHTML(s.name)}</strong>? The decks keep what's on them. Stream Deck keys set to it will stop working.</p>`,
-          rejectClose: false,
-        });
-        if (ok && !(await removeScore(s.id))) activeGMOnly("delete scores");
-      },
-    },
-  ];
+  // ContextMenu takes its items once; each finds its action for the row it opened on. The big mixer has no Builder.
+  return actionsFor("")
+    .map((a, i) => ({ label: a.label, icon: a.icon, onClick: (_e: Event, t: HTMLElement) => actionsFor(scoreOf(t))[i].run() }))
+    .filter((_item, i) => !(popout && i === 0));
 }

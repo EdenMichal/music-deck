@@ -39,8 +39,8 @@ export function setTrackPlan(sounds: readonly { id: string; path: string; playin
  * Deck commands aren't awaited (deck-client.ts), so without this a double press reads the deck before the first
  * press has added the track, and adds it twice; and two quick presses could finish in the wrong order.
  */
-export function oneAtATime<A extends unknown[]>(fn: (...args: A) => Promise<void>): (...args: A) => Promise<void> {
-  let last: Promise<void> = Promise.resolve();
+export function oneAtATime<A extends unknown[], R = void>(fn: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  let last: Promise<unknown> = Promise.resolve();
   return (...args: A) => {
     const run = last.then(() => fn(...args));
     last = run.catch(() => undefined);

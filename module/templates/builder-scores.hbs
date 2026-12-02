@@ -1,0 +1,10 @@
+<section class="md-b-scores" aria-labelledby="md-b-scores-title">
+  <header class="md-b-scores-head">
+    <h2 class="md-b-title" id="md-b-scores-title"><i class="fa-solid fa-book-open md-scores-icon" aria-hidden="true"></i> Scores</h2>
+    <button type="button" class="md-chip md-b-new" data-action="mdbScoreNew" data-tooltip="An empty score, to fill from the Library"><i class="fa-solid fa-plus" aria-hidden="true"></i> New score</button>
+  </header>
+  <ol class="md-scores md-b-score-list" data-scroll="scores" aria-labelledby="md-b-scores-title">
+    {{#each scores}}{{> md-score-row builder=true}}
+    {{else}}<li class="md-empty">No scores yet. Make a new one, or save a deck as a score.</li>{{/each}}
+  </ol>
+</section>

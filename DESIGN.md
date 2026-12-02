@@ -229,7 +229,7 @@ Flat inside the tab. Depth is tonal: Booth Black, then Console Panel, then Seam,
 Pressable controls (pads, deck keys) get depth from a lit edge (a 3px top border in the channel colour) and a press-down (`scale(.96)` on `:active`), not from shadows.
 
 ### Shadow Vocabulary
-- **Banner float** (`box-shadow: 0 4px 16px rgba(0, 0, 0, .45)`): the players' "click to turn on sound" banner only.
+- **Banner float** (`box-shadow: 0 4px 16px rgba(0, 0, 0, .45)`): the players' "click to turn on sound" banner, and the GM's Builder drawer and its menus, which also float over the canvas. The drawer uses the tab's tokens and adds none (see Builder drawer).
 
 ### Named Rules
 **The Flat Booth Rule.** No shadows inside the tab. If something needs to stand out, change its tone, its edge or its fill.
@@ -302,8 +302,16 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 - **Queue switch** (Calm queue / Tense queue, under the deck tabs): the same segmented control. Each half has its level's icon (feather, eye in Tense Gold), its name and its track count in Chrome Grey tabular. The queue the deck plays from now carries a small outlined "now" tag with a speaker icon. The Tense half, when shown, takes a 2px Tense Gold top rule, and the Tense queue's list a 2px Tense Gold rule down its left side, so you can tell which queue you're editing.
 
 ### Scores list
-- A folding section under the queue (Section header, summary "3 scores"). Each row: the name (13px 600, ellipsis), its counts in Meta ("4 calm · 2 tense", plus "on A" while it's loaded there), and **→ A** / **→ B** chips in the decks' washes with full labels for assistive tech ("Load Forest score onto deck A"). Console Panel on hover. Right-click for Rename, Update from deck A or B, and Delete (which confirms).
-- Under the rows, two equal chips: "Save deck A as score…" and "Save deck B as score…". The empty list explains what a score is in one line.
+- A folding section under the queue (Section header, summary "3 scores"). Each row (one template for the tab and the Builder, `templates/parts/score-row.hbs`): the name (13px 600, ellipsis) over its counts in Meta ("4 calm · 2 tense"), then, while it's loaded, an amber check and "on A" in 11px 700. Then a Builder icon chip (**Edit in Builder**), and **→ A** / **→ B** chips in the decks' washes with full labels for assistive tech ("Load Forest score onto Deck A"). Console Panel on hover or focus. Right-click for Edit in Builder, Rename, Duplicate, Update from Deck A or B, and Delete (which confirms).
+- Under the rows, two equal chips: "Save Deck A as score…" and "Save Deck B as score…". The empty list explains what a score is in one line.
+
+### Builder drawer
+- A drawer docked on the canvas side of the sidebar. It floats, so it takes the Banner float shadow; inside it's flat like the tab and uses the tab's tokens. It adds none.
+- **Opening:** a Builder button (table columns icon) at the foot of the sidebar's column of tab icons, after the collapse button and set apart by a Seam line. It is Foundry's own tab button, lit (pressed) while the drawer shows. Closed, nothing of the drawer shows over the canvas. Open, a header row names it and has a **Close** chip (Esc); a thin resize grip runs down its canvas-side edge.
+- **Left column:** the Library, then the Scores, which take at most a third of the height and scroll. **Right:** the list groups, in three columns for Deck A, Deck B and Battle. With a score open they go two by two, A and B over the score and Battle. The layout follows the width of the lists pane, not the window, and keeps every list about 170px wide or more: under 550px the groups make one scrolling column; at 1080px and up each group's two lists sit side by side. At the default drawer width (860px) the pane is about 560px, so the lists are in their group columns; the drawer goes to one column below about 845px and puts the lists side by side from about 1650px.
+- **Shared parts:** the list row, the Score row and the undo strip are the tab's own templates (`templates/parts/`), so the two surfaces can't drift. Icons agree: feather for a Calm list, eye for a Tense one, khanda for the Battle deck, book for scores, table columns for the Builder.
+- **The open score:** an amber left rule and Console Panel on its row in Scores. In the lists, its name is a borderless field (Seam border on hover, amber on focus), with one line of Readout Grey under it saying edits don't reach a deck, and Load onto A / B chips.
+- **Drops:** the amber insertion line between rows, a dashed amber outline on the target list, and for a score dragged over Deck A or B, a dashed amber outline round the whole deck group, since both its queues change. The foot's hint says the same in words, so nothing relies on colour.
 
 ### Sound banner (players)
 - Fixed at the top centre of the player's screen until their first click. Console Panel, 1px Booth Amber border, Banner float shadow, a muted-speaker icon in amber, 14px text.

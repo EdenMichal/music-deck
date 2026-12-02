@@ -1,0 +1,15 @@
+<section class="md-b-lib-head" aria-labelledby="md-b-lib-title">
+  <h2 class="md-b-title" id="md-b-lib-title"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> Library</h2>
+  <div class="md-folders md-seg" role="group" aria-label="Library source">
+    {{#each sources}}<button type="button" class="{{#if active}}on{{/if}}" data-action="mdbSource" data-source="{{id}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}">{{label}}</button>{{/each}}
+  </div>
+  <nav class="md-crumbs" aria-label="Folder">
+    {{#each crumbs}}{{#if last}}<span class="md-crumb here">{{label}}</span>{{else}}<button type="button" class="md-crumb" data-action="mdbCrumb" data-node="{{id}}">{{label}}</button><i class="md-crumb-sep fa-solid fa-chevron-right" aria-hidden="true"></i>{{/if}}{{/each}}
+  </nav>
+  <input type="search" name="mdb-search" class="md-search" value="{{query}}" placeholder="Search {{total}} tracks here…" aria-label="Search the Library">
+  <div class="md-lib-meta">
+    {{#if files}}<span>Data/music/ · {{#if scanning}}scanning…{{else}}scanned {{scanned}}{{/if}}</span>
+    <button type="button" class="md-link" data-action="mdbRescan"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Rescan</button>
+    {{else}}<span>From Foundry's Playlists.</span>{{/if}}
+  </div>
+</section>

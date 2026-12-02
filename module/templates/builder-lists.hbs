@@ -1,0 +1,46 @@
+<div class="md-b-pane" data-scroll="lists">
+  <div class="md-b-lists {{#if scoreOpen}}has-score{{/if}}">
+    {{#each groups}}
+    <section class="md-b-group md-b-group-{{css}}" data-group="{{id}}" aria-labelledby="md-b-group-{{id}}"{{#if score}} data-score-id="{{score.id}}"{{/if}}>
+      {{#if score}}
+      <header class="md-b-group-head md-b-score-head">
+        <h2 class="md-b-title md-b-group-title" id="md-b-group-{{id}}"><i class="fa-solid fa-book-open md-scores-icon" aria-hidden="true"></i><span class="md-sr">Score {{score.name}}</span></h2>
+        <input type="text" class="md-b-score-name" name="mdb-score-name" value="{{score.name}}" maxlength="80" spellcheck="false" aria-label="Score name" data-tooltip="Rename: type, then press Enter">
+        <button type="button" class="md-icon md-b-close" data-action="mdbScoreClose" aria-label="Close {{score.name}}" data-tooltip="Close the score"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </header>
+      <div class="md-b-score-bar">
+        <p class="md-b-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Edits change the score only, not the decks.</p>
+        <button type="button" class="md-chip md-chip-a" data-action="mdScoreLoad" data-deck="A" data-tooltip="It replaces both of Deck A's queues">Load onto A</button>
+        <button type="button" class="md-chip md-chip-b" data-action="mdScoreLoad" data-deck="B" data-tooltip="It replaces both of Deck B's queues">Load onto B</button>
+      </div>
+      {{else}}
+      <header class="md-b-group-head" {{#if letter}}data-load-deck="{{id}}"{{/if}}>
+        <h2 class="md-b-title md-b-group-title" id="md-b-group-{{id}}">{{#if letter}}<span class="md-key {{css}}" aria-hidden="true">{{letter}}</span>{{else}}<i class="fa-solid fa-swords md-b-battle-icon" aria-hidden="true"></i>{{/if}} {{title}}</h2>
+        {{#if loaded}}<span class="md-score-on" data-tooltip="Loaded from the score {{loaded}}"><i class="fa-solid fa-book-open" aria-hidden="true"></i> {{loaded}}</span>{{/if}}
+        {{#if letter}}<button type="button" class="md-chip md-b-save" data-action="mdbScoreSave" data-deck="{{id}}" aria-label="Save Deck {{id}} as a score" data-tooltip="Keep Deck {{id}}'s Calm and Tense queues as a new score">Save as score…</button>{{/if}}
+      </header>
+      {{/if}}
+      {{#each lists}}
+      <section class="md-b-list {{#if tense}}is-tense{{/if}}" data-list="{{id}}" aria-label="{{label}}, {{countLabel}}">
+        <header class="md-b-list-head">
+          <span class="md-b-list-name">{{{icon}}} {{name}}</span>
+          <span class="md-q-count" data-tooltip="{{countLabel}}" aria-hidden="true">{{count}}</span>
+          {{#if now}}<span class="md-q-now" data-tooltip="{{nowTip}}"><i class="fa-solid fa-volume-high" aria-hidden="true"></i> now</span>{{/if}}
+          {{#if inUse}}<span class="md-b-tag" data-tooltip="Your battle music: a battle shuffles it onto the Battle deck"><i class="fa-solid fa-swords" aria-hidden="true"></i> in use</span>{{/if}}
+          <button type="button" class="md-icon md-b-clear" data-action="mdbClear" {{#unless count}}disabled{{/unless}} aria-label="Clear {{label}}" data-tooltip="Clear the list"><i class="fa-solid fa-broom" aria-hidden="true"></i></button>
+        </header>
+        <ol class="md-queue md-b-rows" data-deck="{{deck}}" data-scroll="list-{{id}}" tabindex="-1" aria-label="{{label}}">
+          {{#if missing}}<li class="md-empty">Its playlist is missing. Reload Foundry as the active GM to make it again.</li>
+          {{else}}
+          {{#each rows}}{{> md-queue-row builder=true}}
+          {{else}}
+          <li class="md-empty md-b-empty">{{empty}}</li>
+          {{/each}}
+          {{/if}}
+        </ol>
+      </section>
+      {{/each}}
+    </section>
+    {{/each}}
+  </div>
+</div>
