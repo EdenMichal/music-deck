@@ -23,6 +23,7 @@ import { registerSceneSound, startSceneSound } from "./scene-sound";
 import { registerScoreSettings } from "./score-deck";
 import * as scenes from "./scenes";
 import { TENSION_HOOK, setTension, tensionLevel } from "./tension";
+import { startBuilder } from "./ui/builder";
 import { createTabClass, registerTabSettings } from "./ui/playlist-tab";
 import { openTrackEditor } from "./ui/track-editor";
 
@@ -109,6 +110,8 @@ Hooks.once("ready", async () => {
     await scenes.migrateScenes();
     await migrateLevels();
   }
+  // The GM's Builder drawer, beside the Music Deck tab (not with the classic tab).
+  if (!game.settings.get(MODULE_ID, "useClassicTab")) startBuilder();
   startMatching();
   measureLater(layers.randomPadPaths());
   startGeneral();

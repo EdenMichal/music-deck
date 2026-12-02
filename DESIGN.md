@@ -229,7 +229,7 @@ Flat inside the tab. Depth is tonal: Booth Black, then Console Panel, then Seam,
 Pressable controls (pads, deck keys) get depth from a lit edge (a 3px top border in the channel colour) and a press-down (`scale(.96)` on `:active`), not from shadows.
 
 ### Shadow Vocabulary
-- **Banner float** (`box-shadow: 0 4px 16px rgba(0, 0, 0, .45)`): the players' "click to turn on sound" banner only.
+- **Banner float** (`box-shadow: 0 4px 16px rgba(0, 0, 0, .45)`): the players' "click to turn on sound" banner, and the GM's Builder drawer and its menus, which also float over the canvas. The drawer uses the tab's tokens and adds none.
 
 ### Named Rules
 **The Flat Booth Rule.** No shadows inside the tab. If something needs to stand out, change its tone, its edge or its fill.

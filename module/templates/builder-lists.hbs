@@ -1,0 +1,39 @@
+<div class="md-b-lists" data-scroll="lists">
+  {{#each groups}}
+  <section class="md-b-group md-b-group-{{css}}" aria-labelledby="md-b-group-{{id}}">
+    <h2 class="md-b-title md-b-group-title" id="md-b-group-{{id}}">{{#if letter}}<span class="md-key {{css}}" aria-hidden="true">{{letter}}</span>{{else}}<i class="fa-solid fa-swords md-b-battle-icon" aria-hidden="true"></i>{{/if}} {{title}}</h2>
+    {{#each lists}}
+    <section class="md-b-list {{#if tense}}is-tense{{/if}}" data-list="{{id}}" aria-label="{{label}}, {{countLabel}}">
+      <header class="md-b-list-head">
+        <span class="md-b-list-name">{{{icon}}} {{name}}</span>
+        <span class="md-q-count" data-tooltip="{{countLabel}}" aria-hidden="true">{{count}}</span>
+        {{#if now}}<span class="md-q-now" data-tooltip="{{nowTip}}"><i class="fa-solid fa-volume-high" aria-hidden="true"></i> now</span>{{/if}}
+        {{#if inUse}}<span class="md-b-tag" data-tooltip="Your battle music: a battle shuffles it onto the Battle deck"><i class="fa-solid fa-swords" aria-hidden="true"></i> in use</span>{{/if}}
+        <button type="button" class="md-icon md-b-clear" data-action="mdbClear" {{#unless count}}disabled{{/unless}} aria-label="Clear {{label}}" data-tooltip="Clear the list"><i class="fa-solid fa-broom" aria-hidden="true"></i></button>
+      </header>
+      <ol class="md-queue md-b-rows" data-deck="{{deck}}" data-scroll="list-{{id}}" tabindex="-1" aria-label="{{label}}">
+        {{#if missing}}<li class="md-empty">Its playlist is missing. Reload Foundry as the active GM to make it again.</li>
+        {{else}}
+        {{#each rows}}
+        <li class="md-row md-b-row {{#if current}}current{{/if}} {{#if playing}}playing{{/if}}" draggable="true" data-index="{{index}}" data-sound-id="{{id}}">
+          <span class="md-grip" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
+          <span class="md-num">{{#if playing}}<i class="fa-solid fa-volume-high" aria-hidden="true"></i><span class="md-sr">Playing:</span>{{else}}{{n}}{{/if}}</span>
+          <span class="md-name" data-tooltip="{{name}}">{{name}}{{#if next}}<span class="md-next">next</span>{{/if}}{{#if paused}}<span class="md-b-paused">paused</span>{{/if}}</span>
+          <span class="md-dur">{{duration}}</span>
+          <span class="md-hover">
+            <button type="button" class="md-chip md-chip-x md-b-act" data-action="mdbUp" {{#if first}}disabled{{/if}} aria-label="Move {{name}} up" data-tooltip="Move up"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+            <button type="button" class="md-chip md-chip-x md-b-act" data-action="mdbDown" {{#if last}}disabled{{/if}} aria-label="Move {{name}} down" data-tooltip="Move down"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+            <button type="button" class="md-chip md-chip-x md-b-act" data-action="mdbRowMenu" aria-haspopup="menu" aria-expanded="false" aria-label="Move or copy {{name}} to another list" data-tooltip="Move or copy to…"><i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i></button>
+            <button type="button" class="md-chip md-chip-x" data-action="mdbRemove" aria-label="Remove {{name}} from {{../label}}" data-tooltip="Remove"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </span>
+        </li>
+        {{else}}
+        <li class="md-empty md-b-empty">{{empty}}</li>
+        {{/each}}
+        {{/if}}
+      </ol>
+    </section>
+    {{/each}}
+  </section>
+  {{/each}}
+</div>

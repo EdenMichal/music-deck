@@ -1,9 +1,11 @@
 /* Music Deck Playlists tab: "The Booth at Night" (see DESIGN.md at the repo root).
    Everything is scoped to the deck view, so the classic view keeps core's look. */
 
-/* Tokens. The scene editor, the players' banner and their Table-play note sit outside the tab, so they get them too. */
+/* Tokens. The scene editor, the players' banner, their Table-play note and the Builder sit outside the tab, so they
+   get them too. */
 .music-deck-tab.md-deck-view,
 .music-deck-tab .md-back,
+#music-deck-builder,
 .md-scene-editor,
 #md-sound-banner,
 .md-table-note {
@@ -533,3 +535,137 @@
 .md-deck-view .md-scene-level-pct { color: var(--md-text-2); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
 .music-deck-tab.md-deck-view .md-scene-level input[type=range] { --md-fill: 0%; --range-track-color: linear-gradient(90deg, var(--md-muted), var(--md-muted) var(--md-fill), var(--md-line) var(--md-fill)); }
 .music-deck-tab.md-deck-view .md-scene-group.on .md-scene-level input[type=range] { --range-track-color: linear-gradient(90deg, var(--md-amb), var(--md-amb) var(--md-fill), var(--md-line) var(--md-fill)); }
+
+/* The Builder: a drawer docked on the canvas side of the sidebar, where the GM fills the lists from the Library.
+   It floats over the canvas, so it takes the banner's float shadow; inside it is flat like the tab. Its handle stays
+   on the sidebar's edge while the Music Deck tab shows, open or not. */
+#music-deck-builder {
+  --md-b-width: 860px;
+  --md-b-edge: 26px;
+  position: absolute;
+  top: 0;
+  right: 100%;
+  z-index: 1;
+  width: var(--md-b-width);
+  height: 100%;
+  max-height: 100%;
+  display: grid;
+  grid-template-columns: var(--md-b-edge) 6px minmax(200px, 34%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "handle grip lib-head lists"
+    "handle grip lib-list lists"
+    "handle grip foot foot";
+  background: var(--md-bg);
+  color: var(--md-text);
+  font-family: var(--font-body), Signika, sans-serif;
+  font-size: var(--md-fs-body);
+  border: 1px solid var(--md-line);
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .45);
+  pointer-events: all;
+  scrollbar-color: var(--md-line) transparent;
+}
+#music-deck-builder.md-b-hidden { display: none; }
+#music-deck-builder [hidden] { display: none !important; }
+#music-deck-builder button { font: inherit; color: inherit; line-height: 1.2; }
+#music-deck-builder :is(button, input, [tabindex]):focus-visible { outline: 2px solid var(--md-accent); outline-offset: 1px; box-shadow: none; }
+#music-deck-builder input::placeholder { color: var(--md-muted); opacity: 1; }
+/* Closed: only the handle, as tall as its label, so the canvas under it stays usable. */
+#music-deck-builder.collapsed { width: var(--md-b-edge); height: auto; grid-template-columns: var(--md-b-edge); grid-template-rows: auto; grid-template-areas: "handle"; background: none; border: none; box-shadow: none; }
+#music-deck-builder.collapsed > :not([data-application-part=handle]) { display: none; }
+
+#music-deck-builder > [data-application-part=handle] { display: contents; }
+#music-deck-builder > [data-application-part=library] { grid-area: lib-head; padding: 10px 10px 4px; }
+#music-deck-builder > [data-application-part=libraryList] { grid-area: lib-list; min-height: 0; overflow-y: auto; padding: 0 6px 8px 10px; }
+#music-deck-builder > [data-application-part=lists] { grid-area: lists; min-height: 0; min-width: 0; container-type: inline-size; border-left: 1px solid var(--md-line); }
+#music-deck-builder > [data-application-part=foot] { grid-area: foot; }
+
+/* The handle: a vertical tab with its name, on the canvas side. Closed, it sits alone on the sidebar's edge. */
+#music-deck-builder .md-b-handle { grid-area: handle; display: flex; flex-direction: column; align-items: center; gap: 8px; width: var(--md-b-edge); height: 100%; min-height: 0; margin: 0; padding: 10px 0; border: none; border-right: 1px solid var(--md-line); border-radius: 8px 0 0 8px; background: var(--md-panel); color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 600; cursor: pointer; }
+#music-deck-builder .md-b-handle:hover { color: var(--md-text); background: var(--md-line); }
+#music-deck-builder .md-b-handle i { font-size: 10px; }
+#music-deck-builder .md-b-handle-label { writing-mode: vertical-rl; rotate: 180deg; letter-spacing: .04em; white-space: nowrap; }
+#music-deck-builder.collapsed .md-b-handle { height: auto; border: 1px solid var(--md-line); border-right: none; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); }
+/* The resize grip between the handle and the Library: a hairline that lights on hover, drag or focus. */
+#music-deck-builder .md-b-grip { grid-area: grip; position: relative; cursor: col-resize; touch-action: none; }
+#music-deck-builder .md-b-grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; border-radius: 1px; background: transparent; transition: background-color .12s ease; }
+#music-deck-builder .md-b-grip:is(:hover, :focus-visible)::after { background: var(--md-muted); }
+#music-deck-builder .md-b-grip:focus-visible { outline-offset: -2px; }
+
+/* Headings: the Library and each group of lists. */
+#music-deck-builder .md-b-title { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; padding: 0; border: none; font-family: inherit; text-transform: none; letter-spacing: 0; font-size: var(--md-fs-title); font-weight: 600; line-height: 1.25; color: var(--md-text); }
+#music-deck-builder .md-b-title > i { color: var(--md-text-2); font-size: 12px; }
+#music-deck-builder .md-b-battle-icon { color: var(--md-danger) !important; }
+#music-deck-builder .md-key.battle { color: var(--md-danger); }
+
+/* The Library pane: the tab's Library, with an Add menu on each row and every row draggable. */
+#music-deck-builder .md-lib-list { list-style: none; margin: 0; padding: 0; }
+#music-deck-builder .md-lib[draggable=true], #music-deck-builder .md-lib-folder[draggable=true] { cursor: grab; }
+#music-deck-builder .md-lib .md-chip, #music-deck-builder .md-lib-folder .md-chip { display: inline-flex; align-items: center; gap: 4px; }
+
+/* The lists. Wide: all six side by side, each deck's two queues under its name. Medium: three columns, each deck's
+   queues stacked. Narrow: one column that scrolls. */
+#music-deck-builder .md-b-lists { height: 100%; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 10px; overflow: hidden; }
+#music-deck-builder .md-b-group { display: grid; grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px; min-width: 0; min-height: 0; }
+#music-deck-builder .md-b-group-title { margin: 0; }
+#music-deck-builder .md-b-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--md-line); border-radius: 8px; }
+#music-deck-builder .md-b-list.is-tense { box-shadow: inset 2px 0 0 var(--md-tense); }
+#music-deck-builder .md-b-list.is-target { border-color: var(--md-accent); border-style: dashed; }
+#music-deck-builder .md-b-list-head { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 4px 3px 8px; border-bottom: 1px solid var(--md-line); }
+#music-deck-builder .md-b-list-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--md-fs-meta); font-weight: 600; color: var(--md-text); }
+#music-deck-builder .md-b-list-name i { width: 14px; text-align: center; color: var(--md-text-2); font-size: 11px; }
+#music-deck-builder .md-b-list.is-tense .md-b-list-name i { color: var(--md-tense); }
+#music-deck-builder .md-b-list[data-list=battle] .md-b-list-name i { color: var(--md-danger); }
+#music-deck-builder .md-b-list-head .md-q-count { font-size: var(--md-fs-meta); }
+#music-deck-builder .md-b-list-head .md-q-now, #music-deck-builder .md-b-tag { flex: none; }
+#music-deck-builder .md-b-tag { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text); box-shadow: inset 0 0 0 1px var(--md-muted); }
+#music-deck-builder .md-b-tag i { font-size: 8px; color: var(--md-danger); }
+#music-deck-builder .md-b-clear { margin-left: auto; width: 24px; height: 24px; font-size: 11px; color: var(--md-muted); }
+#music-deck-builder .md-b-rows { flex: 1 1 auto; min-height: 56px; overflow-y: auto; padding: 4px; outline-offset: -2px; }
+#music-deck-builder .md-b-rows .md-empty { padding: 8px 4px; }
+#music-deck-builder .md-b-act:hover { color: var(--md-text); }
+#music-deck-builder .md-b-paused { margin-left: 7px; padding: 0 5px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text-2); box-shadow: inset 0 0 0 1px var(--md-muted); vertical-align: 1px; }
+/* The Battle deck and the Combat playlist: a playing row in the Battle deck's red, with its speaker icon. */
+#music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing { background: rgba(245, 98, 95, .18); }
+#music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing :is(.md-name, .md-num) { color: var(--md-danger); }
+#music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, #3d2b2c 10px); }
+
+/* While dragging: the line where it will land, in amber, and the hint says in words what the drop does. */
+#music-deck-builder .md-b-row.drop-before::before { content: ""; position: absolute; left: 4px; right: 4px; top: -2px; height: 3px; border-radius: 2px; background: var(--md-accent); pointer-events: none; }
+#music-deck-builder .md-b-rows.drop-end::after { content: ""; display: block; height: 3px; margin: 2px 4px; border-radius: 2px; background: var(--md-accent); }
+#music-deck-builder .dragging { opacity: .4; }
+#music-deck-builder.is-dragging .md-hover, #music-deck-builder.is-dragging .md-lib-add { display: none; }
+
+@container (min-width: 900px) {
+  #music-deck-builder .md-b-group { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); column-gap: 6px; }
+  #music-deck-builder .md-b-group-title { grid-column: 1 / -1; }
+}
+@container (max-width: 459px) {
+  #music-deck-builder .md-b-lists { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  #music-deck-builder .md-b-group { grid-template-rows: auto; }
+  #music-deck-builder .md-b-rows { max-height: 260px; }
+}
+
+/* The foot: the drag hint, and the undo strip the tab has. */
+#music-deck-builder .md-b-foot { padding: 6px 10px; border-top: 1px solid var(--md-line); }
+#music-deck-builder .md-b-hint { display: flex; align-items: center; gap: 7px; margin: 0; min-height: 24px; font-size: var(--md-fs-meta); color: var(--md-muted); }
+#music-deck-builder .md-b-hint i { font-size: 11px; }
+#music-deck-builder.is-dragging .md-b-hint { color: var(--md-text); font-weight: 600; }
+#music-deck-builder.is-dragging .md-b-hint i { color: var(--md-accent); }
+#music-deck-builder .md-b-foot .md-undo { margin: 4px 0 0; padding: 4px 0 0; border-bottom: none; border-top: 1px solid var(--md-line); }
+
+/* The Add and Move or copy menus. */
+#music-deck-builder .md-b-menu { position: absolute; z-index: 5; min-width: 210px; max-height: 60vh; overflow-y: auto; padding: 4px; border: 1px solid var(--md-line); border-radius: 6px; background: var(--md-panel); box-shadow: 0 4px 16px rgba(0, 0, 0, .45); }
+#music-deck-builder .md-b-menu-head { padding: 6px 8px 3px; font-size: var(--md-fs-label); font-weight: 600; letter-spacing: .02em; color: var(--md-muted); }
+#music-deck-builder .md-b-menu [role=menuitem] { display: flex; align-items: center; gap: 8px; width: 100%; height: auto; min-height: 28px; padding: 4px 8px; border: none; border-radius: 5px; background: none; text-align: left; font-size: var(--md-fs-body); cursor: pointer; white-space: nowrap; }
+#music-deck-builder .md-b-menu [role=menuitem]:is(:hover, :focus) { background: var(--md-line); }
+#music-deck-builder .md-b-menu [role=menuitem] i { width: 14px; text-align: center; color: var(--md-text-2); }
+
+/* The tab's Builder link sits between the other two. */
+.md-deck-view .md-foot-links { gap: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #music-deck-builder *, #music-deck-builder *::after { transition: none !important; animation: none !important; }
+}

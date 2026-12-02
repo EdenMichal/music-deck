@@ -11,7 +11,7 @@ import * as decks from "../decks";
 import { followsFolder, generalSource, setGeneralSource } from "../general";
 import * as layers from "../layers";
 import { addToBattle, battleIsDefault, battleSource, endBattle, inBattle, reloadBattle, setBattleSource, startBattle } from "../combat";
-import { libraryScannedAt, loadDuration, scanLibrary, togglePreview } from "../library";
+import { libraryScannedAt, scanLibrary, togglePreview } from "../library";
 import { defaultSource, tracksFor } from "../library-sources";
 import { MIX_HOOK, MODULE_ID, channelOf, getMix } from "../live-gain";
 import * as mixer from "../mixer";
@@ -19,13 +19,15 @@ import { HEARING_HOOK, setPlayMode, type PlayMode } from "../players";
 import * as scenes from "../scenes";
 import { setTension } from "../tension";
 import type { TensionLevel } from "../tension-level";
-import { HISTORY_HOOK, History } from "../history";
+import { HISTORY_HOOK } from "../history";
+import { activeGMOnly, history, historyContext, loadVisibleDurations, undoOrRedoStep } from "./shared";
+import { BUILDER_HOOK, builderOpen, toggleBuilder } from "./builder";
 import { editScene } from "./scene-editor";
 import { openTrackEditor } from "./track-editor";
 import { getSheet } from "../cue-sheets";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
-  GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, formatTime, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
+  GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
   positionStatus, queueCurrent, seekFraction, seekState, stepSeek, type UiState, type View,
 } from "./view-model";
 
@@ -135,6 +137,7 @@ export function createTabClass(Base: any) {
         mdClassic: act((app) => app.setClassic(true)),
         mdDeckView: act((app) => app.setClassic(false)),
         mdPopout: act((app) => app.renderPopout()),
+        mdBuilder: act(() => toggleBuilder()),
         mdPairDeck: act(() => askForCode()),
         mdPlayMode: act((_app, t) => setPlayMode(t.dataset.mode as PlayMode)),
         mdDeckMode: act((_app, t) => toggleDeckMode(deckOf(t), t.dataset.mode!)),
@@ -154,6 +157,7 @@ export function createTabClass(Base: any) {
     #linkHook?: number;
     #hearingHook?: number;
     #historyHook?: number;
+    #builderHook?: number;
     #undoHadFocus = false;
     #cueHooks: [string, number][] = [];
     #ticker?: ReturnType<typeof setInterval>;
@@ -205,7 +209,7 @@ export function createTabClass(Base: any) {
           case "sfx": return sfxContext();
           case "library": return libraryContext(this.ui);
           case "libraryList": return libraryListContext(this.ui);
-          case "footer": return { popout: this.isPopout, ...historyContext() };
+          case "footer": return { popout: this.isPopout, builder: builderOpen(), ...historyContext() };
         }
       })();
       return Object.assign(context, part, { hidden: viewOf ? viewOf !== this.ui.view || !!savedFolds().view : false });
@@ -217,6 +221,13 @@ export function createTabClass(Base: any) {
       this.#linkHook = Hooks.on(LINK_HOOK, () => this.deckView && this.render({ parts: ["now"] }));
       this.#hearingHook = Hooks.on(HEARING_HOOK, () => this.deckView && this.render({ parts: ["now"] }));
       this.#historyHook = Hooks.on(HISTORY_HOOK, () => this.deckView && this.render({ parts: ["footer"] }));
+      // In place, so the link keeps focus when it was the one pressed.
+      this.#builderHook = Hooks.on(BUILDER_HOOK, (open: boolean) => {
+        const link = this.element?.querySelector(".md-builder-link");
+        link?.setAttribute("aria-expanded", String(open));
+        const text = link?.querySelector(".md-builder-text");
+        if (text) text.textContent = open ? "Close Builder" : "Open Builder";
+      });
       // ⌘Z / Ctrl+Z (and ⇧ for redo) while focus is in the tab. Stops here so Foundry's canvas undo doesn't also run.
       this.element.addEventListener("keydown", (e: KeyboardEvent) => {
         if (!this.deckView || !(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
@@ -252,6 +263,7 @@ export function createTabClass(Base: any) {
       Hooks.off(LINK_HOOK, this.#linkHook);
       Hooks.off(HEARING_HOOK, this.#hearingHook);
       Hooks.off(HISTORY_HOOK, this.#historyHook);
+      Hooks.off(BUILDER_HOOK, this.#builderHook);
       for (const [h, id] of this.#cueHooks) Hooks.off(h, id);
       this.#cueHooks = [];
       clearInterval(this.#ticker);
@@ -292,7 +304,7 @@ export function createTabClass(Base: any) {
         const owner = document.activeElement;
         if (!owner || owner === document.body || el.contains(owner)) undoBtn.focus({ preventScroll: true });
       }
-      this.loadVisibleDurations(el);
+      loadVisibleDurations(el);
       this.syncLive();
       // A render replaces the bar you were stepping with the arrow keys; keep the keys on it.
       if (this.#barFocus && (!document.activeElement || document.activeElement === document.body)) {
@@ -567,17 +579,6 @@ export function createTabClass(Base: any) {
       });
     }
 
-    /** Fetch durations for the library rows on screen, then fill them in without a re-render. */
-    loadVisibleDurations(el: HTMLElement) {
-      for (const row of el.querySelectorAll<HTMLElement>(".md-lib[data-path]")) {
-        const cell = row.querySelector(".md-dur");
-        if (!cell || cell.textContent) continue;
-        loadDuration(row.dataset.path!).then(d => {
-          if (d !== undefined) cell.textContent = formatTime(d);
-        });
-      }
-    }
-
     /** Update the fader, levels and progress in place: called on every mix change and once a second. */
     syncLive() {
       const el: HTMLElement | undefined = this.element;
@@ -753,9 +754,6 @@ async function removeSound(app: unknown, target: HTMLElement): Promise<void> {
 /** Set by a remove, undo or redo: the tab whose Undo (or else Redo) should take focus over the next renders, if nothing else has it. */
 let focusUndoIn: { app: unknown; until: number } | undefined;
 
-/** This browser's undo history for removes. Every open Music Deck tab (sidebar and big mixer) shares it. */
-const history = new History(25, () => Hooks.callAll(HISTORY_HOOK));
-
 /**
  * Remove a sound from a deck queue, the ambient layers or the SFX pads, so Undo can put it back: same id
  * (sound scenes and Stream Deck keys keep pointing at it), same place in the list, and silent.
@@ -791,21 +789,9 @@ function keepFocus(app: unknown): void {
 }
 
 async function undoOrRedo(app: unknown, which: "undo" | "redo"): Promise<void> {
-  const step = which === "undo" ? history.nextUndo : history.nextRedo;
-  if (!step) return;
+  if (!(which === "undo" ? history.nextUndo : history.nextRedo)) return;
   keepFocus(app);
-  const ok = await history[which]();
-  if (!ok) ui.notifications.warn(`Music Deck couldn't ${which} removing ${step.label}.`);
-}
-
-function historyContext() {
-  const undo = history.nextUndo, redo = history.nextRedo;
-  return {
-    history: !!(undo || redo),
-    undoLabel: undo && `Removed ${undo.label}`,
-    redoLabel: redo && `Removed ${redo.label}`,
-    lastLabel: undo ? `Removed ${undo.label}` : redo ? `Put back ${redo.label}` : "",
-  };
+  await undoOrRedoStep(which);
 }
 
 /** "Edit cues…", for any row or card that knows its sound or path. */
@@ -887,16 +873,6 @@ function sceneMenu() {
       },
     },
   ];
-}
-
-/**
- * Scores are a world setting that only the active GM writes (score-deck.ts). Another GM is told so, plainly, before
- * anything is asked of them. True on the active GM's client.
- */
-function activeGMOnly(what: string): boolean {
-  if (game.users.activeGM?.isSelf) return true;
-  ui.notifications.warn(`Music Deck: only the active GM can ${what}.`);
-  return false;
 }
 
 /** Ask for a name, then keep a deck's Calm and Tense queues as a new Score. */
