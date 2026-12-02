@@ -9,7 +9,7 @@ import type { ChannelId } from "./crossfader";
 import { nodeFor, tracksFor } from "./library-sources";
 import { MODULE_ID } from "./live-gain";
 import { measureLater } from "./match";
-import { oneAtATime, rememberLayer, reviveScenesOf } from "./scenes";
+import { HELD_FLAG, oneAtATime, rememberLayer, reviveScenesOf, waitsForLevel } from "./scenes";
 import { getSheet } from "./cue-sheets";
 import { cueLabel, findCue } from "./cues";
 
@@ -35,7 +35,9 @@ export async function addToChannel(
 
 /**
  * Turn a layer on or off. A scene's layer is remembered that way by its scene, for the next time you play it.
- * Runs in turn with scene commands (see oneAtATime), so it acts on the layers as they are after them.
+ * A layer waiting for another tension level is the exception: it plays (or stops) by hand until the next level
+ * change, and its scene doesn't remember it. Runs in turn with scene commands (see oneAtATime), so it acts on the
+ * layers as they are after them.
  */
 export function toggleLayer(soundId: string): Promise<void> {
   return oneAtATime(async () => {
@@ -44,8 +46,9 @@ export function toggleLayer(soundId: string): Promise<void> {
     if (!sound) return;
     const on = !sound.playing;
     if (on) reviveScenesOf([soundId], p);
+    const byHand = waitsForLevel(soundId, p);
     await (on ? p.playSound(sound) : p.stopSound(sound));
-    await rememberLayer(soundId, on);
+    if (!byHand) await rememberLayer(soundId, on);
   });
 }
 
@@ -65,7 +68,11 @@ async function pauseOrResumeAmbient(): Promise<void> {
   if (!p) return;
   const on = p.sounds.filter((s: any) => s.playing).map((s: any) => s.id);
   if (on.length) {
-    await p.update({ playing: false, [`flags.${MODULE_ID}.resume`]: on, sounds: on.map((_id: string) => ({ _id, playing: false })) });
+    // Every scene goes quiet, so none is held at this tension level any more.
+    await p.update({
+      playing: false, [`flags.${MODULE_ID}.resume`]: on, [`flags.${MODULE_ID}.${HELD_FLAG}`]: [],
+      sounds: on.map((_id: string) => ({ _id, playing: false })),
+    });
     return;
   }
   const resume: string[] = (p.getFlag(MODULE_ID, "resume") ?? []).filter((id: string) => p.sounds.has(id));

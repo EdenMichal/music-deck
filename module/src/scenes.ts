@@ -12,6 +12,7 @@
 import { playlistFor, queueOf } from "./channels";
 import { layerOwners, revivedSceneVols } from "./crossfader";
 import { MODULE_ID, getMix, setMix } from "./live-gain";
+import { normalizeAt, playsAt, readTension, type TensionLevel, type TensionState } from "./tension-level";
 
 export interface SceneLayer {
   /** Ambient layer (PlaylistSound) id. */
@@ -23,6 +24,8 @@ export interface SceneLayer {
   volume?: number;
   /** Turned off in this scene (v2.31): recalling the scene leaves it off until you turn it on again. */
   off?: boolean;
+  /** The tension levels it plays at (tension-level.ts). Missing means every level, so older scenes play as before. */
+  at?: TensionLevel[];
 }
 
 export interface SoundScene {
@@ -32,6 +35,15 @@ export interface SoundScene {
 }
 
 const FLAG = "scenes";
+/** The table's tension level, `{ level, back }`, beside the scenes (tension-level.ts). */
+const TENSION = "tension";
+/**
+ * Scenes that are on but have no layer at the current tension level, so nothing of theirs plays. They still count
+ * as playing (their keys stay lit), and the next level change brings their layers back.
+ */
+export const HELD_FLAG = "heldScenes";
+/** Called with (level, previous) on the active GM's client after the tension level changes. */
+export const TENSION_HOOK = "musicDeck.tension";
 /** Flag on a General layer that follows the General folder (general.ts), so syncing can add and remove it. */
 export const GENERAL_FLAG = "general";
 export const SCENE_FADE_MS = 2000;
@@ -41,21 +53,32 @@ const LEVEL_EPSILON = 0.005;
 /** A level as Foundry will store it on the layer. */
 export const roundLevel = (volume: number) => Math.round(volume * 100) / 100;
 
+/** A layer as stored: its id, and `off` and `at` only when they say something. */
+const stored = ({ id, off, at }: SceneLayer): SceneLayer => {
+  const levels = normalizeAt(at);
+  return { id, ...(off ? { off: true } : {}), ...(levels ? { at: levels } : {}) };
+};
+
 /** Scenes saved before v2.14 listed layer ids only. */
 export function normalizeScene(raw: any): SoundScene {
   return {
     id: String(raw.id),
     name: String(raw.name ?? "Scene"),
-    layers: (raw.layers ?? []).map((l: any) => (typeof l === "string" ? { id: l } : { id: String(l.id), volume: l.volume, ...(l.off ? { off: true } : {}) })),
+    layers: (raw.layers ?? []).map((l: any) => {
+      if (typeof l === "string") return { id: l };
+      const at = normalizeAt(l.at);
+      return { id: String(l.id), volume: l.volume, ...(l.off ? { off: true } : {}), ...(at ? { at } : {}) };
+    }),
   };
 }
 
 /**
  * What to change so exactly the scene's layers play at its levels. `volumes` holds every existing layer's
- * current volume; layers the scene names that no longer exist are ignored.
+ * current volume; layers the scene names that no longer exist are ignored, and so are layers that wait for another
+ * tension `level`.
  */
-export function recallPlan(scene: readonly SceneLayer[], playing: readonly string[], volumes: Readonly<Record<string, number>>) {
-  const target = scene.filter(l => l.id in volumes);
+export function recallPlan(scene: readonly SceneLayer[], playing: readonly string[], volumes: Readonly<Record<string, number>>, level?: TensionLevel) {
+  const target = scene.filter(l => l.id in volumes && playsAt(l.at, level));
   const ids = new Set(target.map(l => l.id));
   return {
     start: target.filter(l => !playing.includes(l.id)).map(l => l.id),
@@ -85,8 +108,43 @@ export function groupLayers(scenes: readonly SoundScene[], layerIds: readonly st
   };
 }
 
-/** The layers a scene plays when you recall it: all of its own but the ones you turned off in it. */
-export const layersOn = (scene: SoundScene): SceneLayer[] => scene.layers.filter(l => !l.off);
+/**
+ * The layers a scene plays when you recall it: all of its own but the ones you turned off in it and, given a tension
+ * `level`, the ones waiting for another level.
+ */
+export const layersOn = (scene: SoundScene, level?: TensionLevel): SceneLayer[] =>
+  scene.layers.filter(l => !l.off && playsAt(l.at, level));
+
+/**
+ * The scenes among `onIds` that are on with nothing of theirs at this level: they have layers that aren't off, and
+ * every one waits for another level. They count as playing until they're turned off (see HELD_FLAG).
+ */
+export function heldScenes(scenes: readonly SoundScene[], onIds: readonly string[], volumes: Readonly<Record<string, number>>, level: TensionLevel): string[] {
+  return scenes
+    .filter(s => onIds.includes(s.id))
+    .filter(s => {
+      const own = layersOn(s).filter(l => l.id in volumes);
+      return own.length > 0 && !own.some(l => playsAt(l.at, level));
+    })
+    .map(s => s.id);
+}
+
+/**
+ * The tension level changed: every scene that's playing (or held) plays its layers at the new level. Layers that
+ * wait for another level fade out, a layer turned on by hand while it waited included; General layers are left as
+ * they are. `held`: the scenes on at the new level with none of their layers playing.
+ */
+export function levelPlan(
+  scenes: readonly SoundScene[], playing: readonly string[], volumes: Readonly<Record<string, number>>, level: TensionLevel,
+  held: readonly string[] = [],
+) {
+  const on = scenesPlaying(scenes, playing, held);
+  const owner = owners(scenes);
+  const seen = new Set<string>();
+  const target = scenes.filter(s => on.includes(s.id)).flatMap(s => layersOn(s, level)).filter(l => !seen.has(l.id) && !!seen.add(l.id));
+  const theirs = playing.filter(id => on.includes(owner.get(id)!));
+  return { ...recallPlan(target, theirs, volumes, level), held: heldScenes(scenes, on, volumes, level) };
+}
 
 /**
  * A scene layer turned on or off: its scene remembers it, so recalling the scene brings back that mix.
@@ -97,7 +155,12 @@ export function remember(scenes: SoundScene[], layerId: string, on: boolean): So
   if (!owner) return scenes;
   return scenes.map(s => (s.id !== owner ? s : {
     ...s,
-    layers: s.layers.map(l => (l.id !== layerId ? l : on ? { id: l.id, ...(l.volume === undefined ? {} : { volume: l.volume }) } : { ...l, off: true })),
+    layers: s.layers.map(l => {
+      if (l.id !== layerId) return l;
+      if (!on) return { ...l, off: true };
+      const { off: _off, ...rest } = l;
+      return rest;
+    }),
   }));
 }
 
@@ -109,20 +172,21 @@ export function sceneLayers(scenes: readonly SoundScene[], ids: readonly string[
 
 /**
  * The scene that's on: the one that owns every scene layer playing, even if some of its own are stopped.
- * General layers (in no scene) play alongside any scene, so they don't count.
+ * General layers (in no scene) play alongside any scene, so they don't count. `held`: scenes on with nothing at the
+ * current tension level (HELD_FLAG).
  */
-export function sceneForPlaying(scenes: readonly SoundScene[], playing: readonly string[]): string | null {
-  const inScenes = sceneLayers(scenes, playing);
-  if (!inScenes.length) return null;
-  const owner = owners(scenes);
-  const scene = owner.get(inScenes[0]);
-  return scene && inScenes.every(id => owner.get(id) === scene) ? scene : null;
+export function sceneForPlaying(scenes: readonly SoundScene[], playing: readonly string[], held: readonly string[] = []): string | null {
+  const on = scenesPlaying(scenes, playing, held);
+  return on.length === 1 ? on[0] : null;
 }
 
-/** Every scene with at least one of its own layers playing, in the scenes' order. Scenes can stack (v2.33). */
-export function scenesPlaying(scenes: readonly SoundScene[], playing: readonly string[]): string[] {
+/**
+ * Every scene with at least one of its own layers playing, in the scenes' order. Scenes can stack (v2.33). A scene
+ * in `held` counts too: it's on, waiting for a level it has layers at.
+ */
+export function scenesPlaying(scenes: readonly SoundScene[], playing: readonly string[], held: readonly string[] = []): string[] {
   const owner = owners(scenes);
-  const on = new Set(playing.map(id => owner.get(id)).filter(Boolean));
+  const on = new Set([...playing.map(id => owner.get(id)).filter(Boolean), ...held]);
   return scenes.filter(s => on.has(s.id)).map(s => s.id);
 }
 
@@ -131,13 +195,16 @@ export function scenesPlaying(scenes: readonly SoundScene[], playing: readonly s
  * A scene that's on fades just its own layers out; one that's off fades its layers in at their levels, leaving
  * every other scene and General as they are. `null` when the scene doesn't exist.
  */
-export function stackPlan(sceneId: string, scenes: readonly SoundScene[], playing: readonly string[], volumes: Readonly<Record<string, number>>) {
+export function stackPlan(
+  sceneId: string, scenes: readonly SoundScene[], playing: readonly string[], volumes: Readonly<Record<string, number>>,
+  level?: TensionLevel, held: readonly string[] = [],
+) {
   const scene = scenes.find(s => s.id === sceneId);
   if (!scene) return null;
   const owner = owners(scenes);
   const mine = playing.filter(id => owner.get(id) === sceneId);
-  if (mine.length) return { start: [] as string[], stop: mine, levels: [] as { id: string; volume: number }[] };
-  const { start, levels } = recallPlan(layersOn(scene), [], volumes);
+  if (mine.length || held.includes(sceneId)) return { start: [] as string[], stop: mine, levels: [] as { id: string; volume: number }[] };
+  const { start, levels } = recallPlan(layersOn(scene, level), [], volumes, level);
   return { start, stop: [] as string[], levels };
 }
 
@@ -148,19 +215,22 @@ export function stackPlan(sceneId: string, scenes: readonly SoundScene[], playin
  * `sceneIds` are the scenes that still exist, in the key's order, and `off` whether this press fades them out.
  * Chosen scenes that no longer exist are skipped; `null` when none do.
  */
-export function comboPlan(chosen: readonly string[], scenes: readonly SoundScene[], playing: readonly string[], volumes: Readonly<Record<string, number>>) {
+export function comboPlan(
+  chosen: readonly string[], scenes: readonly SoundScene[], playing: readonly string[], volumes: Readonly<Record<string, number>>,
+  level?: TensionLevel, held: readonly string[] = [],
+) {
   const mine = [...new Set(chosen)].map(id => scenes.find(s => s.id === id)).filter((s): s is SoundScene => !!s);
   if (!mine.length) return null;
   const sceneIds = mine.map(s => s.id);
-  const on = scenesPlaying(scenes, playing);
+  const on = scenesPlaying(scenes, playing, held);
   if (on.length === sceneIds.length && sceneIds.every(id => on.includes(id))) {
     const owner = owners(scenes);
     return { sceneIds, off: true, start: [] as string[], stop: playing.filter(id => sceneIds.includes(owner.get(id)!)), levels: [] as { id: string; volume: number }[] };
   }
   // A layer two old scenes share is played once.
   const seen = new Set<string>();
-  const target = mine.flatMap(layersOn).filter(l => !seen.has(l.id) && !!seen.add(l.id));
-  return { sceneIds, off: false, ...recallPlan(target, playing, volumes) };
+  const target = mine.flatMap(s => layersOn(s, level)).filter(l => !seen.has(l.id) && !!seen.add(l.id));
+  return { sceneIds, off: false, ...recallPlan(target, playing, volumes, level) };
 }
 
 /**
@@ -266,6 +336,53 @@ export function scenesOf(p: any = ambient()): SoundScene[] {
   return (p?.getFlag(MODULE_ID, FLAG) ?? []).map(normalizeScene);
 }
 
+/** The table's tension level, and the level a battle goes back to. Calm until it's first set. */
+export function tensionOf(p: any = ambient()): TensionState {
+  return readTension(p?.getFlag(MODULE_ID, TENSION));
+}
+
+/** The scenes on with nothing at the current level (HELD_FLAG), leaving out any since deleted. */
+export function heldOf(p: any = ambient()): string[] {
+  const ids = new Set(scenesOf(p).map(s => s.id));
+  const held = p?.getFlag(MODULE_ID, HELD_FLAG);
+  return Array.isArray(held) ? held.filter((id: string) => ids.has(id)) : [];
+}
+
+/** The held scenes as they'll be after a command, as a flag to write with it; nothing when they don't change. */
+function heldChange(p: any, next: readonly string[]): Record<string, unknown> {
+  const now = heldOf(p);
+  return now.length === next.length && now.every(id => next.includes(id)) ? {} : { [HELD_FLAG]: [...next] };
+}
+
+/**
+ * True when this scene layer waits for another tension level. Its toggle or key then plays it by hand until the next
+ * level change, and its scene doesn't remember that (see rememberLayer).
+ */
+export function waitsForLevel(layerId: string, p: any = ambient()): boolean {
+  const layer = sceneOfLayer(layerId, p)?.layers.find(l => l.id === layerId);
+  return !!layer && !playsAt(layer.at, tensionOf(p).level);
+}
+
+/**
+ * Change the tension level: the stored level and every playing scene's layers, in one update, so they fade with the
+ * Ambient playlist's fade. `next` gets the level as it is when this command's turn comes (see oneAtATime). Fires
+ * TENSION_HOOK when the level itself changed.
+ */
+export function changeTension(next: (now: TensionState) => TensionState): Promise<void> {
+  return oneAtATime(async () => {
+    const p = ambient();
+    if (!p) return;
+    const before = tensionOf(p);
+    const after = next(before);
+    if (after.level === before.level && after.back === before.back) return;
+    const flag = { [TENSION]: { level: after.level, back: after.back } };
+    if (after.level === before.level) return void (await p.setFlag(MODULE_ID, TENSION, flag[TENSION]));
+    const plan = levelPlan(scenesOf(p), playingIds(p), volumesOf(p), after.level, heldOf(p));
+    await apply(p, plan, { ...flag, ...heldChange(p, plan.held) });
+    (globalThis as any).Hooks?.callAll(TENSION_HOOK, after.level, before.level);
+  });
+}
+
 /** The scene that owns a layer, if any. */
 export function sceneOfLayer(layerId: string, p: any = ambient()): SoundScene | undefined {
   return scenesOf(p).find(s => s.layers.some(l => l.id === layerId));
@@ -274,18 +391,18 @@ export function sceneOfLayer(layerId: string, p: any = ambient()): SoundScene | 
 /** The one scene that's on, or null when none is or several are stacked. */
 export function activeScene(): string | null {
   const p = ambient();
-  return p ? sceneForPlaying(scenesOf(p), playingIds(p)) : null;
+  return p ? sceneForPlaying(scenesOf(p), playingIds(p), heldOf(p)) : null;
 }
 
-/** Every scene that has a layer playing: more than one while scenes are stacked. */
+/** Every scene that has a layer playing (or is held at this level): more than one while scenes are stacked. */
 export function activeScenes(): string[] {
   const p = ambient();
-  return p ? scenesPlaying(scenesOf(p), playingIds(p)) : [];
+  return p ? scenesPlaying(scenesOf(p), playingIds(p), heldOf(p)) : [];
 }
 
-/** Scenes keep only their layers' ids: a layer's level is its own volume. */
+/** Scenes keep only their layers' ids, `off` and `at`: a layer's level is its own volume. */
 async function writeScenes(scenes: SoundScene[]): Promise<void> {
-  await ambient()?.setFlag(MODULE_ID, FLAG, scenes.map(s => ({ ...s, layers: s.layers.map(({ id, off }) => (off ? { id, off } : { id })) })));
+  await ambient()?.setFlag(MODULE_ID, FLAG, scenes.map(s => ({ ...s, layers: s.layers.map(stored) })));
 }
 
 /** A layer's data for its copy in another scene: same file, cue and level, silent, at the end of the list. */
@@ -332,13 +449,20 @@ export async function createScene(name: string, id: string = foundry.utils.rando
   return id;
 }
 
-/** Add the layers playing now to a scene, and remember its own layers as on or off as they are now. */
+/**
+ * Add the layers playing now to a scene, and remember its own layers as on or off as they are now. A layer waiting
+ * for another tension level keeps what it had: it isn't playing because of the level, not because it's off.
+ */
 export async function updateScene(id: string): Promise<void> {
   const playing = playingIds(ambient());
   await adoptLayers(id, playing);
   const all = scenesOf();
   const on = new Set(playing);
-  await writeScenes(all.map(s => (s.id !== id ? s : { ...s, layers: s.layers.map(l => (on.has(l.id) ? { id: l.id } : { id: l.id, off: true })) })));
+  const level = tensionOf().level;
+  await writeScenes(all.map(s => (s.id !== id ? s : {
+    ...s,
+    layers: s.layers.map(l => (!playsAt(l.at, level) ? l : { ...l, off: !on.has(l.id) })),
+  })));
 }
 
 /** A scene layer was turned on or off (its toggle or Ambient Layer key): its scene remembers that. */
@@ -358,7 +482,7 @@ export async function setScene(scene: SoundScene): Promise<void> {
   let all = scenesOf(p);
   if (!all.some(s => s.id === scene.id)) all = [...all, { id: scene.id, name: scene.name, layers: [] }];
   const ownId = await claim(p, all, scene.id, scene.layers.map(l => l.id));
-  const layers = scene.layers.map(l => ({ id: ownId.get(l.id) ?? l.id, volume: l.volume })).filter(l => p.sounds.has(l.id));
+  const layers = scene.layers.map(l => ({ id: ownId.get(l.id) ?? l.id, volume: l.volume, at: normalizeAt(l.at) })).filter(l => p.sounds.has(l.id));
   const keep = new Set(layers.map(l => l.id));
   const dropped = (all.find(s => s.id === scene.id)?.layers ?? []).map(l => l.id).filter(id => !keep.has(id) && p.sounds.has(id));
   const levels = layers.filter(l => l.volume !== undefined && Math.abs(p.sounds.get(l.id).volume - roundLevel(l.volume)) > LEVEL_EPSILON);
@@ -367,7 +491,7 @@ export async function setScene(scene: SoundScene): Promise<void> {
   // Moving a layer in takes it out of whichever scene listed it before (an unsorted layer has none).
   // A layer you turned off in the scene stays off.
   const wasOff = new Set((all.find(s => s.id === scene.id)?.layers ?? []).filter(l => l.off).map(l => l.id));
-  const next = { id: scene.id, name: scene.name.trim() || "Scene", layers: layers.map(({ id }) => (wasOff.has(id) ? { id, off: true } : { id })) };
+  const next = { id: scene.id, name: scene.name.trim() || "Scene", layers: layers.map(({ id, at }) => stored({ id, off: wasOff.has(id), at })) };
   const others = all.filter(s => s.id !== scene.id).map(s => ({ ...s, layers: s.layers.filter(l => !keep.has(l.id)) }));
   const order = all.map(s => s.id);
   await writeScenes([...others, next].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)));
@@ -401,7 +525,7 @@ export async function migrateScenes(): Promise<void> {
   const copyId = new Map(copies.map((c, i) => [`${c.sceneId}:${c.layerId}`, made[i]?.id as string | undefined]));
   await writeScenes(all.map(s => ({
     ...s,
-    layers: s.layers.map(l => ({ id: copyId.get(`${s.id}:${l.id}`) ?? l.id })).filter(l => p.sounds.has(l.id)),
+    layers: s.layers.map(l => stored({ ...l, id: copyId.get(`${s.id}:${l.id}`) ?? l.id })).filter(l => p.sounds.has(l.id)),
   })));
 }
 
@@ -431,10 +555,16 @@ export function recallScene(id: string): Promise<void> {
 export function playCombo(sceneIds: readonly string[]): Promise<void> {
   return oneAtATime(async () => {
     const p = ambient();
-    const plan = p && comboPlan(sceneIds, scenesOf(p), playingIds(p), volumesOf(p));
+    if (!p) return;
+    const all = scenesOf(p);
+    const { level } = tensionOf(p);
+    const held = heldOf(p);
+    const plan = comboPlan(sceneIds, all, playingIds(p), volumesOf(p), level, held);
     if (!plan) return;
     if (!plan.off) reviveScenes(plan.sceneIds);
-    await apply(p, plan);
+    // Every other scene stops, so only these can be held; fading them out lets them go.
+    const nextHeld = plan.off ? held.filter(id => !plan.sceneIds.includes(id)) : heldScenes(all, plan.sceneIds, volumesOf(p), level);
+    await apply(p, plan, heldChange(p, nextHeld));
   });
 }
 
@@ -475,20 +605,28 @@ async function settleAmbient(): Promise<void> {
 async function stack(id: string): Promise<void> {
   const p = ambient();
   if (!p) return;
-  const plan = stackPlan(id, scenesOf(p), playingIds(p), volumesOf(p));
+  const all = scenesOf(p);
+  const { level } = tensionOf(p);
+  const held = heldOf(p);
+  const wasOn = scenesPlaying(all, playingIds(p), held).includes(id);
+  const plan = stackPlan(id, all, playingIds(p), volumesOf(p), level, held);
   if (!plan) return;
   if (plan.start.length) reviveScenes([id]);
-  await apply(p, plan);
+  const nextHeld = wasOn ? held.filter(h => h !== id) : [...held, ...heldScenes(all, [id], volumesOf(p), level)];
+  await apply(p, plan, heldChange(p, nextHeld));
 }
 
 async function recall(id: string): Promise<void> {
   const p = ambient();
-  const scene = scenesOf(p).find(s => s.id === id);
+  const all = scenesOf(p);
+  const scene = all.find(s => s.id === id);
   if (!p || !scene) return;
   // Other scenes' layers fade out; General layers play alongside any scene, so they're left alone.
-  // Its layers you turned off in it stay off (and fade out if they're on).
+  // Its layers you turned off in it stay off (and fade out if they're on), and so do those waiting for another level.
+  const { level } = tensionOf(p);
   reviveScenes([id]);
-  await apply(p, recallPlan(layersOn(scene), sceneLayers(scenesOf(p), playingIds(p)), volumesOf(p)));
+  const plan = recallPlan(layersOn(scene, level), sceneLayers(all, playingIds(p)), volumesOf(p), level);
+  await apply(p, plan, heldChange(p, heldScenes(all, [id], volumesOf(p), level)));
 }
 
 /**
@@ -517,9 +655,19 @@ export function reviveScenesOf(layerIds: readonly string[], p: any = ambient()):
   if (starting.size) reviveScenes([...starting]);
 }
 
-/** Start, stop and re-level ambient layers in one update, so Foundry fades them together on every client. */
-async function apply(p: any, { start, stop, levels }: { start: string[]; stop: string[]; levels: { id: string; volume: number }[] }): Promise<void> {
-  if (!start.length && !stop.length && !levels.length) return;
+/**
+ * Start, stop and re-level ambient layers in one update, so Foundry fades them together on every client. `flags`:
+ * the module's flags to write with it (the held scenes, the tension level).
+ */
+async function apply(
+  p: any, { start, stop, levels }: { start: string[]; stop: string[]; levels: { id: string; volume: number }[] },
+  flags: Record<string, unknown> = {},
+): Promise<void> {
+  const flagged = Object.fromEntries(Object.entries(flags).map(([key, value]) => [`flags.${MODULE_ID}.${key}`, value]));
+  if (!start.length && !stop.length && !levels.length) {
+    if (Object.keys(flagged).length) await p.update(flagged);
+    return;
+  }
   const playing = playingIds(p);
   const level = new Map(levels.map(l => [l.id, l.volume]));
   const on = playing.length - stop.length + start.length;
@@ -533,6 +681,7 @@ async function apply(p: any, { start, stop, levels }: { start: string[]; stop: s
     playing: on > 0,
     // Going quiet remembers what was on, so a tap on the Ambient Dial brings it back.
     ...(on === 0 ? { [`flags.${MODULE_ID}.resume`]: playing } : {}),
+    ...flagged,
     sounds,
   });
 }
@@ -541,8 +690,10 @@ async function apply(p: any, { start, stop, levels }: { start: string[]; stop: s
 export async function moveLayer(layerId: string, toSceneId: string | null): Promise<void> {
   const all = scenesOf();
   if (toSceneId && !all.some(s => s.id === toSceneId)) return;
+  // It keeps the levels it plays at into its new scene.
+  const at = all.flatMap(s => s.layers).find(l => l.id === layerId)?.at;
   await writeScenes(all.map(s => {
     const layers = s.layers.filter(l => l.id !== layerId);
-    return s.id === toSceneId ? { ...s, layers: [...layers, { id: layerId }] } : { ...s, layers };
+    return s.id === toSceneId ? { ...s, layers: [...layers, { id: layerId, ...(at ? { at } : {}) }] } : { ...s, layers };
   }));
 }

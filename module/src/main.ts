@@ -21,6 +21,7 @@ import { holdSilencedSound, registerPlayerSettings, startPlayers } from "./playe
 import { startPreload } from "./preload";
 import { registerSceneSound, startSceneSound } from "./scene-sound";
 import * as scenes from "./scenes";
+import { TENSION_HOOK, setTension, tensionLevel } from "./tension";
 import { createTabClass, registerTabSettings } from "./ui/playlist-tab";
 import { openTrackEditor } from "./ui/track-editor";
 
@@ -94,6 +95,8 @@ Hooks.once("ready", async () => {
   game.modules.get(MODULE_ID).api = { getMix, setMix, readGains, ...mixer, decks, layers, scenes,
     cues: { getSheet, saveSheet, removeSheet, goToCue: decks.goToCue, openEditor: openTrackEditor, loadClips: clipsFor },
     nextPhase: decks.nextPhase,
+    // The table's tension level; TENSION_HOOK is called with (level, previous) when it changes.
+    tension: { get: tensionLevel, set: setTension, hook: TENSION_HOOK },
     // What a Stream Deck key press does, and what the deck is shown (for macros and tests).
     deck: { run: runCommand, state: deckState } };
   if (game.users.activeGM?.isSelf) {

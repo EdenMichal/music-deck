@@ -5,6 +5,7 @@
 import { musicDeck, next } from "./decks";
 import { MODULE_ID } from "./live-gain";
 import { autofade, nudgeBattleVol, nudgeFader, nudgeMusicVol, toggleMute, togglePanic } from "./mixer";
+import { setTension } from "./tension";
 
 /** Music up/down: the Battle deck's level during combat (v2.39), else the Music level. */
 const nudgeMusic = (delta: number) => (musicDeck() === "battle" ? nudgeBattleVol(delta) : nudgeMusicVol(delta));
@@ -21,6 +22,9 @@ const BINDINGS: Record<string, { name: string; onDown: () => unknown; repeat?: b
   mute: { name: "Mute or unmute music", onDown: () => toggleMute() },
   panic: { name: "Panic: fade all Music Deck audio", onDown: () => togglePanic() },
   next: { name: "Next track on the deck you're hearing (the Battle deck during combat)", onDown: () => next(musicDeck()) },
+  tensionCalm: { name: "Tension: Calm", onDown: () => setTension("calm") },
+  tensionTense: { name: "Tension: Tense", onDown: () => setTension("tense") },
+  tensionBattle: { name: "Tension: Battle (brings in the Battle deck)", onDown: () => setTension("battle") },
 };
 
 export function registerKeybindings(): void {

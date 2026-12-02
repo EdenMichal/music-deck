@@ -11,6 +11,9 @@
  * the blend back starts when it ends. A track without roles plays exactly as before.
  *
  * The run (which A/B tracks to resume) is a flag on the Battle deck's playlist, so a reload mid-combat keeps it.
+ *
+ * Tension: a battle sets the table's level to Battle, and remembers the level before; the blend back restores it
+ * (tension-level.ts). Calm or Tense chosen during a battle ends it by hand with that level instead.
  */
 import { addToCombat, combatPlaylist, playlistFor, queueOf } from "./channels";
 import { battleOrder, recovery, toResume } from "./combat-pick";
@@ -23,6 +26,8 @@ import { cueFade, defaultWhen, getSheet } from "./cue-sheets";
 import { goToCue, playingCueOf } from "./cue-player";
 import { combatPlan, cueEnd } from "./cues";
 import { afterEnd, sortUpdates } from "./queue";
+import { changeTension, tensionOf } from "./scenes";
+import { battleBegins, battleEnds, recoverTension, type TensionLevel } from "./tension-level";
 
 const ENABLED = "combatCue";
 const SOURCE = "battleSource";
@@ -178,6 +183,8 @@ export async function startBattle({ pick, combat = false }: { pick?: string; com
   });
   battles++;
   await p.setFlag(MODULE_ID, RUN, { held, combat } satisfies Run);
+  // The ambience follows: layers that wait for Battle fade in as the deck does.
+  await changeTension(battleBegins);
   // It comes in at the starting level every time (30% unless set otherwise), whatever it was left at.
   mixer.setBattleVol((game.settings.get(MODULE_ID, START_VOL) as number) / 100);
   await decks.playTrack("battle", first);
@@ -196,10 +203,11 @@ async function onCombatStart(): Promise<void> {
 
 /**
  * Back to A/B by hand (the Battle deck's button): blend back now, without waiting for a victory cue. The deck
- * you're hearing always plays afterwards, even if it wasn't playing when the Battle deck came in.
+ * you're hearing always plays afterwards, even if it wasn't playing when the Battle deck came in. The tension level
+ * goes back to the one before the battle, or to `to` (Calm or Tense chosen during the battle).
  */
-export async function endBattle(): Promise<void> {
-  if (isActiveGM()) await fadeBack({ playHeard: true });
+export async function endBattle({ to }: { to?: Exclude<TensionLevel, "battle"> } = {}): Promise<void> {
+  if (isActiveGM()) await fadeBack({ playHeard: true, to });
 }
 
 async function onCombatEnd(): Promise<void> {
@@ -231,7 +239,7 @@ async function playVictory(): Promise<boolean> {
  * it's silent it stops. It keeps its queue; the next battle starts on the track after this one's. `playHeard`
  * (Back to A/B): also start the deck you're hearing if nothing was paused on it, so the music comes back.
  */
-async function fadeBack({ playHeard = false }: { playHeard?: boolean } = {}): Promise<void> {
+async function fadeBack({ playHeard = false, to }: { playHeard?: boolean; to?: Exclude<TensionLevel, "battle"> } = {}): Promise<void> {
   const run = runOf();
   clearTimeout(ending);
   ending = undefined;
@@ -239,6 +247,8 @@ async function fadeBack({ playHeard = false }: { playHeard?: boolean } = {}): Pr
   const p = playlistFor("battle");
   const playing = p?.sounds.find((s: any) => s.playing);
   await p?.update({ [`flags.${MODULE_ID}.-=${RUN}`]: null, ...(playing ? { [`flags.${MODULE_ID}.${LAST}`]: playing.id } : {}) });
+  // The ambience goes back with the music: to the level before the battle.
+  await changeTension(state => battleEnds(state, to));
   for (const h of toResume(run.held, getMix().fader)) {
     const sound = playlistFor(h.deck)?.sounds.get(h.sound);
     if (sound && !sound.playing) await decks.playTrack(h.deck, h.sound);
@@ -273,6 +283,10 @@ function recover(): void {
   const running = !!game.combats?.some((c: any) => c.started);
   const run = runOf();
   const action = recovery(run, running, getMix().battle);
+  // The tension level agrees with the Battle deck: Battle while a battle stays on, the level before once it's over.
+  // Blending back restores it by itself.
+  const tension = action === "back" ? null : recoverTension(tensionOf(), !!run);
+  if (tension) void changeTension(() => tension);
   if (action === "back") void fadeBack();
   // A reload during the blend in left it part way, with A and B still playing under it: finish it.
   else if (action === "in") void (async () => { if (!decks.isPlaying("battle")) await decks.play("battle"); await blendIn(run!.held); })();
