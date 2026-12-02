@@ -44,6 +44,10 @@
     "role": "tertiary",
     "displayName": "Battle Red"
    },
+   "battle-on": {
+    "role": "tertiary",
+    "displayName": "Battle On"
+   },
    "tense-gold": {
     "role": "tertiary",
     "displayName": "Tense Gold"
@@ -67,6 +71,10 @@
    "cover": {
     "role": "neutral",
     "displayName": "Cover"
+   },
+   "hover": {
+    "role": "neutral",
+    "displayName": "Hover"
    },
    "seam": {
     "role": "neutral",

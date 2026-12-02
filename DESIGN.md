@@ -8,6 +8,8 @@ colors:
   panel-light: "#ffffff40"
   cover: "#23222b"
   cover-light: "#e3e2da"
+  hover: "#23222b"
+  hover-light: "#cfccbf"
   seam: "#efe6d82e"
   seam-light: "#2222222e"
   field: "#302831"
@@ -39,6 +41,8 @@ colors:
   danger-red-light: "#a3222e"
   battle-red: "#f5625f"
   battle-red-light: "#9e2b1f"
+  battle-on: "#f5625f"
+  battle-on-light: "#eedfd4"
   tense-gold: "#f0c75e"
   tense-gold-light: "#6b5600"
   panic-block: "#690008cc"
@@ -205,23 +209,24 @@ These four are a set. In the dark theme they match the Stream Deck plugin's key 
 
 ### Status
 - **Danger Red** (`danger-red`, `--md-danger`): the Panic button at rest, a muted channel's name and icon, remove on hover, a field that won't take what was typed. 6.4 / 5.1 dark, 5.2 / 5.7 light. Always paired with an icon and a label, so it never relies on hue.
-- **Panic block** (`panic-block`): Panic while it's on, and its strip, are Foundry's own error notice: `--color-level-error-bg`, its border, and cream text (13.4:1 dark, 8.2:1 light). It reads like Foundry saying something is wrong, and it doesn't look like the Battle deck.
-- **Battle Red** (`battle-red`, `--md-battle`): the Battle deck's tile, bar, section box, queue and "＋⚔" chip, and the Library's battle mark. It is Danger Red in the dark theme and has its own token so it can move later. Battle and Panic share red on purpose and differ by treatment. Battle is a lamp like the decks, with the khanda icon. Panic is the error block, with the power icon.
+- **Panic block** (`panic-block`): Panic while it's on, and its strip, are Foundry's own error notice: `--color-level-error-bg`, its border, and cream text (13.4:1 dark, 8.2:1 light). It reads like Foundry saying something is wrong. It is the loudest thing on the tab: a full-width dark red strip with its words, in both themes.
+- **Battle Red** (`battle-red`, `--md-battle`): the Battle deck's tile, bar, section box, queue and "＋⚔" chip, and the Library's battle mark. It is Danger Red in the dark theme and has its own token so it can move later. Battle and Panic share red on purpose and differ by treatment. Battle is a lamp like the decks, with the khanda icon. Panic is the error block, with the power icon. In the dark theme a Battle control that is on (the Tension switch's Battle, the scene editor's B, the live Battle deck's tile and "On air" tag) is filled with Battle Red; there the bright red lamp and the deep red block are far apart (4.6 to 4.8:1). In the light theme Battle Red and the error block are both deep brick (1.2:1 apart), so a Battle control that is on is **Battle On** (`battle-on`, `--md-battle-fill`) instead: a pale rose (Battle Red at 10% in Foundry's cream) with a Battle Red rim, text and icon, never a solid brick fill. Its text and icon are 5.7:1 on it, its rim 5.2 / 4.8 on parchment and 5.7 / 5.4 on a panel, and it stands 7.0 to 7.2:1 from the Panic block, so light rose against dark red tells them apart.
 
 ### Tension
-- **Tense Gold** (`tense-gold`): Tense in the Tension switch and the scene editor's T, the deck card's Tense tag, and the Tense queue in the Music tab. 12.2 / 9.7 dark, 5.0 / 5.5 light. Battle uses Battle Red, as the Battle deck does, and Calm stays neutral (Readout Text). The current level is filled with Ink on Colour text (13.3:1 on Calm, 12.2:1 on Tense Gold and 6.4:1 on Battle Red in the dark theme; 11.4, 6.4 and 6.7 in the light one), and each part keeps its icon and word.
+- **Tense Gold** (`tense-gold`): Tense in the Tension switch and the scene editor's T, the deck card's Tense tag, and the Tense queue in the Music tab. 12.2 / 9.7 dark, 5.0 / 5.5 light. Battle uses Battle Red, as the Battle deck does, and Calm stays neutral (Readout Text). The current level is filled with Ink on Colour text (13.3:1 on Calm, 12.2:1 on Tense Gold and 6.4:1 on Battle Red in the dark theme; 11.4 and 6.4 on Calm and Tense Gold in the light one, where Battle takes Battle On instead, 5.7:1), and each part keeps its icon and word.
 
 ### Neutral
 All of these are Foundry's, or made from Foundry's.
 - **Night** (`night`) and **Parchment** (`parchment`): the tab has no background of its own. Foundry's sidebar shows through, its near-black at 90% in the dark theme and its parchment in the light one.
 - **Panel** (`panel`, `--md-panel`): Foundry's own row fill, `--sidebar-entry-hover-bg`, white at 10% dark and 25% light. Deck cards, pads, the segmented trough, the scene editor's rows, the track editor's waveform. It is translucent.
-- **Cover** (`cover`, `--md-cover`): the panel flattened onto the usual background, so it is opaque. Hovered and focused rows, playing rows (mixed with the deck's colour), the fade behind floating row actions, the Builder's menus, and the ring that cuts a badge from a chip.
+- **Cover** (`cover`, `--md-cover`): the panel flattened onto the usual background, so it is opaque. Playing rows (mixed with the deck's colour), the Builder's background and menus, and the ring that cuts a badge from a chip.
+- **Hover** (`hover`, `--md-hover`): a hovered or focused row, the fade behind its floating actions, and the open score. Opaque, so the actions can cover a long name. It is Cover in the dark theme. In the light one Cover sits barely off parchment, so Hover is a darker step (`#cfccbf`): 1.13:1 from parchment, 1.24:1 from a panel and from the Builder's Cover. Lamp Text is 9.9:1 on it, Readout Text 7.9, Chrome Text 4.6, Amber Line 4.8 and remove-on-hover Danger Red 4.6.
 - **Seam** (`seam`, `--md-line`): Lamp Text at 18%. Slider tracks, neutral chips, the selected segment, the toggle's off track, and hover on icon buttons and pads. The structural dividers (under the Now block, the tab bar, the footer, the Builder's parts) are Foundry's `--sidebar-separator`.
 - **Edge** (`edge`, `--md-edge`): Foundry's subtle text, for outlines a control needs to be seen by: the dashed Add, the link chip, cue chips, the toggle's ring, the Tension buttons. 5.7 / 4.5 dark, 5.2 / 5.7 light.
 - **Lamp Text** (`lamp-text`, `--md-text`): Foundry's primary text. Titles, names, values, slider caps. 15.9 / 12.7 dark, 11.1 / 12.2 light.
 - **Readout Text** (`readout-text`, `--md-text-2`): Foundry's secondary text. Secondary live readouts such as elapsed time, percents and durations. 13.3 / 10.5 dark, 8.8 / 9.7 light.
 - **Chrome Text** (`chrome-text`, `--md-muted`): labels, hints, empty states and resting tab text. In the dark theme it is Readout Text at 72% (7.1 / 6.2), because Foundry's subtle grey is only 4.5:1 on a panel. In the light theme it is Foundry's subtle text (5.2 / 5.7). Never for a value the GM reads mid-session.
-- **Ink on Colour** (`ink-on-colour`, `--md-ink`): text and icons on a channel, Battle or Tension fill. Foundry's darkest colour in the dark theme and its cream in the light one, 6.3:1 or better on each fill.
+- **Ink on Colour** (`ink-on-colour`, `--md-ink`): text and icons on a channel or Tension fill, and on Battle's fill in the dark theme. Foundry's darkest colour in the dark theme and its cream in the light one, 6.3:1 or better on each fill.
 - **Ink Dark** (`ink-dark`, `--md-ink-dark`): text on Booth Amber and on cue colours, which are saved data and stay bright in both themes. 7.3:1 or better on all eight cue colours.
 
 Controls are Foundry's too. The search field, the selects and the track editor's fields take Foundry's `--input-*` colours, and the track editor's buttons its `--button-*` colours. Placeholders use Foundry's own in the light theme and Chrome Text in the dark one, where Foundry's grey is faint on its field. Scrollbars and text selection are Foundry's.
@@ -233,7 +238,7 @@ Controls are Foundry's too. The search field, the selects and the track editor's
 
 **The Twin Rule.** In the dark theme the hues match the Stream Deck exactly. Letters, names and pad numbers match in both themes. Change one, change both.
 
-**The Tonal Hover Rule.** Hover goes one step up the surface: Seam on a control, Cover on a row. Never Foundry's rust hover fill, which sits one degree of hue from SFX Coral. This is the one place we leave Foundry's controls on purpose.
+**The Tonal Hover Rule.** Hover goes one step up the surface: Seam on a control, Hover on a row. Never Foundry's rust hover fill, which sits one degree of hue from SFX Coral. This is the one place we leave Foundry's controls on purpose.
 
 ## Typography
 
@@ -333,7 +338,7 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 - **Stream Deck link:** pill, icon only when connected (Ambient Green outline), dashed when offline, "Pair deck" filled in Booth Amber while pairing.
 
 ### Lists (queue, Library)
-- **Row:** 32px min height, 6px radius, Cover on hover or keyboard focus. The playing row takes its deck's colour mixed into Cover, its name in Lamp Text 600 and a speaker icon in the deck colour in place of its number; the deck shows in the wash and the icon, not in the name. The cued row gets an Amber Line number and a filled Booth Amber "next" tag with Ink Dark text. The tag shows only while the deck is cued, never on a playing or paused track, and the live sync keeps it and the playing row current. No coloured side borders.
+- **Row:** 32px min height, 6px radius, Hover on hover or keyboard focus. The playing row takes its deck's colour mixed into Cover, its name in Lamp Text 600 and a speaker icon in the deck colour in place of its number; the deck shows in the wash and the icon, not in the name. The cued row gets an Amber Line number and a filled Booth Amber "next" tag with Ink Dark text. The tag shows only while the deck is cued, never on a playing or paused track, and the live sync keeps it and the playing row current. No coloured side borders.
 - **Row actions** float over the end of the row on hover or `:focus-within` (they stay focusable at rest), so resting names keep their full width.
 - **Library row:** headphone preview button (Amber Line ring while previewing), name and meta, floating add chips.
 - **Reserved:** Library cue sub-rows for the track editor sit indented under their track (the name column's left edge), one line each, with the cue's number or letter and its colour mark, and the same hover-revealed add chips. Don't put anything in that indent.
@@ -358,15 +363,15 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 - **Queue switch** (Calm queue / Tense queue, under the deck tabs): the same segmented control. Each half has its level's icon (feather, eye in Tense Gold), its name and its track count in Chrome Text tabular. The queue the deck plays from now carries a small outlined "now" tag with a speaker icon. The Tense half, when shown, takes a 2px Tense Gold top rule, and the Tense queue's list a 2px Tense Gold rule down its left side, so you can tell which queue you're editing.
 
 ### Scores list
-- A folding section under the queue (Section header, summary "3 scores"). Each row (one template for the tab and the Builder, `templates/parts/score-row.hbs`): the name (13px 600, ellipsis) over its counts in Meta ("4 calm · 2 tense"), then, while it's loaded, an Amber Line check and "on A" in 11px 700. Then a Builder icon chip (**Edit in Builder**), and **→ A** / **→ B** chips in the decks' washes with full labels for assistive tech ("Load Forest score onto Deck A"). Cover on hover or focus. Right-click for Edit in Builder, Rename, Duplicate, Update from Deck A or B, and Delete (which confirms).
+- A folding section under the queue (Section header, summary "3 scores"). Each row (one template for the tab and the Builder, `templates/parts/score-row.hbs`): the name (13px 600, ellipsis) over its counts in Meta ("4 calm · 2 tense"), then, while it's loaded, an Amber Line check and "on A" in 11px 700. Then a Builder icon chip (**Edit in Builder**), and **→ A** / **→ B** chips in the decks' washes with full labels for assistive tech ("Load Forest score onto Deck A"). Hover on hover or focus. Right-click for Edit in Builder, Rename, Duplicate, Update from Deck A or B, and Delete (which confirms).
 - Under the rows, two equal chips: "Save Deck A as score…" and "Save Deck B as score…". The empty list explains what a score is in one line.
 
 ### Builder drawer
 - A drawer docked on the canvas side of the sidebar. It belongs to the sidebar, so it follows the interface theme and takes the sidebar's own background and separators: Foundry's near-black in the dark theme, its parchment in the light one (named from our stylesheet; see Themes). It floats, so it takes the Banner float shadow; inside it's flat like the tab and uses the tab's tokens. Its menus sit on Cover with a Seam border.
-- **Opening:** a Builder button (table columns icon) at the foot of the sidebar's column of tab icons, after the collapse button and set apart by a faint line (light at 15% in the dark theme, Foundry's white control rim in the light one). It is Foundry's own tab button, with no colours of ours, lit (pressed) while the drawer shows. Closed, nothing of the drawer shows over the canvas. Open, a header row names it and has a **Close** chip (Esc); a thin resize grip runs down its canvas-side edge.
+- **Opening:** a Builder button (table columns icon) at the foot of the sidebar's column of tab icons, after the collapse button and set apart only by the strip's own gap, as Foundry's buttons are; there is no line. It is Foundry's own tab button, with no colours of ours, lit (pressed) while the drawer shows. Closed, nothing of the drawer shows over the canvas. Open, a header row names it and has a **Close** chip (Esc); a thin resize grip runs down its canvas-side edge.
 - **Left column:** the Library, then the Scores, which take at most a third of the height and scroll. **Right:** the list groups, in three columns for Deck A, Deck B and Battle. With a score open they go two by two, A and B over the score and Battle. Narrow, one scrolling column. At 900px and up, each group's two lists sit side by side.
 - **Shared parts:** the list row, the Score row and the undo strip are the tab's own templates (`templates/parts/`), so the two surfaces can't drift. Icons agree: feather for a Calm list, eye for a Tense one, khanda for the Battle deck, book for scores, table columns for the Builder.
-- **The open score:** an Amber Line left rule and Cover on its row in Scores. In the lists, its name is a borderless field (Edge border on hover, Amber Line on focus), with one line of Readout Text under it saying edits don't reach a deck, and Load onto A / B chips.
+- **The open score:** an Amber Line left rule and Hover on its row in Scores. In the lists, its name is a borderless field (Edge border on hover, Amber Line on focus), with one line of Readout Text under it saying edits don't reach a deck, and Load onto A / B chips.
 - **Drops:** the Amber Line insertion line between rows, a dashed Amber Line outline on the target list, and for a score dragged over Deck A or B, a dashed Amber Line outline round the whole deck group, since both its queues change. The foot's hint says the same in words, so nothing relies on colour.
 
 ### Sound banner (players)
