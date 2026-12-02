@@ -15,23 +15,23 @@
  */
 import {
   BUILDER_MIN_WIDTH, BUILDER_WIDTH_STEP, LIST_IDS, LIST_META, clampWidth, deckDropPlan, dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex,
-  isListId, isScoreList, openScoreOf, payloadName, readBuilderState, stepIndex, type BuilderState, type DeckNow, type DragPayload, type DropPlan,
+  isListId, isScoreList, openScoreOf, payloadName, playingOn, readBuilderState, stepIndex, whereOf, type BuilderState, type DeckNow, type DragPayload, type DropPlan,
   type ListId,
 } from "../builder-plan";
 import { clearList, labelOf, listExists, listRows, openScore, setOpenScore } from "../builder-lists";
 import { activeQueue, deckPlaylists } from "../channels";
 import { battleIsDefault, heldOn, inBattle } from "../combat";
 import type { DeckId } from "../crossfader";
-import { HISTORY_HOOK } from "../history";
+import { HISTORY_HOOK, StepRefused } from "../history";
 import { LIBRARY_HOOK, libraryScannedAt, scanLibrary, togglePreview } from "../library";
 import { defaultSource, tracksFor } from "../library-sources";
 import type { LibSource } from "../library-tree";
 import { MODULE_ID, channelOf } from "../live-gain";
-import { SCORES_HOOK, loadedScore, playingOnDeck, scoresOf } from "../score-deck";
+import { SCORES_HOOK, loadedScore, scoresOf } from "../score-deck";
 import { TENSION_HOOK } from "../tension";
 import { applyPlan, loadScoreOnto, menuLabel, removeFromList } from "./list-actions";
 import { BUILDER_ICON, newScore, rename, saveDeckDialog, scoreActions } from "./score-actions";
-import { activeGMOnly, history, historyContext, loadVisibleDurations, undoOrRedoStep } from "./shared";
+import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, partialsLoaded, undoOrRedoStep } from "./shared";
 import { libraryContext, libraryListContext, rowContext, saveSource, savedSource, scoresContext, type UiState } from "./view-model";
 
 const T = (name: string) => `modules/${MODULE_ID}/templates/${name}.hbs`;
@@ -101,8 +101,10 @@ function saveState(state: BuilderState): void {
 }
 
 type Handler = (this: any, event: Event, target: HTMLElement) => unknown;
+/** An action handler. Foundry doesn't wait for what it returns, so a failure is caught and told (shared.ts guard). */
 const act = (fn: (app: Builder, target: HTMLElement, event: Event) => unknown): Handler =>
-  function (this: any, event, target) { return fn(this, target, event); };
+  function (this: any, event, target) { guard(fn(this, target, event)); };
+const isName = (t: EventTarget | null): t is HTMLInputElement => (t as HTMLElement | null)?.getAttribute?.("name") === "mdb-score-name";
 const listOf = (t: HTMLElement): ListId | null => {
   const id = t.closest<HTMLElement>("[data-list]")?.dataset.list;
   return isListId(id) ? id : null;
@@ -272,13 +274,25 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.render({ parts });
   }
 
-  /** Hold renders while a drag is on, so the row being dragged isn't replaced under it; they follow the drop. */
+  /**
+   * Hold renders while a drag is on, so the row being dragged isn't replaced under it; they follow the drop. While
+   * the open Score's name is being typed, the lists (which hold it) wait too, until the field is left.
+   */
   render(options: any = {}, _options?: any) {
-    if (this.#drag && this.rendered) {
-      for (const p of options?.parts ?? CONTENT_PARTS) this.#pending.add(p);
-      return this;
+    if (this.rendered && (this.#drag || this.typingName())) {
+      const parts: string[] = options?.parts ?? CONTENT_PARTS;
+      const held = this.#drag ? parts : parts.filter(p => p === "lists");
+      for (const p of held) this.#pending.add(p);
+      const rest = parts.filter(p => !held.includes(p));
+      if (!rest.length) return this;
+      options = { ...options, parts: rest };
     }
     return super.render(options, _options);
+  }
+
+  /** True while the open Score's name field has focus. */
+  typingName(): boolean {
+    return isName(document.activeElement) && !!(this.element as HTMLElement | undefined)?.contains(document.activeElement);
   }
 
   /* -------------------------------------------- */
@@ -293,9 +307,16 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       case "libraryList": return Object.assign(context, libraryListContext(this.ui));
       case "scores": return Object.assign(context, { scores: scoresContext(this.state.score) });
       case "lists": return Object.assign(context, { groups: listsContext(), scoreOpen: !!openScore() });
-      case "foot": return Object.assign(context, { hint: IDLE_HINT, ...historyContext() });
+      // While the Builder is open its strip reads each step out, and the tab's doesn't.
+      case "foot": return Object.assign(context, { hint: IDLE_HINT, ...historyContext(true) });
     }
     return context;
+  }
+
+  /** The shared partials (a queue row, the undo strip) are registered before anything renders with them. */
+  async _preFirstRender(context: any, options: any) {
+    await super._preFirstRender(context, options);
+    await partialsLoaded();
   }
 
   async _onFirstRender(context: any, options: any) {
@@ -457,27 +478,41 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.render({ parts: ["lists"] });
   }
 
-  /** The open Score's name renames it in place: Enter or leaving the field keeps it, Escape puts the old one back. */
+  /**
+   * The open Score's name renames it in place: Enter or leaving the field saves it, Escape puts the old one back.
+   * Both save directly (not on `change`), and the field isn't replaced while it has focus (render).
+   */
   bindScoreName(el: HTMLElement): void {
-    const isName = (t: EventTarget | null): t is HTMLInputElement => (t as HTMLElement | null)?.getAttribute?.("name") === "mdb-score-name";
+    const save = (input: HTMLInputElement) => {
+      const id = scoreIdOf(input);
+      if (id && input.value !== input.dataset.saved) {
+        input.dataset.saved = input.value;
+        guard(rename(id, input.value));
+      }
+    };
     el.addEventListener("keydown", (e: KeyboardEvent) => {
       if (!isName(e.target)) return;
       const input = e.target;
       if (e.key === "Enter") {
         e.preventDefault();
+        save(input);
         input.blur();
       } else if (e.key === "Escape") {
         // Keep the drawer open, and the old name.
         e.preventDefault();
         e.stopPropagation();
-        input.value = openScore()?.name ?? input.value;
+        input.value = input.dataset.saved = openScore()?.name ?? input.value;
         input.select();
       }
     }, true);
-    el.addEventListener("change", (e: Event) => {
+    el.addEventListener("focusin", (e: FocusEvent) => {
+      if (isName(e.target)) e.target.dataset.saved ??= openScore()?.name ?? e.target.value;
+    });
+    el.addEventListener("focusout", (e: FocusEvent) => {
       if (!isName(e.target)) return;
-      const id = scoreIdOf(e.target);
-      if (id) void rename(id, e.target.value);
+      save(e.target);
+      // The lists held back while the name was typed render now.
+      setTimeout(() => this.flush(), 0);
     });
   }
 
@@ -526,7 +561,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       if ((e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
       e.preventDefault();
       e.stopPropagation();
-      undoOrRedoStep(e.shiftKey ? "redo" : "undo");
+      guard(undoOrRedoStep(e.shiftKey ? "redo" : "undo"));
     });
   }
 
@@ -666,7 +701,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       if (!drag || !at) return;
       e.preventDefault();
       this.endDrag();
-      void this.apply(at.plan, drag.payload);
+      guard(this.apply(at.plan, drag.payload));
     });
   }
 
@@ -757,17 +792,18 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     await removeFromList(payload.list, payload.soundId);
   }
 
-  /** Clear a list, after a confirm. A list with a track playing is left alone: stop it first. */
+  /**
+   * Clear a list, after a confirm. A list with a track playing is left alone: stop it first. That's checked before
+   * the confirm, and again as it's cleared (clearList), as a track may have started while the confirm was open.
+   */
   async clear(t: HTMLElement): Promise<void> {
     const list = listOf(t);
     if (!list || !activeGMOnly("change these lists")) return;
     const rows = listRows(list);
     if (!rows.length) return;
     const label = labelOf(list);
-    const deck = LIST_META[list].deck;
-    if (rows.some(r => r.playing)) {
-      return void ui.notifications.warn(deck === "A" || deck === "B" ? playingOnDeck(deck) : `Music Deck: a track on ${label} is playing. Stop it first.`);
-    }
+    const refused = () => ui.notifications.warn(`Music Deck: ${playingOn(whereOf(list, label))}`);
+    if (rows.some(r => r.playing)) return void refused();
     const n = `${rows.length} track${rows.length === 1 ? "" : "s"}`;
     const ok = await foundry.applications.api.DialogV2.confirm({
       window: { title: "Clear list" },
@@ -775,7 +811,13 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       rejectClose: false,
     });
     if (!ok) return;
-    const edit = await clearList(list);
+    let edit;
+    try {
+      edit = await clearList(list);
+    } catch (err) {
+      if (err instanceof StepRefused) return void refused();
+      throw err;
+    }
     if (!edit) return;
     history.push({ label, done: `Cleared ${n} from ${label}`, undone: `Put ${n} back on ${label}`, ...edit });
     (this.element as HTMLElement).querySelector<HTMLElement>(`.md-b-list[data-list="${list}"] .md-b-rows`)?.focus({ preventScroll: true });
@@ -815,7 +857,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       button.querySelector("span")!.textContent = item.label;
       button.addEventListener("click", () => {
         this.closeMenu(true);
-        void item.run!();
+        guard(item.run!());
       });
       menu.append(button);
     }

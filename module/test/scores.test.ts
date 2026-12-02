@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_SCORE_TRACKS, createScore, deleteScore, duplicateScore, freeName, insertInto, moveWithin, normalizeScore, normalizeScores, removeFrom,
-  renameScore, roomIn, scoreCounts, scoreName, serialWriter, setScoreList, targetDeck, updateScore, withoutMissing, type Score,
+  renameScore, roomIn, sameTracks, scoreCounts, scoreName, serialWriter, setScoreList, targetDeck, updateScore, withoutMissing, type Score,
 } from "../src/scores";
 
 const forest: Score = {
@@ -54,6 +54,11 @@ describe("normalising the stored Scores", () => {
     expect(normalizeScores(undefined)).toEqual([]);
   });
 
+  it("keeps a track's chain when it is one, and reads an older Score without chains", () => {
+    const raw = { id: "s9", name: "Old", calm: [{ path: "a.ogg", name: "A", cue: "i", chain: { i: "l", bad: 3 } }, { path: "b.ogg", name: "B", chain: "x" }] };
+    expect(normalizeScore(raw)!.calm).toEqual([{ path: "a.ogg", name: "A", cue: "i", chain: { i: "l" } }, { path: "b.ogg", name: "B" }]);
+  });
+
   it("drops tracks without a file, names the rest, and keeps a cue only when it's one", () => {
     const raw = { id: "s9", name: "", calm: [{ path: "music/a.ogg" }, { name: "no path" }, { path: "  " }, { path: "music/b.ogg", name: "B", cue: 5 }], tense: "x" };
     expect(normalizeScore(raw)).toEqual({ id: "s9", name: "Score", calm: [{ path: "music/a.ogg", name: "a.ogg" }, { path: "music/b.ogg", name: "B" }], tense: [] });
@@ -101,9 +106,9 @@ describe("making Scores in the Builder", () => {
 describe("editing a Score's lists", () => {
   const a = { path: "a.ogg", name: "A" }, b = { path: "b.ogg", name: "B" }, c = { path: "c.ogg", name: "C" };
 
-  it("inserts before a row, keeping a cue and dropping anything else a track carries", () => {
-    const chain = { stay: 2 } as any;
-    expect(insertInto([a, b], 1, [{ ...c, cue: "x", chain } as any])).toEqual([a, { ...c, cue: "x" }, b]);
+  it("inserts before a row, keeping a cue and its chain and dropping anything else a track carries", () => {
+    const chain = { x: "y" };
+    expect(insertInto([a, b], 1, [{ ...c, cue: "x", chain, volume: 0.3 } as any])).toEqual([a, { ...c, cue: "x", chain }, b]);
     expect(insertInto([a], 99, [b])).toEqual([a, b]);
     expect(insertInto([a], Number.NaN, [b])).toEqual([a, b]);
     expect(insertInto([a], -2, [b])).toEqual([b, a]);
@@ -131,6 +136,14 @@ describe("editing a Score's lists", () => {
     expect(moveWithin([a, b, c], 1, 9)).toEqual([a, c, b]);
     expect(moveWithin([a, b], 1, 1)).toBeNull();
     expect(moveWithin([a, b], 4, 0)).toBeNull();
+  });
+
+  it("tells whether two lists hold the same tracks", () => {
+    expect(sameTracks([a, b], [{ ...a }, { ...b }])).toBe(true);
+    expect(sameTracks([a, b], [b, a])).toBe(false);
+    expect(sameTracks([a], [a, b])).toBe(false);
+    expect(sameTracks([{ ...a, cue: "x" }], [a])).toBe(false);
+    expect(sameTracks([{ ...a, chain: { p: "q", r: "s" } }], [{ ...a, chain: { r: "s", p: "q" } }])).toBe(true);
   });
 
   it("replaces one list of one Score", () => {

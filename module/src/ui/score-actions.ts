@@ -7,7 +7,7 @@ import {
   createEmptyScore, duplicateScoreOf, removeScore, renameScoreTo, saveDeckAsScore, scoresOf, updateScoreFromDeck,
 } from "../score-deck";
 import { scoreName } from "../scores";
-import { activeGMOnly } from "./shared";
+import { activeGMOnly, history } from "./shared";
 
 const escape = (s: string) => foundry.utils.escapeHTML(s);
 const scoreBy = (id: string) => scoresOf().find(s => s.id === id);
@@ -65,12 +65,17 @@ export async function duplicate(id: string): Promise<string | undefined> {
   return copy;
 }
 
-/** Overwrite a Score's lists with a deck's two queues. */
+/** Overwrite a Score's lists with a deck's two queues, so Undo can put them back. */
 export async function updateFrom(id: string, deck: DeckId): Promise<void> {
   const s = scoreBy(id);
   if (!s || !activeGMOnly("update scores")) return;
-  if (await updateScoreFromDeck(s.id, deck)) ui.notifications.info(`Music Deck: ${s.name} now holds Deck ${deck}'s queues.`);
-  else if (activeGMOnly("update scores")) ui.notifications.warn("Music Deck: that score has been deleted.");
+  const edit = await updateScoreFromDeck(s.id, deck);
+  if (!edit) {
+    if (activeGMOnly("update scores")) ui.notifications.warn("Music Deck: that score has been deleted.");
+    return;
+  }
+  history.push({ label: `“${s.name}”`, done: `Updated “${s.name}” from Deck ${deck}`, undone: `Put “${s.name}” back as it was`, ...edit });
+  ui.notifications.info(`Music Deck: ${s.name} now holds Deck ${deck}'s queues.`);
 }
 
 /** Delete a Score, after a confirm. True when it was deleted. */

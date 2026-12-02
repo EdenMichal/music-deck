@@ -5,14 +5,19 @@
  *
  * Pure parts, unit-tested.
  */
+import type { CueChain } from "./cues";
 import type { QueueId } from "./deck-queues";
 import { move } from "./queue";
 
-/** What a deck queue entry needs: the file, its name, and the cue it starts on (a track with cues). */
+/**
+ * What a deck queue entry needs: the file, its name, the cue it starts on (a track with cues), and what follows
+ * which of its cues (a track the battle music chained, cues.ts CueChain).
+ */
 export interface ScoreTrack {
   path: string;
   name: string;
   cue?: string;
+  chain?: CueChain;
 }
 
 export interface Score {
@@ -40,7 +45,16 @@ function normalizeTrack(raw: any): ScoreTrack | null {
   const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : raw.path.split("/").pop()!;
   const track: ScoreTrack = { path: raw.path, name };
   if (typeof raw.cue === "string" && raw.cue) track.cue = raw.cue;
+  const chain = chainOf(raw.chain);
+  if (chain) track.chain = chain;
   return track;
+}
+
+/** A chain as stored: cue ids to cue ids (or "stop"), as strings. None when there is nothing to keep (an older Score). */
+function chainOf(raw: unknown): CueChain | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const entries = Object.entries(raw).filter(([k, v]) => k && typeof v === "string" && v);
+  return entries.length ? Object.fromEntries(entries) as CueChain : undefined;
 }
 
 const normalizeTracks = (raw: unknown): ScoreTrack[] =>
@@ -105,12 +119,19 @@ export function freeName(scores: readonly Pick<Score, "name">[], name: string): 
 /*  Editing a Score's lists (the Builder)       */
 /* -------------------------------------------- */
 
-/** A track as a Score keeps it: its file, name and cue. */
-export const scoreTrack = (t: { path: string; name: string; cue?: string }): ScoreTrack =>
-  t.cue ? { path: t.path, name: t.name, cue: t.cue } : { path: t.path, name: t.name };
+/** A track as a Score keeps it: its file, name, cue and chain. Anything else it carries (a volume) stays behind. */
+export const scoreTrack = (t: ScoreTrack): ScoreTrack => ({
+  path: t.path, name: t.name, ...(t.cue ? { cue: t.cue } : {}), ...(t.chain ? { chain: t.chain } : {}),
+});
+
+/** Whether two lists hold the same tracks in the same order. */
+export function sameTracks(a: readonly ScoreTrack[], b: readonly ScoreTrack[]): boolean {
+  const key = (t: ScoreTrack) => JSON.stringify([t.path, t.name, t.cue ?? null, t.chain ? Object.entries(t.chain).sort() : null]);
+  return a.length === b.length && a.every((t, i) => key(t) === key(b[i]));
+}
 
 /** Put tracks into a list before row `index` (clamped; the end when it isn't a number). */
-export function insertInto(list: readonly ScoreTrack[], index: number, tracks: readonly { path: string; name: string; cue?: string }[]): ScoreTrack[] {
+export function insertInto(list: readonly ScoreTrack[], index: number, tracks: readonly ScoreTrack[]): ScoreTrack[] {
   const at = Math.max(0, Math.min(Number.isFinite(index) ? Math.trunc(index) : list.length, list.length));
   return normalizeTracks([...list.slice(0, at), ...tracks.map(scoreTrack), ...list.slice(at)]);
 }

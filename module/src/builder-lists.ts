@@ -4,7 +4,9 @@
  * playlist the GM may also edit elsewhere; a write that sets its order switches it to manual sorting first.
  *
  * Every write that changes what's on a list returns how to undo and redo it, for the shared history. A track taken
- * off comes back with the same id, so a deck's cued track and Stream Deck keys keep pointing at it.
+ * off comes back with the same id, so a deck's cued track and Stream Deck keys keep pointing at it. An undo or redo
+ * that would take a playing track off is refused (StepRefused) until it stops, as Clear is: it would cut the music
+ * for the table. An edit that made a deck forget its loaded Score puts the Score back on undo.
  *
  * The open Score's two lists (one Score is open in the Builder at a time) are that Score's own lists in the Scores
  * setting, written through score-deck.ts. Editing them never touches a deck. Their undo and redo go to the Score
@@ -13,9 +15,9 @@
  * A new kind of list adds a branch to each function here, keyed on its ListId.
  */
 import { combatPlaylist, currentOn, queueOf, queuePlaylist } from "./channels";
-import { LIST_META, isScoreList, listLabel, soundOrder, type ListId, type TrackIn } from "./builder-plan";
+import { LIST_META, isScoreList, listLabel, playingOn, soundOrder, whereOf, type ListId, type TrackIn } from "./builder-plan";
 import * as decks from "./decks";
-import type { Undoable } from "./history";
+import { StepRefused, type Undoable } from "./history";
 import { MODULE_ID } from "./live-gain";
 import { move, sortUpdates } from "./queue";
 import { editScoreList, scoresOf } from "./score-deck";
@@ -100,11 +102,25 @@ export function listCurrent(id: ListId): any {
   return id === "combat" || isScoreList(id) ? undefined : currentOn(listPlaylist(id));
 }
 
-/** A sound as a track to put on another list: its file, name, and the cue (and chain) it plays. */
+/** A sound as a track to put on another list: its file, name, the cue (and chain) it plays, and its own volume, fade and repeat. */
 export function trackOf(sound: any): TrackIn {
   const cue = sound.getFlag?.(MODULE_ID, "cue");
   const chain = sound.getFlag?.(MODULE_ID, "chain");
-  return { path: sound.path, name: sound.name, ...(cue ? { cue } : {}), ...(chain ? { chain } : {}) };
+  return {
+    path: sound.path, name: sound.name, ...(cue ? { cue } : {}), ...(chain ? { chain } : {}),
+    ...(typeof sound.volume === "number" ? { volume: sound.volume } : {}),
+    ...(typeof sound.fade === "number" ? { fade: sound.fade } : {}),
+    ...(typeof sound.repeat === "boolean" ? { repeat: sound.repeat } : {}),
+  };
+}
+
+/** A new Combat playlist sound: as a deck track, but keeping the volume, fade and repeat the track carries. */
+function combatData(t: TrackIn) {
+  const data = decks.trackDataOf(t);
+  if (t.volume !== undefined) data.volume = t.volume;
+  if (t.fade !== undefined) data.fade = t.fade;
+  if (t.repeat !== undefined) data.repeat = t.repeat;
+  return data;
 }
 
 /** A sound as it is now, to make again: silent, with no paused position. */
@@ -116,16 +132,45 @@ function playlistById(id: string): any {
   return p;
 }
 
-/** Undo and redo for sounds that were added to (`added`) or taken off (`removed`) a playlist. */
-function soundsEdit(playlistId: string, data: any[], added: boolean): Undoable {
+/**
+ * Undo and redo for sounds that were added to (`added`) or taken off (`removed`) a playlist. Taking them off again
+ * is refused while one of them plays; `where` says where, for the notice ("Deck A").
+ */
+function soundsEdit(playlistId: string, data: any[], added: boolean, where: string): Undoable {
   const make = () => playlistById(playlistId).createEmbeddedDocuments("PlaylistSound", data, { keepId: true });
-  const drop = () => {
+  const silent = () => {
     const p = playlistById(playlistId);
-    const ids = data.map(d => d._id).filter(id => p.sounds.has(id));
-    return ids.length ? p.deleteEmbeddedDocuments("PlaylistSound", ids) : Promise.resolve([]);
+    if (data.some(d => p.sounds.get(d._id)?.playing)) throw new StepRefused(playingOn(where));
+    return p;
   };
-  return added ? { undo: drop, redo: make } : { undo: make, redo: drop };
+  const drop = async () => {
+    const p = silent();
+    const ids = data.map(d => d._id).filter(id => p.sounds.has(id));
+    return ids.length ? p.deleteEmbeddedDocuments("PlaylistSound", ids) : [];
+  };
+  const dropping = added ? "undo" : "redo";
+  return { ready: which => void (which === dropping && silent()), ...(added ? { undo: drop, redo: make } : { undo: make, redo: drop }) };
 }
+
+/**
+ * An edit to a deck queue that made Deck A or B forget its loaded Score (`was`, decks.forgetScore): undo puts the
+ * Score back (unless another has been loaded since), redo forgets it again.
+ */
+function forgetting(id: ListId, was: string | null, edit: Undoable): Undoable {
+  const deck = LIST_META[id].deck;
+  if (deck !== "A" && deck !== "B") return edit;
+  return {
+    ready: edit.ready,
+    undo: async () => { await edit.undo(); if (was) await decks.rememberScore(deck, was); },
+    redo: async () => { await edit.redo(); await decks.forgetScore(deck); },
+  };
+}
+
+/** The Score a list's deck has loaded now, before an edit makes it forget it. */
+const scoreBefore = (id: ListId): string | null => {
+  const deck = LIST_META[id].deck;
+  return deck === "A" || deck === "B" ? decks.scoreOn(deck) : null;
+};
 
 /** The Combat playlist keeps an order only with manual sorting: switch it, keeping the order it shows now. */
 async function manualOrder(p: any): Promise<void> {
@@ -144,14 +189,11 @@ export async function insertTracks(id: ListId, index: number, tracks: readonly T
   }
   const p = listPlaylist(id);
   if (!p || !tracks.length) return null;
+  const was = scoreBefore(id);
   let ids: string[];
   if (id === "combat") {
     await manualOrder(p);
-    const created = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(t => {
-      const data = decks.trackData(t.path, t.name, t.cue);
-      if (t.chain && data.flags) data.flags[MODULE_ID].chain = t.chain;
-      return data;
-    }));
+    const created = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(combatData));
     ids = created.map((c: any) => c.id);
     const rest: string[] = listSounds(id).map((s: any) => s.id).filter((x: string) => !ids.includes(x));
     const at = Math.max(0, Math.min(index, rest.length));
@@ -161,7 +203,7 @@ export async function insertTracks(id: ListId, index: number, tracks: readonly T
     ids = await decks.addTracks(deck!, tracks, queue, index);
   }
   const data = ids.map(x => p.sounds.get(x)).filter(Boolean).map(snapshot);
-  return { ids, edit: soundsEdit(p.id, data, true) };
+  return { ids, edit: forgetting(id, was, soundsEdit(p.id, data, true, whereOf(id))) };
 }
 
 /** Take a row off its list. How to undo it, or null when it isn't there. A Score's row is checked against its file, `path`. */
@@ -171,35 +213,55 @@ export async function removeRow(id: ListId, soundId: string, path?: string): Pro
   const p = listPlaylist(id);
   const sound = p?.sounds.get(soundId);
   if (!sound) return null;
+  const was = scoreBefore(id);
   const data = snapshot(sound);
   if (id === "combat") await sound.delete();
   else await decks.removeTrack(LIST_META[id].deck!, soundId);
-  return soundsEdit(p.id, [data], false);
+  return forgetting(id, was, soundsEdit(p.id, [data], false, whereOf(id)));
 }
 
-/** Move the row at `from` to `to` within its list. */
-export async function reorderRow(id: ListId, from: number, to: number): Promise<void> {
+/**
+ * Move a row to place `to` within its list. The row is the one with `row.soundId` wherever it is now (a Score's row,
+ * the one at `from`, checked against its file), as the list may have changed since the row was picked up (a drag).
+ * False when that row isn't there any more, and nothing moved.
+ */
+export async function reorderRow(id: ListId, from: number, to: number, row?: { soundId: string; track: TrackIn }): Promise<boolean> {
   const score = scoreList(id);
-  if (score) return void (await editScoreList(score.score, score.queue, list => moveWithin(list, from, to)));
+  if (score) {
+    const list = openScore()?.[score.queue] ?? [];
+    if (row && list[from]?.path !== row.track.path) return false;
+    await editScoreList(score.score, score.queue, l => (row && l[from]?.path !== row.track.path ? null : moveWithin(l, from, to)));
+    return true;
+  }
+  const ids: string[] = listSounds(id).map((s: any) => s.id);
+  const at = row ? ids.indexOf(row.soundId) : from;
+  if (at < 0) return false;
   if (id !== "combat") {
     const { deck, queue } = LIST_META[id];
-    return decks.moveTrack(deck!, from, to, queue);
+    await decks.moveTrack(deck!, at, to, queue);
+    return true;
   }
   const p = listPlaylist(id);
-  if (!p) return;
+  if (!p) return false;
   await manualOrder(p);
-  await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(move(listSounds(id).map((s: any) => s.id), from, to)));
+  await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates(move(listSounds(id).map((s: any) => s.id), at, to)));
+  return true;
 }
 
-/** Take every track off a list. How to undo it, or null when there was nothing to take. */
+/**
+ * Take every track off a list. How to undo it, or null when there was nothing to take. Refused (StepRefused) while
+ * one of its tracks plays: stop it first.
+ */
 export async function clearList(id: ListId): Promise<Undoable | null> {
   const score = scoreList(id);
   if (score) return editScoreList(score.score, score.queue, list => (list.length ? [] : null));
   const p = listPlaylist(id);
   const sounds = listSounds(id);
   if (!p || !sounds.length) return null;
+  if (sounds.some((s: any) => s.playing)) throw new StepRefused(playingOn(whereOf(id)));
+  const was = scoreBefore(id);
   const data = sounds.map(snapshot);
   if (id !== "combat") await decks.forgetScore(LIST_META[id].deck!);
   await p.deleteEmbeddedDocuments("PlaylistSound", sounds.map((s: any) => s.id));
-  return soundsEdit(p.id, data, false);
+  return forgetting(id, was, soundsEdit(p.id, data, false, whereOf(id)));
 }

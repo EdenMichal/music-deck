@@ -11,11 +11,12 @@ import { heldOn, reholdDeck, setHeldOn, type HeldEntry } from "./combat";
 import type { DeckId } from "./crossfader";
 import { QUEUES, type QueueId } from "./deck-queues";
 import { SCORE_FLAG, replaceQueues } from "./decks";
-import { StepRefused, type Undoable } from "./history";
+import { playingOn } from "./builder-plan";
+import { StepDropped, StepRefused, type Undoable } from "./history";
 import { MODULE_ID, getMix } from "./live-gain";
 import { oneAtATime } from "./set-track";
 import {
-  createScore, deleteScore, duplicateScore, freeName, normalizeScores, renameScore, serialWriter, setScoreList, targetDeck, updateScore,
+  createScore, deleteScore, duplicateScore, freeName, normalizeScores, renameScore, sameTracks, serialWriter, setScoreList, targetDeck, updateScore,
   withoutMissing, type Score, type ScoreLists, type ScoreTarget, type ScoreTrack,
 } from "./scores";
 
@@ -46,16 +47,19 @@ export function loadedScore(deck: DeckId): string | null {
   return playlistFor(deck)?.getFlag(MODULE_ID, SCORE_FLAG) ?? null;
 }
 
-async function markLoaded(deck: DeckId, id: string): Promise<void> {
+/** Mark a deck as having a Score loaded, or (null) none. */
+async function markLoaded(deck: DeckId, id: string | null): Promise<void> {
   const p = playlistFor(deck);
-  if (p && p.getFlag(MODULE_ID, SCORE_FLAG) !== id) await p.setFlag(MODULE_ID, SCORE_FLAG, id);
+  if (!p || (p.getFlag(MODULE_ID, SCORE_FLAG) ?? null) === id) return;
+  await (id ? p.setFlag(MODULE_ID, SCORE_FLAG, id) : p.unsetFlag(MODULE_ID, SCORE_FLAG));
 }
 
-/** A deck's Calm and Tense queues as Score lists, in queue order. */
+/** A deck's Calm and Tense queues as Score lists, in queue order, each track with its cue and chain. */
 export function deckLists(deck: DeckId): ScoreLists {
   const list = (q: QueueId): ScoreTrack[] => queueOf(queuePlaylist(deck, q)).map((s: any) => {
     const cue = s.getFlag(MODULE_ID, "cue");
-    return cue ? { path: s.path, name: s.name, cue } : { path: s.path, name: s.name };
+    const chain = s.getFlag(MODULE_ID, "chain");
+    return { path: s.path, name: s.name, ...(cue ? { cue } : {}), ...(chain ? { chain } : {}) };
   });
   return { calm: list("calm"), tense: list("tense") };
 }
@@ -86,13 +90,36 @@ export async function duplicateScoreOf(id: string): Promise<string | undefined> 
   return ok ? copy : undefined;
 }
 
-/** Update from deck: overwrite a Score's lists with the deck's two queues. False when nothing was written. */
-export async function updateScoreFromDeck(id: string, deck: DeckId): Promise<boolean> {
-  if (!isActiveGM()) return false;
+/**
+ * Update from deck: overwrite a Score's lists with the deck's two queues, and mark the deck as having it loaded.
+ * Returns how to undo it (the lists as they were, and the deck's mark), or null when nothing was written.
+ */
+export async function updateScoreFromDeck(id: string, deck: DeckId): Promise<Undoable | null> {
+  if (!isActiveGM()) return null;
   const lists = deckLists(deck);
-  if (!(await save(scores => (scores.some(s => s.id === id) ? updateScore(scores, id, lists) : null)))) return false;
+  const was = loadedScore(deck);
+  const done = await writeScores(scores => {
+    const score = scores.find(s => s.id === id);
+    if (!score) return null;
+    const value = updateScore(scores, id, lists);
+    const now = value.find(s => s.id === id)!;
+    return { value, result: { before: { calm: score.calm, tense: score.tense }, after: { calm: now.calm, tense: now.tense } } };
+  });
+  if (!done) return null;
   await markLoaded(deck, id);
-  return true;
+  const edit = listsEdit(id, done.before, done.after);
+  return {
+    ready: edit.ready,
+    undo: async () => {
+      await edit.undo();
+      // Unless another Score has been loaded there since.
+      if (loadedScore(deck) === id) await markLoaded(deck, was);
+    },
+    redo: async () => {
+      await edit.redo();
+      await markLoaded(deck, id);
+    },
+  };
 }
 
 /** False when nothing was written (not the active GM). */
@@ -124,7 +151,7 @@ async function missingFiles(paths: readonly string[]): Promise<Set<string>> {
 }
 
 /** A deck's two queues as they are, to put back when a load is undone. */
-interface DeckSnapshot {
+export interface DeckSnapshot {
   deck: DeckId;
   /** Each queue: its playlist, its sounds (silent, a paused one keeps its place) and its current track. */
   queues: { playlist: string; sounds: any[]; current: string | null }[];
@@ -133,7 +160,7 @@ interface DeckSnapshot {
   held?: HeldEntry;
 }
 
-function deckSnapshot(deck: DeckId): DeckSnapshot {
+export function deckSnapshot(deck: DeckId): DeckSnapshot {
   const queues = QUEUES.map(q => queuePlaylist(deck, q)).filter(Boolean).map((p: any) => ({
     playlist: p.id,
     sounds: queueOf(p).map((s: any) => ({ ...s.toObject(), playing: false, pausedTime: s.playing ? null : s.pausedTime ?? null })),
@@ -142,17 +169,18 @@ function deckSnapshot(deck: DeckId): DeckSnapshot {
   return { deck, queues, score: loadedScore(deck), held: heldOn(deck) };
 }
 
-/** The refusal when a deck's queues can't be put back: a track on it plays. The Builder's Clear has the same rule. */
-export const playingOnDeck = (deck: DeckId): string => `Music Deck: a track on Deck ${deck} is playing. Stop it first.`;
+/** Refuse (StepRefused) while a track on the deck plays: taking it off would stop it for the table. The Builder's Clear has the same rule. */
+function assertSilent(deck: DeckId): void {
+  if (deckPlaylists(deck).some((p: any) => p.sounds.some((s: any) => s.playing))) throw new StepRefused(playingOn(`Deck ${deck}`));
+}
 
 /**
  * Put a deck's two queues back as the snapshot has them: the same tracks with the same ids, in order, each queue on
- * its current track, the deck's loaded Score, and what a battle holds on it. Refused while a track on the deck plays,
- * as taking it off would stop it for the table.
+ * its current track, the deck's loaded Score, and what a battle holds on it. Refused while a track on the deck plays.
  */
-async function restoreDeck(snap: DeckSnapshot): Promise<void> {
+export async function restoreDeck(snap: DeckSnapshot): Promise<void> {
   const { deck } = snap;
-  if (deckPlaylists(deck).some((p: any) => p.sounds.some((s: any) => s.playing))) throw new StepRefused(playingOnDeck(deck));
+  assertSilent(deck);
   for (const q of snap.queues) {
     const p = game.playlists.get(q.playlist);
     if (!p) throw new Error("its playlist is gone");
@@ -200,6 +228,7 @@ export const loadScore = (id: string, target: ScoreTarget): Promise<Undoable | n
   await putOn(deck, lists, id);
   ui.notifications.info(`Music Deck: ${score.name} is on Deck ${deck}.`);
   return {
+    ready: which => which === "undo" && assertSilent(deck),
     undo: () => inTurn(() => restoreDeck(before)),
     redo: () => inTurn(async () => {
       before = deckSnapshot(deck);
@@ -216,7 +245,8 @@ export const loadTarget = (target: ScoreTarget): DeckId => targetDeck(target, ge
 /* -------------------------------------------- */
 
 /**
- * Change one of a Score's lists (the Builder). Undo puts the list back as it was, redo as the change left it.
+ * Change one of a Score's lists (the Builder). Undo puts the list back as it was, redo as the change left it, each
+ * only while the list is still as the other left it (listsEdit).
  * Null when nothing was written: not the active GM, no such Score, or `change` returned null. Never touches a deck.
  */
 export async function editScoreList(
@@ -231,11 +261,39 @@ export async function editScoreList(
     return { value, result: { before: score[queue], after: value.find(s => s.id === id)![queue] } };
   });
   if (!done) return null;
-  const put = (list: ScoreTrack[]) => async () => {
-    if (!isActiveGM()) throw new StepRefused("Music Deck: only the active GM can change scores.");
-    if (!(await save(scores => (scores.some(s => s.id === id) ? setScoreList(scores, id, queue, list) : null)))) throw new Error("that score has been deleted");
+  return listsEdit(id, { [queue]: done.before }, { [queue]: done.after });
+}
+
+/**
+ * Undo and redo for a change to a Score's lists, from `before` to `after` (one list, or both). Each applies only
+ * while the lists are as the other left them: if they were changed since outside the history (Update from deck on
+ * another GM's screen, a Stream Deck save), the step is dropped (StepDropped) rather than overwrite that change.
+ */
+function listsEdit(id: string, before: Partial<ScoreLists>, after: Partial<ScoreLists>): Undoable {
+  const queues = QUEUES.filter(q => after[q]);
+  /** Why the lists can't go from `from`, or null when they can. Refused for another GM, dropped for a change. */
+  const problem = (scores: readonly Score[], from: Partial<ScoreLists>): Error | null => {
+    if (!isActiveGM()) return new StepRefused("only the active GM can change scores.");
+    const score = scores.find(s => s.id === id);
+    if (!score) return new StepDropped("that score has been deleted.");
+    if (queues.some(q => !sameTracks(score[q], from[q]!))) {
+      return new StepDropped(`“${score.name}” has been changed since, so that step is gone from the history.`);
+    }
+    return null;
   };
-  return { undo: put(done.before), redo: put(done.after) };
+  const put = (from: Partial<ScoreLists>, to: Partial<ScoreLists>) => async () => {
+    let error: Error | null = null;
+    await writeScores(scores => {
+      error = problem(scores, from);
+      return error ? null : { value: queues.reduce((v, q) => setScoreList(v, id, q, to[q]!), scores as Score[]), result: true };
+    });
+    if (error) throw error;
+  };
+  return {
+    ready: which => { const error = problem(scoresOf(), which === "undo" ? after : before); if (error) throw error; },
+    undo: put(after, before),
+    redo: put(before, after),
+  };
 }
 
 /** For the deck state: every Score's id and name. */

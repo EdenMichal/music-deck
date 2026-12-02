@@ -6,7 +6,7 @@
 import { PLAYING_REFUSAL, capital, dropPlan, dropVerb, isScoreList, payloadName, type DragPayload, type DropPlan, type ListId, type TrackIn } from "../builder-plan";
 import { insertTracks, labelOf, listExists, listRows, removeRow, reorderRow, rowPlaying } from "../builder-lists";
 import type { DeckId } from "../crossfader";
-import type { Step } from "../history";
+import type { Step, Undoable } from "../history";
 import { loadScore, scoresOf } from "../score-deck";
 import { MAX_SCORE_TRACKS } from "../scores";
 import { activeGMOnly, history } from "./shared";
@@ -17,17 +17,28 @@ export const CONFIRM_OVER = 100;
 /** A step's words for a notice: "Music Deck: added “Tavern” to Deck A, Calm queue." */
 export const noticeOf = (done: string): string => `Music Deck: ${done[0].toLowerCase()}${done.slice(1)}.`;
 
+/** The GM is told a move didn't happen, and why. */
+export const MOVE_FAILED = (what: string, from: string): string => `Music Deck: couldn't move ${what}, so it stays on ${from}.`;
+export const ROW_GONE = "Music Deck: that track has moved or gone since you picked it up, so nothing moved.";
+
 /**
  * Carry out a drop (or a menu's move, copy, add or load): write it, and record it so Undo can take it back.
  * Returns the step, or null when nothing was written (refused, cancelled, not the active GM, or a reorder, which
  * isn't kept in the history).
+ *
+ * A move is an insert, then a remove. If the remove can't happen (the track started playing, or the write failed),
+ * the insert is taken back and the GM is told: the track is never left on both lists.
  */
 export async function applyPlan(plan: DropPlan, payload: DragPayload): Promise<Step | null> {
   if (plan.kind === "none") return null;
   if (plan.kind === "refuse") return void ui.notifications.warn(plan.reason), null;
   if (plan.kind === "load") return loadScoreOnto(plan.score, plan.deck);
   if (!activeGMOnly("change these lists")) return null;
-  if (plan.kind === "reorder") return void (await reorderRow(plan.list, plan.from, plan.to)), null;
+  if (plan.kind === "reorder") {
+    const row = payload.kind === "row" ? payload : undefined;
+    if (!(await reorderRow(plan.list, plan.from, plan.to, row))) ui.notifications.warn(ROW_GONE);
+    return null;
+  }
   const target = labelOf(plan.list);
   const what = payloadName(payload);
   if (isScoreList(plan.list) && listRows(plan.list).length + plan.tracks.length > MAX_SCORE_TRACKS) {
@@ -50,15 +61,38 @@ export async function applyPlan(plan: DropPlan, payload: DragPayload): Promise<S
   }
   const path = payload.kind === "row" ? payload.track.path : undefined;
   const from = plan.remove ? labelOf(plan.remove.list) : "";
-  const removed = plan.remove ? await removeRow(plan.remove.list, plan.remove.soundId, path) : null;
+  let removed: Undoable | null = null;
+  if (plan.remove) {
+    const { list, soundId } = plan.remove;
+    // The track may have started while the insert was written: then it stays where it is.
+    const playing = rowPlaying(list, soundId);
+    try {
+      removed = playing ? null : await removeRow(list, soundId, path);
+    } catch (err) {
+      console.error("Music Deck | couldn't take the moved track off its list", err);
+    }
+    if (!removed) {
+      try {
+        await added.edit.undo();
+      } catch (err) {
+        console.error("Music Deck | couldn't take the moved track back off", target, err);
+      }
+      ui.notifications.warn(playing ? PLAYING_REFUSAL : MOVE_FAILED(what, from));
+      return null;
+    }
+  }
   const verb = dropVerb(plan, payload);
   const [done, undone] = verb === "move" ? [`Moved ${what} to ${target}`, `Moved ${what} back to ${from}`]
     : verb === "copy" ? [`Copied ${what} to ${target}`, `Took the copy of ${what} off ${target}`]
     : [`Added ${what} to ${target}`, `Took ${what} off ${target}`];
+  // Each way, what takes a track off goes first, and both halves are checked before either is written, so a
+  // refusal (a track there is playing) leaves neither half done.
+  const parts = [added.edit, ...(removed ? [removed] : [])];
   const step: Step = {
     label: what, done, undone,
-    undo: async () => { if (removed) await removed.undo(); await added.edit.undo(); },
-    redo: async () => { await added.edit.redo(); if (removed) await removed.redo(); },
+    ready: async which => { for (const p of parts) await p.ready?.(which); },
+    undo: async () => { await added.edit.undo(); if (removed) await removed.undo(); },
+    redo: async () => { if (removed) await removed.redo(); await added.edit.redo(); },
   };
   history.push(step);
   return step;

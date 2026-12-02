@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { History, StepRefused, type Step } from "../src/history";
+import { History, StepDropped, StepRefused, refusalNotice, type Step } from "../src/history";
 
 function step(log: string[], name: string, fail = false): Step {
   return {
@@ -72,5 +72,39 @@ describe("History", () => {
     playing = false;
     expect(await h.undo()).toBe(true);
     expect(h.nextRedo?.label).toBe("load");
+  });
+
+  it("checks a step is ready before running it, either way", async () => {
+    const log: string[] = [];
+    const h = new History();
+    let blocked: "undo" | "redo" | null = "undo";
+    h.push({
+      label: "a",
+      ready: which => { if (which === blocked) throw new StepRefused("not now."); },
+      undo: async () => { log.push("undo"); },
+      redo: async () => { log.push("redo"); },
+    });
+    await expect(h.undo()).rejects.toThrow("not now.");
+    expect(log).toEqual([]);
+    blocked = null;
+    await h.undo();
+    blocked = "redo";
+    await expect(h.redo()).rejects.toThrow("not now.");
+    expect(h.nextRedo?.label).toBe("a");
+    expect(log).toEqual(["undo"]);
+  });
+
+  it("drops a step whose change was overwritten since, and passes the reason on", async () => {
+    const h = new History();
+    h.push(step([], "older"));
+    h.push({ label: "edit", undo: async () => { throw new StepDropped("changed since."); }, redo: async () => {} });
+    await expect(h.undo()).rejects.toThrow(StepDropped);
+    expect(h.nextUndo?.label).toBe("older");
+    expect(h.canRedo).toBe(false);
+  });
+
+  it("says what was refused", () => {
+    expect(refusalNotice("undo", "a track on Deck A is playing. Stop it first.")).toBe("Music Deck can't undo: a track on Deck A is playing. Stop it first.");
+    expect(refusalNotice("redo", "x")).toBe("Music Deck can't redo: x");
   });
 });

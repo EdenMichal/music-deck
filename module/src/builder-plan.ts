@@ -54,12 +54,18 @@ export function listLabel(id: ListId, scoreName?: string): string {
 /** A label to start a menu item or a sentence with. */
 export const capital = (label: string): string => label.replace(/^the /, "The ");
 
-/** A track on its way into a list: its file and name, and the cue (and chain) it carries, if any. */
+/**
+ * A track on its way into a list: its file and name, and the cue (and chain) it carries, if any. A row of a
+ * playlist also carries its own volume, fade and repeat, which the Combat playlist keeps (builder-lists.ts).
+ */
 export interface TrackIn {
   path: string;
   name: string;
   cue?: string;
   chain?: CueChain;
+  volume?: number;
+  fade?: number;
+  repeat?: boolean;
 }
 
 /** What is being dragged, or moved from the keyboard. */
@@ -83,6 +89,15 @@ export type DropPlan =
   | { kind: "insert"; list: ListId; index: number; tracks: TrackIn[]; remove?: { list: ListId; soundId: string } }
   /** Load a Score onto a deck: it replaces both of its queues. */
   | { kind: "load"; deck: "A" | "B"; score: string; now: DeckNow };
+
+/** Why a list (or a deck) can't be cleared, or an undo or redo can't take tracks off it: "a track on Deck A is playing. Stop it first." */
+export const playingOn = (where: string): string => `a track on ${where} is playing. Stop it first.`;
+
+/** Where a list's tracks play, for playingOn: "Deck A", "the Battle deck", "the Combat playlist", or the list's label. */
+export function whereOf(id: ListId, label = LIST_META[id].label): string {
+  const deck = LIST_META[id].deck;
+  return deck === "A" || deck === "B" ? `Deck ${deck}` : deck === "battle" || id === "combat" ? LIST_META[id].label : label;
+}
 
 export const PLAYING_REFUSAL = "Music Deck: that track is playing, so it stays on its list. Stop it first, or copy it instead.";
 export const EMPTY_REFUSAL = "Music Deck: there are no tracks there to add.";

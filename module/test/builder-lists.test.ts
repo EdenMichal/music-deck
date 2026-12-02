@@ -6,16 +6,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * the same sound ids.
  */
 const MANUAL = 2, ALPHABETICAL = 0;
-type Doc = { id: string; name: string; path: string; sort: number; flags?: any; playing?: boolean };
-const fake = vi.hoisted(() => ({ playlists: new Map<string, any>(), forgot: [] as string[], n: 0, scores: [] as any[] }));
+type Doc = {
+  id: string; name: string; path: string; sort: number; flags?: any; playing?: boolean; pausedTime?: number | null;
+  volume?: number; fade?: number | null; repeat?: boolean;
+};
+const fake = vi.hoisted(() => ({ playlists: new Map<string, any>(), forgot: [] as string[], n: 0, scores: [] as any[], loaded: {} as Record<string, string | undefined> }));
 
-function makeSound(p: any, d: Doc) {
-  return {
-    ...d,
-    getFlag: (_scope: string, key: string) => d.flags?.["music-deck"]?.[key],
-    toObject: () => ({ _id: d.id, name: d.name, path: d.path, sort: d.sort, flags: d.flags ?? {} }),
-    delete: async () => p.deleteEmbeddedDocuments("PlaylistSound", [d.id]),
+/** A PlaylistSound as Foundry has it: every field of its schema, with Foundry's defaults, in toObject too. */
+function makeSound(p: any, d: Partial<Doc> & { id: string }) {
+  const sound: any = {
+    name: d.name ?? d.id, path: d.path ?? `${d.id}.ogg`, description: "", channel: "", playing: false, pausedTime: null,
+    repeat: false, volume: 0.5, fade: null, sort: 0, flags: {}, ...d,
+    getFlag: (_scope: string, key: string) => sound.flags?.["music-deck"]?.[key],
+    toObject: () => {
+      const { id, name, description, path, channel, playing, pausedTime, repeat, volume, fade, sort, flags } = sound;
+      return structuredClone({ _id: id, name, description, path, channel, playing, pausedTime, repeat, volume, fade, sort, flags });
+    },
+    delete: async () => p.deleteEmbeddedDocuments("PlaylistSound", [sound.id]),
   };
+  return sound;
 }
 
 function makePlaylist(id: string, sorting = MANUAL, tracks: Partial<Doc>[] = []) {
@@ -29,7 +38,7 @@ function makePlaylist(id: string, sorting = MANUAL, tracks: Partial<Doc>[] = [])
       has: (x: string) => docs.some(s => s.id === x),
     },
     async createEmbeddedDocuments(_t: string, data: any[], opts: any = {}) {
-      const made = data.map(d => makeSound(p, { ...d, id: opts.keepId && d._id ? d._id : `n${fake.n++}`, sort: d.sort ?? 0 }));
+      const made = data.map(({ _id, ...d }) => makeSound(p, { ...d, id: opts.keepId && _id ? _id : `n${fake.n++}` }));
       docs.push(...made);
       return made;
     },
@@ -42,7 +51,7 @@ function makePlaylist(id: string, sorting = MANUAL, tracks: Partial<Doc>[] = [])
       if (change.sounds) await p.updateEmbeddedDocuments("PlaylistSound", change.sounds);
     },
   };
-  for (const t of tracks) docs.push(makeSound(p, { id: t.id!, name: t.name ?? t.id!, path: t.path ?? `${t.id}.ogg`, sort: t.sort ?? 0, flags: t.flags, playing: t.playing }));
+  for (const t of tracks) docs.push(makeSound(p, { ...t, id: t.id! }));
   fake.playlists.set(id, p);
   return p;
 }
@@ -58,14 +67,24 @@ vi.mock("../src/channels", () => ({
 vi.mock("../src/decks", async () => {
   const { sortUpdates, move } = await import("../src/queue");
   const pl = (deck: string, queue = "calm") => fake.playlists.get(deck === "battle" ? "battle" : `${deck}:${queue}`);
-  const trackData = (path: string, name?: string, cue?: string) => ({ path, name: name ?? path, ...(cue ? { flags: { "music-deck": { cue } } } : {}) });
+  const trackData = (path: string, name?: string, cue?: string) => ({ path, name: name ?? path, volume: 1, ...(cue ? { flags: { "music-deck": { cue } } } : {}) });
+  const trackDataOf = (t: any) => {
+    const data: any = trackData(t.path, t.name, t.cue);
+    if (t.chain && data.flags) data.flags["music-deck"].chain = t.chain;
+    return data;
+  };
+  const forgetScore = async (deck: string) => { fake.forgot.push(deck); fake.loaded[deck] = undefined; };
   return {
     trackData,
+    trackDataOf,
     trackDuration: () => undefined,
-    forgetScore: async (deck: string) => { fake.forgot.push(deck); },
+    forgetScore,
+    scoreOn: (deck: string) => fake.loaded[deck] ?? null,
+    rememberScore: async (deck: string, id: string) => { fake.loaded[deck] ??= id; },
     addTracks: async (deck: string, tracks: any[], queue: string, index?: number) => {
+      await forgetScore(deck);
       const p = pl(deck, queue);
-      const made = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(t => trackData(t.path, t.name, t.cue)));
+      const made = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(trackDataOf));
       const ids = made.map((m: any) => m.id);
       const rest = ordered(p).map((s: any) => s.id).filter((x: string) => !ids.includes(x));
       const at = index ?? rest.length;
@@ -73,6 +92,7 @@ vi.mock("../src/decks", async () => {
       return ids;
     },
     removeTrack: async (deck: string, id: string) => {
+      await forgetScore(deck);
       for (const q of ["calm", "tense"]) { const p = pl(deck, q); if (p?.sounds.has(id)) return p.deleteEmbeddedDocuments("PlaylistSound", [id]); }
     },
     moveTrack: async (deck: string, from: number, to: number, queue: string) => {
@@ -102,6 +122,7 @@ vi.mock("../src/score-deck", async () => {
 (globalThis as any).CONST = { PLAYLIST_SORT_MODES: { ALPHABETICAL, MANUAL } };
 (globalThis as any).game = { playlists: { get: (id: string) => fake.playlists.get(id) } };
 
+import { History, StepRefused } from "../src/history";
 import {
   clearList, insertTracks, labelOf, listExists, listRows, listSounds, removeRow, reorderRow, setOpenScore, trackOf,
 } from "../src/builder-lists";
@@ -111,6 +132,7 @@ const names = (id: any) => listSounds(id).map((s: any) => s.name);
 beforeEach(() => {
   fake.playlists.clear();
   fake.forgot = [];
+  fake.loaded = {};
   makePlaylist("A:calm", MANUAL, [{ id: "a1", name: "Tavern", sort: 1, flags: { "music-deck": { cue: "loop" } } }, { id: "a2", name: "Road", sort: 2 }]);
   makePlaylist("B:calm", MANUAL, [{ id: "b1", name: "Forest", sort: 1 }]);
   makePlaylist("combat", ALPHABETICAL, [{ id: "c1", name: "Zeal", sort: 1 }, { id: "c2", name: "Axe", sort: 2 }]);
@@ -123,7 +145,16 @@ beforeEach(() => {
 
 describe("builder lists", () => {
   it("reads a row as a track with its cue", () => {
-    expect(trackOf(listSounds("A:calm")[0])).toEqual({ path: "a1.ogg", name: "Tavern", cue: "loop" });
+    expect(trackOf(listSounds("A:calm")[0])).toEqual({ path: "a1.ogg", name: "Tavern", cue: "loop", volume: 0.5, repeat: false });
+  });
+
+  it("keeps a Combat sound's own volume, fade and repeat on the Combat playlist; a deck track plays at its deck's", async () => {
+    makePlaylist("combat", MANUAL, [{ id: "c1", name: "Zeal", sort: 1, volume: 0.3, fade: 2000, repeat: true }]);
+    const track = trackOf(listSounds("combat")[0]);
+    const copy = await insertTracks("combat", 1, [track]);
+    expect(fake.playlists.get("combat").sounds.get(copy!.ids[0])).toMatchObject({ volume: 0.3, fade: 2000, repeat: true });
+    const onDeck = await insertTracks("B:calm", 0, [track]);
+    expect(fake.playlists.get("B:calm").sounds.get(onDeck!.ids[0])).toMatchObject({ volume: 1, fade: null, repeat: false });
   });
 
   it("shows the Combat playlist as Foundry sorts it", () => {
@@ -177,6 +208,95 @@ describe("builder lists", () => {
   it("does nothing for a row that's gone", async () => {
     expect(await removeRow("A:calm", "nope")).toBeNull();
   });
+
+  it("reorders the dragged row by its id, even when the list changed during the drag", async () => {
+    // Picked up "Road" at place 1; "Tavern" left the list before the drop.
+    await removeRow("A:calm", "a1");
+    await insertTracks("A:calm", 0, [{ path: "x.ogg", name: "X" }, { path: "y.ogg", name: "Y" }]);
+    expect(names("A:calm")).toEqual(["X", "Y", "Road"]);
+    const road = listRows("A:calm")[2];
+    expect(await reorderRow("A:calm", 1, 0, { soundId: "a2", track: road.track })).toBe(true);
+    expect(names("A:calm")).toEqual(["Road", "X", "Y"]);
+    expect(await reorderRow("A:calm", 0, 1, { soundId: "gone", track: road.track })).toBe(false);
+    expect(names("A:calm")).toEqual(["Road", "X", "Y"]);
+  });
+});
+
+describe("undo and redo leave a playing track alone", () => {
+  const play = (list: string, id: string) => { fake.playlists.get(list).sounds.get(id).playing = true; };
+  const stop = (list: string, id: string) => { fake.playlists.get(list).sounds.get(id).playing = false; };
+
+  it("refuses to undo an add while the added track plays, and the step stays", async () => {
+    const history = new History();
+    const added = await insertTracks("A:calm", 0, [{ path: "x.ogg", name: "X" }]);
+    history.push({ label: "X", ...added!.edit });
+    const id = added!.ids[0];
+    play("A:calm", id);
+    await expect(history.undo()).rejects.toThrow(new StepRefused("a track on Deck A is playing. Stop it first."));
+    expect(names("A:calm")).toEqual(["X", "Tavern", "Road"]);
+    expect(history.nextUndo?.label).toBe("X");
+    stop("A:calm", id);
+    expect(await history.undo()).toBe(true);
+    expect(names("A:calm")).toEqual(["Tavern", "Road"]);
+  });
+
+  it("refuses to redo a remove (or a clear) while the track plays, on any list", async () => {
+    const history = new History();
+    const removed = await removeRow("combat", "c1");
+    history.push({ label: "Zeal", ...removed! });
+    await history.undo();
+    play("combat", "c1");
+    await expect(history.redo()).rejects.toThrow("a track on the Combat playlist is playing");
+    expect(names("combat")).toEqual(["Axe", "Zeal"]);
+    stop("combat", "c1");
+    const cleared = await clearList("combat");
+    history.push({ label: "clear", ...cleared! });
+    await history.undo();
+    play("combat", "c2");
+    await expect(history.redo()).rejects.toThrow(StepRefused);
+    expect(names("combat")).toEqual(["Axe", "Zeal"]);
+  });
+
+  it("puts a played-back track back with its fields but silent, and the sound's own volume", async () => {
+    makePlaylist("combat", MANUAL, [{ id: "c1", name: "Zeal", sort: 1, volume: 0.3, playing: true, pausedTime: 12 }]);
+    const removed = await removeRow("combat", "c1");
+    await removed!.undo();
+    expect(fake.playlists.get("combat").sounds.get("c1")).toMatchObject({ playing: false, pausedTime: null, volume: 0.3 });
+  });
+
+  it("won't clear a list while a track on it plays", async () => {
+    play("A:calm", "a2");
+    await expect(clearList("A:calm")).rejects.toThrow("a track on Deck A is playing. Stop it first.");
+    expect(names("A:calm")).toEqual(["Tavern", "Road"]);
+    expect(fake.forgot).toEqual([]);
+  });
+});
+
+describe("the loaded Score mark", () => {
+  it("comes back when the edit that cleared it is undone, and goes again on redo", async () => {
+    fake.loaded.A = "s1";
+    const added = await insertTracks("A:calm", 0, [{ path: "x.ogg", name: "X" }]);
+    expect(fake.loaded.A).toBeUndefined();
+    await added!.edit.undo();
+    expect(fake.loaded.A).toBe("s1");
+    await added!.edit.redo();
+    expect(fake.loaded.A).toBeUndefined();
+    await added!.edit.undo();
+    const removed = await removeRow("A:calm", "a1");
+    const cleared = await clearList("A:calm");
+    await cleared!.undo();
+    expect(fake.loaded.A).toBeUndefined();
+    await removed!.undo();
+    expect(fake.loaded.A).toBe("s1");
+  });
+
+  it("is left alone when another Score was loaded since", async () => {
+    fake.loaded.B = "s1";
+    const added = await insertTracks("B:calm", 0, [{ path: "x.ogg", name: "X" }]);
+    fake.loaded.B = "s2";
+    await added!.edit.undo();
+    expect(fake.loaded.B).toBe("s2");
+  });
 });
 
 describe("the open Score's lists", () => {
@@ -226,5 +346,22 @@ describe("the open Score's lists", () => {
   it("does nothing for a row that's gone", async () => {
     setOpenScore("s1");
     expect(await removeRow("score:calm", "0", "nope.ogg")).toBeNull();
+  });
+
+  it("reorders a Score row only while the dragged one is still at its place", async () => {
+    setOpenScore("s1");
+    const brook = listRows("score:calm")[1];
+    fake.scores = fake.scores.map(s => (s.id === "s1" ? { ...s, calm: [s.calm[1], s.calm[0]] } : s));
+    expect(await reorderRow("score:calm", 1, 0, { soundId: "1", track: brook.track })).toBe(false);
+    expect(scoreNames("s1", "calm")).toEqual(["Brook", "Forest"]);
+  });
+
+  it("keep a track's chain, so it goes back to a deck with it", async () => {
+    setOpenScore("s1");
+    makePlaylist("battle:calm", MANUAL, [{ id: "t1", name: "Fight", sort: 1, flags: { "music-deck": { cue: "intro", chain: { intro: "loop" } } } }]);
+    await insertTracks("score:tense", 0, [trackOf(listSounds("battle")[0])]);
+    expect(fake.scores[0].tense).toEqual([{ path: "t1.ogg", name: "Fight", cue: "intro", chain: { intro: "loop" } }]);
+    const back = await insertTracks("B:calm", 0, [listRows("score:tense")[0].track]);
+    expect(fake.playlists.get("B:calm").sounds.get(back!.ids[0]).getFlag("music-deck", "chain")).toEqual({ intro: "loop" });
   });
 });
