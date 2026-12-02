@@ -114,7 +114,7 @@
 .md-deck-view .md-chip-b { background: var(--md-b-wash); }
 .md-deck-view .md-chip-amb { background: var(--md-amb-wash); }
 .md-deck-view .md-chip-sfx { background: var(--md-sfx-wash); }
-.md-deck-view .md-chip-combat { background: color-mix(in srgb, var(--md-danger) 28%, transparent); }
+.md-deck-view .md-chip-combat { background: color-mix(in srgb, var(--md-battle) 28%, transparent); }
 .md-deck-view .md-chip-x { background: none; color: var(--md-muted); padding: 3px 6px; }
 .md-deck-view .md-chip-x:hover { color: var(--md-danger); filter: none; }
 .md-deck-view .md-link { background: none; border: none; color: var(--md-text-2); font-size: var(--md-fs-meta); padding: 2px 0; min-height: 24px; cursor: pointer; width: auto; height: auto; }
@@ -133,10 +133,11 @@
 .md-deck-view .md-now { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-bottom: var(--sidebar-separator); }
 .md-deck-view .md-status-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .md-deck-view .md-panic { background: transparent; border: 1px solid var(--md-danger); color: var(--md-danger); border-radius: 6px; padding: 3px 9px; min-height: 26px; font-size: var(--md-fs-meta); font-weight: 600; cursor: pointer; width: auto; height: auto; flex: none; }
-.md-deck-view .md-panic:hover { background: rgba(245, 98, 95, .14); }
-.md-deck-view .md-panic.on { background: var(--md-danger); color: var(--md-ink); }
+.md-deck-view .md-panic:hover { background: color-mix(in srgb, var(--md-danger) 14%, transparent); }
+/* Panic on is Foundry's error notice: a deep red block with cream text, so it never looks like the Battle deck. */
+.md-deck-view .md-panic.on { background: var(--color-level-error-bg); border-color: var(--color-level-error-border); color: var(--color-light-1); }
 /* Panic is a state, not just a button: a strip says so and everything it silenced steps back. */
-.md-deck-view .md-panic-note { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; padding: 6px 9px; border-radius: 6px; background: var(--md-danger); color: var(--md-ink); font-size: var(--md-fs-body); font-weight: 600; line-height: 1.3; }
+.md-deck-view .md-panic-note { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; padding: 6px 9px; border-radius: 6px; background: var(--color-level-error-bg); box-shadow: inset 0 0 0 1px var(--color-level-error-border); color: var(--color-light-1); font-size: var(--md-fs-body); font-weight: 600; line-height: 1.3; }
 .md-deck-view .md-now.is-panic .md-deck,
 .md-deck-view .md-now.is-panic .md-fader,
 .md-deck-view .md-now.is-panic .md-levels,
@@ -173,7 +174,7 @@
    Room is left for a cue-chip row under the bar (track editor): add it inside .md-info. */
 .md-deck-view .md-deck { --md-presence: 1; --md-deck: var(--md-a); display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 8px; border-radius: var(--md-radius); background: var(--md-panel); margin-bottom: 6px; }
 .md-deck-view .md-deck.b { --md-deck: var(--md-b); }
-.md-deck-view .md-deck.battle { --md-deck: var(--md-danger); }
+.md-deck-view .md-deck.battle { --md-deck: var(--md-battle); }
 
 .md-deck-view .md-deck .md-title-line,
 .md-deck-view .md-deck .md-bar,
@@ -402,25 +403,25 @@
 .md-deck-view .md-lib-open > i { color: var(--md-text-2); width: 16px; text-align: center; }
 .md-deck-view .md-lib-open .md-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .md-deck-view .md-lib-open .md-meta { color: var(--md-muted); font-size: var(--md-fs-meta); font-variant-numeric: tabular-nums; }
-.md-deck-view .md-battle { color: var(--md-danger); }
+.md-deck-view .md-battle { color: var(--md-battle); }
 
 /* The Battle deck (v2.39): its own foldable section under the decks. Every child of the grid may shrink
    (min-width 0), so a long track name can't push the Battle level's % out of the tab. */
-.md-deck-view .md-bdeck-sec .md-fold-title { color: var(--md-danger); }
-.md-deck-view .md-bdeck { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(245, 98, 95, .35); background: rgba(245, 98, 95, .06); }
+.md-deck-view .md-bdeck-sec .md-fold-title { color: var(--md-battle); }
+.md-deck-view .md-bdeck { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-battle) 35%, transparent); background: color-mix(in srgb, var(--md-battle) 6%, transparent); }
 .md-deck-view .md-bdeck > * { min-width: 0; }
 .md-deck-view .md-bdeck-sec:not(.on) .md-bdeck { box-shadow: inset 0 0 0 1px var(--md-line); background: none; }
 .md-deck-view .md-bdeck .md-deck { margin-bottom: 0; }
 .md-deck-view .md-bdeck-head { display: flex; align-items: center; gap: 6px; min-height: 26px; }
 .md-deck-view .md-bdeck-note { flex: 1 1 auto; min-width: 0; color: var(--md-muted); font-size: var(--md-fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.md-deck-view .md-bdeck-btn { color: var(--md-danger); }
+.md-deck-view .md-bdeck-btn { color: var(--md-battle); }
 .md-deck-view .md-level.md-level-battle { grid-template-columns: 76px minmax(0, 1fr) 40px; padding-right: 4px; }
-.music-deck-tab.md-deck-view .md-level-battle input[type=range] { --md-fill-from: var(--md-danger); --md-fill-to: var(--md-danger); }
+.music-deck-tab.md-deck-view .md-level-battle input[type=range] { --md-fill-from: var(--md-battle); --md-fill-to: var(--md-battle); }
 .md-deck-view .md-bdeck-queue { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; }
-.md-deck-view .md-mode[data-deck=battle] { --md-deck: var(--md-danger); --md-deck-wash: rgba(245, 98, 95, .18); margin-bottom: 0; }
-.md-deck-view .md-bdeck-queue .md-row.playing { background: rgba(245, 98, 95, .18); }
-.md-deck-view .md-bdeck-queue .md-row.playing .md-name, .md-deck-view .md-bdeck-queue .md-row.playing .md-num { color: var(--md-danger); }
-.md-deck-view .md-bdeck-queue .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, #3d2b2c 10px); }
+.md-deck-view .md-mode[data-deck=battle] { --md-deck: var(--md-battle); --md-deck-wash: var(--md-battle-wash); margin-bottom: 0; }
+.md-deck-view .md-bdeck-queue .md-row.playing { background: var(--md-battle-cover); }
+.md-deck-view .md-bdeck-queue .md-row.playing .md-num { color: var(--md-battle); }
+.md-deck-view .md-bdeck-queue .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, var(--md-battle-cover) 10px); }
 
 /* Footer */
 .md-deck-view .md-foot { flex: none; padding: 6px 10px; border-top: var(--sidebar-separator); }
@@ -648,8 +649,8 @@
 /* Headings: the Library and each group of lists. */
 #music-deck-builder .md-b-title { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; padding: 0; border: none; font-family: inherit; text-transform: none; letter-spacing: 0; font-size: var(--md-fs-title); font-weight: 600; line-height: 1.25; color: var(--md-text); }
 #music-deck-builder .md-b-title > i { color: var(--md-text-2); font-size: 12px; }
-#music-deck-builder .md-b-battle-icon { color: var(--md-danger) !important; }
-#music-deck-builder .md-key.battle { color: var(--md-danger); }
+#music-deck-builder .md-b-battle-icon { color: var(--md-battle) !important; }
+#music-deck-builder .md-key.battle { color: var(--md-battle); }
 
 /* The Library pane: the tab's Library, with an Add menu on each row and every row draggable. */
 #music-deck-builder .md-lib-list { list-style: none; margin: 0; padding: 0; }
@@ -692,11 +693,11 @@
 #music-deck-builder .md-b-list-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--md-fs-meta); font-weight: 600; color: var(--md-text); }
 #music-deck-builder .md-b-list-name i { width: 14px; text-align: center; color: var(--md-text-2); font-size: 11px; }
 #music-deck-builder .md-b-list.is-tense .md-b-list-name i { color: var(--md-tense); }
-#music-deck-builder .md-b-list[data-list=battle] .md-b-list-name i { color: var(--md-danger); }
+#music-deck-builder .md-b-list[data-list=battle] .md-b-list-name i { color: var(--md-battle); }
 #music-deck-builder .md-b-list-head .md-q-count { font-size: var(--md-fs-meta); }
 #music-deck-builder .md-b-list-head .md-q-now, #music-deck-builder .md-b-tag { flex: none; }
 #music-deck-builder .md-b-tag { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text); box-shadow: inset 0 0 0 1px var(--md-muted); }
-#music-deck-builder .md-b-tag i { font-size: 8px; color: var(--md-danger); }
+#music-deck-builder .md-b-tag i { font-size: 8px; color: var(--md-battle); }
 #music-deck-builder .md-b-clear { margin-left: auto; width: 24px; height: 24px; font-size: 11px; color: var(--md-muted); }
 #music-deck-builder .md-b-rows { flex: 1 1 auto; min-height: 56px; overflow-y: auto; padding: 4px; outline-offset: -2px; }
 #music-deck-builder .md-b-rows .md-empty { padding: 8px 4px; }
@@ -705,9 +706,9 @@
 #music-deck-builder .md-b-act:hover { color: var(--md-text); }
 .md-deck-view .md-paused { margin-left: 7px; padding: 0 5px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text-2); box-shadow: inset 0 0 0 1px var(--md-muted); vertical-align: 1px; }
 /* The Battle deck and the Combat playlist: a playing row in the Battle deck's red, with its speaker icon. */
-#music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing { background: rgba(245, 98, 95, .18); }
-#music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing :is(.md-name, .md-num) { color: var(--md-danger); }
-#music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, #3d2b2c 10px); }
+#music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing { background: var(--md-battle-cover); }
+#music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing .md-num { color: var(--md-battle); }
+#music-deck-builder .md-b-rows:is([data-deck=battle], [data-deck=combat]) .md-row.playing .md-hover { background: linear-gradient(90deg, transparent, var(--md-battle-cover) 10px); }
 
 /* While dragging: the line where it will land, in amber, and the hint says in words what the drop does. */
 #music-deck-builder .md-b-row.drop-before::before { content: ""; position: absolute; left: 4px; right: 4px; top: -2px; height: 3px; border-radius: 2px; background: var(--md-accent-line); pointer-events: none; }
