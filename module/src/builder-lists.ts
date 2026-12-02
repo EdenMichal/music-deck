@@ -14,7 +14,7 @@
  *
  * A new kind of list adds a branch to each function here, keyed on its ListId.
  */
-import { combatPlaylist, currentOn, queueOf, queuePlaylist } from "./channels";
+import { combatPlaylist, createdSounds, currentOn, queueOf, queuePlaylist } from "./channels";
 import { LIST_META, isScoreList, listLabel, playingOn, soundOrder, whereOf, type ListId, type TrackIn } from "./builder-plan";
 import * as decks from "./decks";
 import { StepRefused, type Undoable } from "./history";
@@ -193,8 +193,7 @@ export async function insertTracks(id: ListId, index: number, tracks: readonly T
   let ids: string[];
   if (id === "combat") {
     await manualOrder(p);
-    const created = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(combatData));
-    ids = created.map((c: any) => c.id);
+    ids = await createdSounds(p, tracks.map(combatData));
     const rest: string[] = listSounds(id).map((s: any) => s.id).filter((x: string) => !ids.includes(x));
     const at = Math.max(0, Math.min(index, rest.length));
     await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates([...rest.slice(0, at), ...ids, ...rest.slice(at)]));

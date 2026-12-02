@@ -40,7 +40,8 @@ function makePlaylist(id: string, sorting = MANUAL, tracks: Partial<Doc>[] = [])
     async createEmbeddedDocuments(_t: string, data: any[], opts: any = {}) {
       const made = data.map(({ _id, ...d }) => makeSound(p, { ...d, id: opts.keepId && _id ? _id : `n${fake.n++}` }));
       docs.push(...made);
-      return made;
+      // Foundry doesn't promise the order created documents come back in.
+      return [...made].reverse();
     },
     async deleteEmbeddedDocuments(_t: string, ids: string[]) { docs = docs.filter(s => !ids.includes(s.id)); },
     async updateEmbeddedDocuments(_t: string, updates: { _id: string; sort: number }[]) {
@@ -58,14 +59,22 @@ function makePlaylist(id: string, sorting = MANUAL, tracks: Partial<Doc>[] = [])
 
 const ordered = (p: any) => p.sounds.contents.sort((a: any, b: any) => a.sort - b.sort);
 
-vi.mock("../src/channels", () => ({
-  combatPlaylist: () => fake.playlists.get("combat"),
-  queuePlaylist: (deck: string, queue: string) => fake.playlists.get(`${deck}:${queue}`),
-  queueOf: (p: any) => (p ? ordered(p) : []),
-  currentOn: () => undefined,
-}));
+vi.mock("../src/channels", async () => {
+  const { withIds } = await import("../src/queue");
+  return {
+    combatPlaylist: () => fake.playlists.get("combat"),
+    queuePlaylist: (deck: string, queue: string) => fake.playlists.get(`${deck}:${queue}`),
+    queueOf: (p: any) => (p ? ordered(p) : []),
+    currentOn: () => undefined,
+    createdSounds: async (p: any, data: any[]) => {
+      const made = withIds(data, () => `k${fake.n++}`);
+      await p.createEmbeddedDocuments("PlaylistSound", made.data, { keepId: true });
+      return made.ids;
+    },
+  };
+});
 vi.mock("../src/decks", async () => {
-  const { sortUpdates, move } = await import("../src/queue");
+  const { sortUpdates, move, withIds } = await import("../src/queue");
   const pl = (deck: string, queue = "calm") => fake.playlists.get(deck === "battle" ? "battle" : `${deck}:${queue}`);
   const trackData = (path: string, name?: string, cue?: string) => ({ path, name: name ?? path, volume: 1, ...(cue ? { flags: { "music-deck": { cue } } } : {}) });
   const trackDataOf = (t: any) => {
@@ -84,8 +93,9 @@ vi.mock("../src/decks", async () => {
     addTracks: async (deck: string, tracks: any[], queue: string, index?: number) => {
       await forgetScore(deck);
       const p = pl(deck, queue);
-      const made = await p.createEmbeddedDocuments("PlaylistSound", tracks.map(trackDataOf));
-      const ids = made.map((m: any) => m.id);
+      const made = withIds(tracks.map(trackDataOf), () => `k${fake.n++}`);
+      await p.createEmbeddedDocuments("PlaylistSound", made.data, { keepId: true });
+      const ids = made.ids;
       const rest = ordered(p).map((s: any) => s.id).filter((x: string) => !ids.includes(x));
       const at = index ?? rest.length;
       await p.updateEmbeddedDocuments("PlaylistSound", sortUpdates([...rest.slice(0, at), ...ids, ...rest.slice(at)]));
@@ -188,6 +198,11 @@ describe("builder lists", () => {
     expect(names("combat")).toEqual(["Axe", "Mid", "Zeal"]);
     await reorderRow("combat", 2, 0);
     expect(names("combat")).toEqual(["Zeal", "Axe", "Mid"]);
+  });
+
+  it("puts several tracks on the Combat playlist in the order given", async () => {
+    await insertTracks("combat", 1, [{ path: "1.ogg", name: "One" }, { path: "2.ogg", name: "Two" }, { path: "3.ogg", name: "Three" }]);
+    expect(names("combat")).toEqual(["Axe", "One", "Two", "Three", "Zeal"]);
   });
 
   it("reorders a deck queue through decks.moveTrack", async () => {
