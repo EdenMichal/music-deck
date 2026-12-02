@@ -448,14 +448,15 @@
 #playlists-popout.md-deck-view .md-title { font-size: 16px; }
 #playlists-popout.md-deck-view .md-readout { font-size: 14px; }
 
-/* "Click to turn on sound" banner, until the first click */
-#md-sound-banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 10000; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 9px 16px; border-radius: 8px; background: var(--md-panel); color: var(--md-text); border: 1px solid var(--md-accent-line); box-shadow: 0 4px 16px rgba(0, 0, 0, .45); font-size: 14px; font-weight: 600; cursor: pointer; }
-#md-sound-banner i { color: var(--md-accent-line); font-size: 16px; }
+/* "Click to turn on sound" banner, until the first click. It floats over the map on a player's screen, so it is
+   dark in both themes, in Foundry's own colours. */
+#md-sound-banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 10000; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 9px 16px; border-radius: 8px; background: var(--color-cool-5-90); color: var(--color-light-2); border: 1px solid var(--color-warm-1); box-shadow: 0 4px 16px rgba(0, 0, 0, .45); font-size: 14px; font-weight: 600; cursor: pointer; }
+#md-sound-banner i { color: var(--color-warm-1); font-size: 16px; }
 
-/* The players' note in Table play */
-.md-table-note { flex: none; display: flex; align-items: flex-start; gap: 8px; margin: 6px 8px 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--md-amb); font-size: 12px; line-height: 1.35; }
+/* The players' note in Table play: about Table play, so its icon takes that mode's colour. */
+.md-table-note { flex: none; display: flex; align-items: flex-start; gap: 8px; margin: 6px 8px 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--md-edge); font-size: 12px; line-height: 1.35; }
 .md-table-note[hidden] { display: none; }
-.md-table-note i { margin-top: 2px; color: var(--md-amb); }
+.md-table-note i { margin-top: 2px; color: var(--md-table); }
 .md-table-note strong { display: block; }
 
 /* Sound scene editor (dialog) */
