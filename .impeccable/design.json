@@ -1,12 +1,16 @@
 {
  "schemaVersion": 2,
- "generatedAt": "2026-11-08T21:26:16.301239+00:00",
+ "generatedAt": "2026-12-02T00:00:00+00:00",
  "title": "Design System: Music Deck",
  "extensions": {
   "colorMeta": {
    "booth-amber": {
     "role": "primary",
     "displayName": "Booth Amber"
+   },
+   "amber-line": {
+    "role": "primary",
+    "displayName": "Amber Line"
    },
    "deck-a-blue": {
     "role": "secondary",
@@ -32,37 +36,69 @@
     "role": "tertiary",
     "displayName": "Online Teal"
    },
-   "panic-red": {
+   "danger-red": {
     "role": "tertiary",
-    "displayName": "Panic Red"
+    "displayName": "Danger Red"
    },
-   "booth-black": {
-    "role": "neutral",
-    "displayName": "Booth Black"
+   "battle-red": {
+    "role": "tertiary",
+    "displayName": "Battle Red"
    },
-   "console-panel": {
+   "tense-gold": {
+    "role": "tertiary",
+    "displayName": "Tense Gold"
+   },
+   "panic-block": {
+    "role": "tertiary",
+    "displayName": "Panic block"
+   },
+   "night": {
     "role": "neutral",
-    "displayName": "Console Panel"
+    "displayName": "Night"
+   },
+   "parchment": {
+    "role": "neutral",
+    "displayName": "Parchment"
+   },
+   "panel": {
+    "role": "neutral",
+    "displayName": "Panel"
+   },
+   "cover": {
+    "role": "neutral",
+    "displayName": "Cover"
    },
    "seam": {
     "role": "neutral",
     "displayName": "Seam"
    },
-   "lamp-white": {
+   "edge": {
     "role": "neutral",
-    "displayName": "Lamp White"
+    "displayName": "Edge"
    },
-   "readout-grey": {
+   "field": {
     "role": "neutral",
-    "displayName": "Readout Grey"
+    "displayName": "Field"
    },
-   "chrome-grey": {
+   "lamp-text": {
     "role": "neutral",
-    "displayName": "Chrome Grey"
+    "displayName": "Lamp Text"
+   },
+   "readout-text": {
+    "role": "neutral",
+    "displayName": "Readout Text"
+   },
+   "chrome-text": {
+    "role": "neutral",
+    "displayName": "Chrome Text"
    },
    "ink-on-colour": {
     "role": "neutral",
     "displayName": "Ink on Colour"
+   },
+   "ink-dark": {
+    "role": "neutral",
+    "displayName": "Ink Dark"
    }
   },
   "typographyMeta": {
@@ -95,7 +131,7 @@
    {
     "name": "banner-float",
     "value": "0 4px 16px rgba(0, 0, 0, .45)",
-    "purpose": "Players' sound banner only."
+    "purpose": "Things that float over the canvas: the players' sound banner, the Builder drawer and its menus."
    }
   ],
   "motion": [
@@ -133,7 +169,7 @@
    "refersTo": "deck-card",
    "description": "What's on a deck: letter tile, title, readout, progress.",
    "html": "<div class=\"ds-deck\"><span class=\"ds-tag\">A</span><div><div class=\"ds-title\">Tavern at Dusk</div><div class=\"ds-status\">1:24 / 3:02</div><div class=\"ds-bar\"><i></i></div></div></div>",
-   "css": ".ds-deck{display:grid;grid-template-columns:26px 1fr;gap:8px;align-items:center;padding:8px;border-radius:8px;background:#272830;color:#e8e6e3;width:260px}.ds-tag{width:26px;height:26px;border-radius:5px;display:grid;place-items:center;font-weight:800;font-size:14px;background:#6fb1e8;color:#111318}.ds-title{font-weight:600;font-size:14px}.ds-status{font-size:13px;font-weight:500;color:#c4c2cc;font-variant-numeric:tabular-nums}.ds-bar{height:3px;background:#3a3b46;border-radius:2px;margin-top:4px}.ds-bar i{display:block;height:100%;width:45%;background:#6fb1e8}"
+   "css": ".ds-deck{display:grid;grid-template-columns:26px 1fr;gap:8px;align-items:center;padding:8px;border-radius:8px;background:#23222b;color:#efe6d8;width:260px}.ds-tag{width:26px;height:26px;border-radius:5px;display:grid;place-items:center;font-weight:800;font-size:14px;background:#6fb1e8;color:#0b0a13}.ds-title{font-weight:600;font-size:14px}.ds-status{font-size:13px;font-weight:500;color:#e7d1b1;font-variant-numeric:tabular-nums}.ds-bar{height:3px;background:#34323a;border-radius:2px;margin-top:4px}.ds-bar i{display:block;height:100%;width:45%;background:#6fb1e8}"
   },
   {
    "name": "Fade button",
@@ -141,7 +177,7 @@
    "refersTo": "button-fade",
    "description": "The crossfade action.",
    "html": "<button class=\"ds-fade\">⇄ Fade</button>",
-   "css": ".ds-fade{background:#e0a65a;color:#111318;border:none;border-radius:6px;font-weight:700;font-size:11px;padding:4px 10px;cursor:pointer}.ds-fade:hover{filter:brightness(1.1)}.ds-fade:focus-visible{outline:2px solid #e0a65a;outline-offset:2px}"
+   "css": ".ds-fade{background:#ee9b3a;color:#0b0a13;border:none;box-shadow:inset 0 0 0 1px #0b0a13;border-radius:6px;font-weight:700;font-size:11px;padding:4px 10px;cursor:pointer}.ds-fade:hover{filter:brightness(1.1)}.ds-fade:focus-visible{outline:2px solid #ee9b3a;outline-offset:2px}"
   },
   {
    "name": "Panic",
@@ -149,7 +185,7 @@
    "refersTo": "button-panic",
    "description": "Fade every sound to silence.",
    "html": "<button class=\"ds-panic\">⏻ Fade all</button>",
-   "css": ".ds-panic{background:transparent;border:1px solid #f5625f;color:#f5625f;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer}.ds-panic:hover{background:#f5625f;color:#111318}.ds-panic:focus-visible{outline:2px solid #e0a65a;outline-offset:1px}"
+   "css": ".ds-panic{background:transparent;border:1px solid #f5625f;color:#f5625f;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer}.ds-panic:hover{background:rgba(245,98,95,.14)}.ds-panic.on{background:rgba(105,0,8,.8);border-color:#750003;color:#f7f3e8}.ds-panic:focus-visible{outline:2px solid #ee9b3a;outline-offset:1px}"
   },
   {
    "name": "SFX pad",
@@ -157,7 +193,7 @@
    "refersTo": "sfx-pad",
    "description": "A hot-cue pad with a lit edge.",
    "html": "<button class=\"ds-pad\">Thunder<small>no key yet</small></button>",
-   "css": ".ds-pad{width:90px;aspect-ratio:1;border:none;border-top:3px solid #e8846f;border-radius:8px;background:#272830;color:#e8e6e3;font-weight:600;font-size:12px;cursor:pointer}.ds-pad small{display:block;font-weight:400;color:#a3a1ad;font-size:11px}.ds-pad:hover{background:#3a3b46}.ds-pad:active{transform:scale(.96)}"
+   "css": ".ds-pad{width:90px;aspect-ratio:1;border:none;border-top:3px solid #e8846f;border-radius:8px;background:#23222b;color:#efe6d8;font-weight:600;font-size:12px;cursor:pointer}.ds-pad small{display:block;font-weight:400;color:#e7d1b1;font-size:11px}.ds-pad:hover{background:#34323a}.ds-pad:active{transform:scale(.96)}"
   },
   {
    "name": "Channel chip",
@@ -165,7 +201,7 @@
    "refersTo": "chip",
    "description": "Add to a channel; letter plus colour.",
    "html": "<button class=\"ds-chip ds-a\">＋A</button> <button class=\"ds-chip ds-b\">＋B</button>",
-   "css": ".ds-chip{border:none;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:600;color:#e8e6e3;cursor:pointer}.ds-a{background:rgba(111,177,232,.28)}.ds-b{background:rgba(197,139,232,.28)}.ds-chip:hover{filter:brightness(1.25)}"
+   "css": ".ds-chip{border:none;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:600;color:#efe6d8;cursor:pointer}.ds-a{background:rgba(111,177,232,.28)}.ds-b{background:rgba(197,139,232,.28)}.ds-chip:hover{filter:brightness(1.25)}"
   },
   {
    "name": "Search",
@@ -173,7 +209,7 @@
    "refersTo": "input-search",
    "description": "Library search.",
    "html": "<input class=\"ds-search\" placeholder=\"Search 240 tracks here…\">",
-   "css": ".ds-search{background:#272830;border:1px solid #3a3b46;color:#e8e6e3;border-radius:6px;padding:6px 9px;height:30px;width:240px}.ds-search:focus-visible{outline:2px solid #e0a65a;outline-offset:1px}"
+   "css": ".ds-search{background:#302831;border:1px solid transparent;color:#e7d1b1;border-radius:6px;padding:6px 9px;height:30px;width:240px}.ds-search::placeholder{color:#a99985}.ds-search:focus-visible{outline:2px solid #ee9b3a;outline-offset:1px}"
   },
   {
    "name": "Tabs",
@@ -181,7 +217,7 @@
    "refersTo": "tab",
    "description": "Music / Ambient / SFX / Library.",
    "html": "<nav class=\"ds-tabs\"><button class=\"on\">Music</button><button>Ambient</button><button>SFX</button><button>Library</button></nav>",
-   "css": ".ds-tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #3a3b46;background:#1f2026;width:300px}.ds-tabs button{background:none;border:none;color:#a3a1ad;padding:9px 0;border-bottom:2px solid transparent;cursor:pointer}.ds-tabs button.on{color:#e8e6e3;border-bottom-color:#e0a65a}.ds-tabs button:hover{color:#e8e6e3}"
+   "css": ".ds-tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #302831;background:rgba(11,10,19,.9);width:300px}.ds-tabs button{background:none;border:none;color:#a99985;padding:9px 0;border-bottom:2px solid transparent;cursor:pointer}.ds-tabs button.on{color:#efe6d8;border-bottom-color:#ee9b3a}.ds-tabs button:hover{color:#efe6d8}"
   }
  ],
  "narrative": {
