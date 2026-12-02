@@ -31,6 +31,7 @@ import { SCORES_HOOK, loadedScore, scoresOf } from "../score-deck";
 import { TENSION_HOOK } from "../tension";
 import { applyPlan, loadScoreOnto, menuLabel, removeFromList } from "./list-actions";
 import { BUILDER_ICON, newScore, rename, saveDeckDialog, scoreActions } from "./score-actions";
+import { mayTakeFocus } from "./focus";
 import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, partialsLoaded, undoOrRedoStep } from "./shared";
 import { libraryContext, libraryListContext, rowContext, saveSource, savedSource, scoresContext, type UiState } from "./view-model";
 
@@ -371,6 +372,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     const el: HTMLElement = this.element;
     el.classList.toggle("collapsed", !this.state.open);
     el.setAttribute("aria-label", "Music Deck Builder");
+    // A click on a part that takes no focus puts it on the Builder, so ⌘Z still reaches its undo.
+    el.tabIndex = -1;
     this.syncVisibility();
     this.bindKeys(el);
     this.bindDrag(el);
@@ -745,8 +748,12 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       const zone = zoneOf(e);
       const drag = this.#drag;
       const at = zone && drag ? this.planFor(zone, e) : null;
-      if (!drag || !at) return;
+      if (!zone || !drag || !at) return;
       e.preventDefault();
+      // Focus goes to the list that took the drop (a loaded Score: its deck's first list), so ⌘Z undoes it. Each
+      // render after keeps it there (restoreFocus).
+      const rows = (at.list ? zone : zone.closest(".md-b-group"))?.querySelector<HTMLElement>(".md-b-rows");
+      if (mayTakeFocus(document.activeElement)) (rows ?? el).focus({ preventScroll: true });
       this.endDrag();
       guard(this.apply(at.plan, drag.payload));
     });
