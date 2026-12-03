@@ -165,6 +165,7 @@ Under it is **Time of day follows this map's darkness**. Tick it and the map's d
 - **＋ Add a sound** searches the other ambient layers and the Library as you type. Click a result or press Enter. A General layer moves into the scene (one that follows the folder gets copied), another scene's layer gets copied, and a Library file becomes a new layer when you press **Save**.
 - The swatches under the name set the scene's colour. See **Scene colours** below.
 - **Location** and the box beside it join the scene to a place and give it a time of day. See **Locations, day and night** below.
+- **Group** puts the scene in a group in the Ambient tab. See **Scene groups and the By location view** below.
 - Right-clicking a scene's name also offers **Add the layers playing now**, and **Delete**, which deletes the scene and its layers.
 
 The first time the GM opens a world after this change, Music Deck converts its older scenes. A layer that two scenes shared becomes one layer per scene, at the level each scene had saved.
@@ -194,7 +195,7 @@ In the Ambient tab the left of the scene's header takes a soft wash of the colou
 Scenes sit in the order you give them. Hover a scene's header, or tab into it, and a grip shows at its right end. Drag the grip and a line shows where the scene will land.
 
 - **With the keyboard.** Alt+Up and Alt+Down move the scene that has focus one place. Right-click a scene's name for **Move up** and **Move down**. Focus stays on the scene, and a screen reader hears its new place, such as "Forest Day, 2 of 5".
-- **One at a time.** Forest Day and Forest Night don't move as a pair. General stays last.
+- **One at a time.** Forest Day and Forest Night don't move as a pair, unless you put them in a group. See **Scene groups and the By location view** below. General stays last.
 - **The same order everywhere.** The scene lists in Stream Deck key settings and the map's sound scene list use it. The Ambient Dial and the Scene Mix Dial step through the playing scenes in it too, so a reorder mid-session changes the order they step in. A Scene Mix Dial with no scene picked sits on the first playing scene, so a reorder can move it to another one.
 - **No undo.** Any GM can reorder, and Undo doesn't cover it. Drag the scene back.
 
@@ -230,6 +231,30 @@ The third scene is there because a layer belongs to one scene. A river in both F
 - **Stream Deck.** There is no Time of day key yet, and the plugin needs no update. After a swap the Forest Night key lights and the Forest Day key goes dark. A Scene Combo key that holds Forest Day goes dark too, and a press on it plays the scenes it names, as before.
 - **Keyboard.** Configure Controls lists Time of day: Day, Time of day: Night and Time of day: flip between Day and Night, with no keys set.
 - **Macros.** `game.modules.get("music-deck").api.timeOfDay.set("night")` sets the time, and `set("flip")` flips it. `get()` reads it. The `musicDeck.timeOfDay` hook gets the new time and the one before, each time it changes. `setScene` keeps a scene's `location` and `time` when you leave them out. Pass `null` to clear one.
+
+#### Scene groups and the By location view
+
+Two buttons at the top of the Ambient tab choose how it lists your scenes. **My groups** is your own order, with any groups you make. **By location** puts the same scenes under their locations. They show once you have a scene. The tab opens in My groups. Your browser remembers the choice, and the sidebar tab and the big mixer share it.
+
+**Making a group.** In My groups, drag a scene by its grip onto the middle of another scene's header. A dashed outline shows round that header. Drop, and a dialog asks for the group's name. It offers the location when both scenes have the same one, and "New group" when they don't. The two scenes now sit in a box under that name, the dropped one second.
+
+- **Joining.** Drag a scene onto a group's header, or between two of its scenes. A dashed outline shows round the group, and a line shows where the scene will land. A drop on the header puts it last. A folded group takes a drop on its header the same way.
+- **Leaving.** Drag the scene to a gap outside the group. Or right-click its name and choose **Remove from group**. The scene stays where it is, and one taken from the middle of a group goes just below it. A group that loses its last scene is gone.
+- **Last in the group, or below it.** A group's box has a strip of space under its last scene. Drop there and the scene is last in the group. Drop under the box and it lands below the group.
+- **Moving a group.** Hover the group's header, or tab into it, and a grip shows at its right end. Drag it and every scene in the group moves with it.
+- **Folding.** Click a group's name to fold it. The header counts its scenes and the ones playing, such as "3 scenes · 1 playing". A folded group keeps the green edge while one of its scenes plays, and it never opens by itself. Your browser remembers which groups you folded.
+- **A group's menu.** Right-click a group's name for **Rename…**, **Ungroup**, **Move up** and **Move down**. Ungroup leaves the scenes where they are. Rename a group to another group's name and the two become one. The dialog tells you before you confirm.
+- **With the keyboard.** Alt+Up and Alt+Down move a scene inside its group and stop at the group's edges. On a scene outside a group, or on a group's header, one press steps over the whole neighbour, whether that is a scene or a group. To put a scene in a group, open its editor and type the name in **Group**, or press one of the chips under it. A new name starts a group, and an empty field takes the scene out. Focus follows what you moved. A screen reader hears its new place, such as "Forest Day, 2 of 3 in Forest" or "Forest, a group of 3 scenes, 2 of 5".
+- **Names.** A group is its name, up to 40 characters. Capitals and stray spaces don't matter, so "Travel" and "travel" are one group, shown as its first scene spells it.
+- **The same order everywhere.** A group's scenes sit next to each other in the one scene order. So they sit together in Stream Deck key settings and in the map's sound scene list, and the dials step through them in a row. Stream Deck keys don't show groups, and the plugin needs no update.
+- **What a group doesn't do.** A scene is in one group or none, and a group can't hold another group. No button plays a whole group, so use a Scene Combo key for that. A group has no colour. Undo doesn't cover grouping, so drag the scene back out.
+- **With no groups** My groups is the list you had before.
+
+**By location.** One section for each location, in the order the locations first appear in your list. Forest Day, Forest Night and Forest River sit together under Forest. Scenes with no location come last, under **No location**. Each section folds and counts its scenes as a group does. Play, level, layers and the editor work as usual.
+
+The locations decide the order here. So this view has no grips, Alt+Up and Alt+Down do nothing, and the scene's menu has no **Move up**, **Move down** or **Remove from group**. To move a scene to another section, edit its **Location**. Your groups don't show in this view, and they are still there when you switch back.
+
+- **Macros.** `setScene` keeps a scene's `group` when you leave it out. Pass `group: null` to take the scene out of its group. `game.modules.get("music-deck").api.scenes` also has `groupScenes(id, withId, name)`, `setSceneGroup(id, name)`, `moveGroup(name, beforeId)`, `nudgeGroup(name, by)`, `renameGroup(name, to)` and `ungroup(name)`.
 
 ### Tension
 
