@@ -619,6 +619,32 @@ export function changeTime(next: (now: TimeOfDay) => TimeOfDay): Promise<void> {
   });
 }
 
+/**
+ * A map that follows its darkness became the active one: set the time of day from it and, when the map names a sound
+ * scene, recall that scene for the time. One command and one update, so a Day scene doesn't start only to swap away.
+ * The scene the map names gives way to its partner when its own time is the other one. With no scene (`sceneId`
+ * missing or gone) this is changeTime.
+ *
+ * Queued commands can't nest (see oneAtATime), so the map can't join changeTime and recallScene itself.
+ */
+export function recallAtTime(time: TimeOfDay, sceneId?: string | null): Promise<void> {
+  return oneAtATime(async () => {
+    const p = ambient();
+    if (!p || !isTime(time)) return;
+    const before = timeOf(p);
+    const all = scenesOf(p);
+    const named = sceneId ? all.find(s => s.id === sceneId) : undefined;
+    if (!named) await swapTo(p, time);
+    else {
+      const scene = timePartner(all, named, time, volumesOf(p)) ?? named;
+      // With nothing on, a paused list is still waiting for the Ambient Dial's tap: it swaps with the time.
+      const quiet = !playingIds(p).length && !heldOf(p).length;
+      await recall(scene.id, { ...timeChange(p, time), ...(quiet ? pausedChange(p, all, time) : {}) });
+    }
+    timeChanged(time, before);
+  });
+}
+
 /** The time flag as it will be after a command, to write with it; nothing when it doesn't change. */
 const timeChange = (p: any, time: TimeOfDay): Record<string, unknown> => (timeOf(p) === time ? {} : { [TIME]: time });
 
@@ -914,7 +940,8 @@ async function stack(id: string): Promise<void> {
   await apply(p, plan, heldChange(p, nextHeld));
 }
 
-async function recall(id: string): Promise<void> {
+/** `flags`: more of the module's flags to write in the same update (the time of day). */
+async function recall(id: string, flags: Record<string, unknown> = {}): Promise<void> {
   const p = ambient();
   const all = scenesOf(p);
   const scene = all.find(s => s.id === id);
@@ -924,7 +951,7 @@ async function recall(id: string): Promise<void> {
   const { level } = tensionOf(p);
   reviveScenes([id]);
   const plan = recallPlan(layersOn(scene, level), sceneLayers(all, playingIds(p)), volumesOf(p), level);
-  await apply(p, plan, heldChange(p, heldScenes(all, [id], volumesOf(p), level)));
+  await apply(p, plan, { ...flags, ...heldChange(p, heldScenes(all, [id], volumesOf(p), level)) });
 }
 
 /**
