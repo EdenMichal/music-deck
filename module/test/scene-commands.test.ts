@@ -32,7 +32,7 @@ vi.mock("../src/live-gain", () => ({
 }));
 
 import { toggleAmbient, toggleLayer } from "../src/layers";
-import { adoptLayers, playCombo, recallScene, scenesOf, setScene, stackScene, toggleScene, updateScene } from "../src/scenes";
+import { adoptLayers, moveLayer, playCombo, recallScene, rememberLayer, scenesOf, setScene, stackScene, toggleScene, updateScene } from "../src/scenes";
 
 /** A layer as Foundry holds it: `flags` are the module's own (a layer that follows the General folder has one). */
 function fakeSound(id: string, playing = false, volume = 0.5, flags: Record<string, unknown> = {}): FakeSound {
@@ -309,6 +309,77 @@ describe("scene edits", () => {
     expect(stored()).toEqual([
       { id: "camp", name: "Camp", layers: [{ id: "fire" }, { id: "crickets", off: true }, { id: "wind" }] },
       { id: "storm", name: "Storm", layers: [{ id: "rain" }] },
+    ]);
+  });
+});
+
+describe("a scene's colour", () => {
+  const CLAY = "#a86c5e";
+  const MOSS = "#5c875d";
+  const scenes = (): FakeScene[] => [
+    { id: "forest", name: "Forest", color: CLAY, layers: [{ id: "birds" }, { id: "leaves" }] },
+    { id: "storm", name: "Storm", color: MOSS, layers: [{ id: "rain" }] },
+  ];
+  const colors = () => stored().map(s => s.color);
+
+  beforeEach(() => {
+    // Wind is a General layer.
+    fake.playlist = ambientPlaylist(scenes(), ["birds", "rain"], ["wind"]);
+    fake.mix = { sceneVols: {} };
+    fake.made = 0;
+  });
+
+  it("the editor's save sets it, on a scene that's new too", async () => {
+    await setScene({ id: "forest", name: "Forest", color: MOSS, layers: [{ id: "birds" }] });
+    await setScene({ id: "town", name: "Town", color: CLAY, layers: [] });
+    expect(colors()).toEqual([MOSS, MOSS, CLAY]);
+  });
+
+  it("a save that leaves the colour out keeps it, as a macro written before colours would", async () => {
+    await setScene({ id: "forest", name: "Deep Forest", layers: [{ id: "birds" }, { id: "wind" }] });
+    expect(stored()[0]).toEqual({ id: "forest", name: "Deep Forest", color: CLAY, layers: [{ id: "birds" }, { id: "wind" }] });
+    // The other scene is written back whole.
+    expect(stored()[1]).toEqual({ id: "storm", name: "Storm", color: MOSS, layers: [{ id: "rain" }] });
+  });
+
+  it("null clears it, and leaves no field behind", async () => {
+    await setScene({ id: "forest", name: "Forest", color: null, layers: [{ id: "birds" }] });
+    expect("color" in stored()[0]).toBe(false);
+    expect(stored()[1].color).toBe(MOSS);
+  });
+
+  it("a colour that isn't valid changes nothing", async () => {
+    await setScene({ id: "forest", name: "Forest", color: "green", layers: [{ id: "birds" }] });
+    expect(colors()).toEqual([CLAY, MOSS]);
+  });
+
+  it("stays through \"Add the layers playing now\"", async () => {
+    await updateScene("forest");
+    expect(colors()).toEqual([CLAY, MOSS]);
+    expect(stored()[0].layers.map(l => l.id)).toEqual(["birds", "leaves", "copy1"]);
+  });
+
+  it("stays when a layer is turned off and on, by its toggle or its scene remembering it", async () => {
+    await toggleLayer("birds");
+    expect(stored()[0]).toEqual({ id: "forest", name: "Forest", color: CLAY, layers: [{ id: "birds", off: true }, { id: "leaves" }] });
+    await rememberLayer("rain", false);
+    expect(colors()).toEqual([CLAY, MOSS]);
+  });
+
+  it("stays when a layer moves between scenes or out to General", async () => {
+    await moveLayer("leaves", "storm");
+    await moveLayer("birds", null);
+    expect(stored()).toEqual([
+      { id: "forest", name: "Forest", color: CLAY, layers: [] },
+      { id: "storm", name: "Storm", color: MOSS, layers: [{ id: "rain" }, { id: "leaves" }] },
+    ]);
+  });
+
+  it("stays when layers are added to a scene", async () => {
+    await adoptLayers("storm", ["wind", "birds"]);
+    expect(stored()).toEqual([
+      { id: "forest", name: "Forest", color: CLAY, layers: [{ id: "birds" }, { id: "leaves" }] },
+      { id: "storm", name: "Storm", color: MOSS, layers: [{ id: "rain" }, { id: "wind" }, { id: "copy1" }] },
     ]);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PluginMessageSchema } from "@music-deck/shared/protocol";
-import { adoptPlan, groupLayers, layersOn, migrationPlan, remember, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, comboPlan } from "../src/scenes";
+import { adoptPlan, groupLayers, layersOn, mergeFields, migrationPlan, remember, sceneFields, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, comboPlan } from "../src/scenes";
 
 /** Every layer's current volume. */
 const volumes = { fire: 0.5, crickets: 0.5, rain: 0.5, tavern: 0.5 };
@@ -229,6 +229,53 @@ describe("normalizeScene", () => {
   it("reads scenes saved before levels existed", () => {
     expect(normalizeScene({ id: "camp", name: "Night Camp", layers: ["fire", "crickets"] }))
       .toEqual({ id: "camp", name: "Night Camp", layers: [{ id: "fire" }, { id: "crickets" }] });
+  });
+
+  it("reads a scene saved before colours existed as it was, with no colour", () => {
+    const old = { id: "camp", name: "Night Camp", layers: [{ id: "fire", off: true }, { id: "crickets", at: ["calm"] }] };
+    const read = normalizeScene(old);
+    expect(read).toStrictEqual({ id: "camp", name: "Night Camp", layers: [{ id: "fire", volume: undefined, off: true }, { id: "crickets", volume: undefined, at: ["calm"] }] });
+    expect("color" in read).toBe(false);
+  });
+
+  it("keeps a scene's colour through a save and a read", () => {
+    const scene = normalizeScene({ id: "forest", name: "Forest", color: "#a86c5e", layers: [{ id: "birds" }] });
+    expect(scene.color).toBe("#a86c5e");
+    expect(normalizeScene(JSON.parse(JSON.stringify(scene)))).toEqual(scene);
+  });
+
+  it("drops a colour that isn't # and six hex digits", () => {
+    for (const color of ["red", "#abc", "a86c5e", "#a86c5e80", "#a86c5g", " #a86c5e", "#a86c5e;background:url(x)", "", 11168862, null, ["#a86c5e"]]) {
+      expect("color" in normalizeScene({ id: "forest", name: "Forest", color, layers: [] })).toBe(false);
+    }
+  });
+
+  it("reads a colour in capitals in lower case", () => {
+    expect(normalizeScene({ id: "forest", name: "Forest", color: "#A86C5E", layers: [] }).color).toBe("#a86c5e");
+  });
+});
+
+describe("a scene's optional fields", () => {
+  it("reads only the valid ones", () => {
+    expect(sceneFields({ color: "#a86c5e", name: "Forest" })).toEqual({ color: "#a86c5e" });
+    expect(sceneFields({ color: "clay" })).toEqual({});
+    expect(sceneFields(undefined)).toEqual({});
+  });
+
+  it("a save that leaves a field out keeps what's stored", () => {
+    expect(mergeFields({ color: "#a86c5e" }, {})).toEqual({ color: "#a86c5e" });
+    expect(mergeFields({ color: "#a86c5e" }, { color: undefined })).toEqual({ color: "#a86c5e" });
+  });
+
+  it("null clears a field, and a new value replaces it", () => {
+    expect(mergeFields({ color: "#a86c5e" }, { color: null })).toEqual({});
+    expect(mergeFields({ color: "#a86c5e" }, { color: "#5C875D" })).toEqual({ color: "#5c875d" });
+    expect(mergeFields({}, { color: "#5c875d" })).toEqual({ color: "#5c875d" });
+  });
+
+  it("a value that isn't valid changes nothing", () => {
+    expect(mergeFields({ color: "#a86c5e" }, { color: "moss" })).toEqual({ color: "#a86c5e" });
+    expect(mergeFields({}, { color: "moss" })).toEqual({});
   });
 });
 
