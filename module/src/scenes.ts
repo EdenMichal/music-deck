@@ -13,7 +13,10 @@ import { createSounds, playlistFor, queueOf } from "./channels";
 import { layerOwners, revivedSceneVols } from "./crossfader";
 import { MODULE_ID, getMix, setMix } from "./live-gain";
 import { normalizeAt, playsAt, readTension, type TensionLevel, type TensionState } from "./tension-level";
+import { cleanGroup, groupKey, movedGroup, paired, placed, regrouped, rejoined, renamed, stepped, steppedGroup, ungrouped } from "./scene-groups";
 import { cleanLocation, isTime, partnerOf, readTime, type TimeOfDay } from "./time-of-day";
+
+export { groupPlaceText, placeText } from "./scene-groups";
 
 export interface SceneLayer {
   /** Ambient layer (PlaylistSound) id. */
@@ -40,6 +43,8 @@ export interface SceneFields {
   location?: string;
   /** Its time of day at that location. None is "Any time": the scene never swaps. Kept only with a location. */
   time?: TimeOfDay;
+  /** The group it sits in, in the Ambient tab, by the group's name as typed. Scenes whose names match loosely are one group (scene-groups.ts). */
+  group?: string;
 }
 
 export interface SoundScene extends SceneFields {
@@ -58,21 +63,25 @@ const VALID: { [K in keyof SceneFields]-?: (value: unknown) => SceneFields[K] | 
   color: value => (typeof value === "string" && HEX_COLOR.test(value) ? value.toLowerCase() : undefined),
   location: cleanLocation,
   time: value => (isTime(value) ? value : undefined),
+  group: cleanGroup,
 };
 const FIELDS = Object.keys(VALID) as (keyof SceneFields)[];
 
 /** The fields that are set, in one order. A time means nothing without a location, so it goes when that does. */
-function settled({ color, location, time }: SceneFields): SceneFields {
-  return { ...(color ? { color } : {}), ...(location ? { location } : {}), ...(location && time ? { time } : {}) };
+function settled({ color, location, time, group }: SceneFields): SceneFields {
+  return { ...(color ? { color } : {}), ...(location ? { location } : {}), ...(location && time ? { time } : {}), ...(group ? { group } : {}) };
 }
 
 /**
  * A scene's optional fields from anything stored or passed in: each one only when it's valid. A colour is valid only
  * as `#` and six hex digits. Everything that draws a scene reads it through here (scenesOf), which is what makes the
- * colour safe inside a `style` attribute. A location is free text: whatever shows it must escape it.
+ * colour safe inside a `style` attribute. A location and a group name are free text: whatever shows one must escape
+ * it.
  */
 export function sceneFields(raw: any): SceneFields {
-  return settled({ color: VALID.color(raw?.color), location: VALID.location(raw?.location), time: VALID.time(raw?.time) });
+  return settled({
+    color: VALID.color(raw?.color), location: VALID.location(raw?.location), time: VALID.time(raw?.time), group: VALID.group(raw?.group),
+  });
 }
 
 /**
@@ -201,12 +210,6 @@ export function dropBefore(ids: readonly string[], id: string, index: number): s
   const before = ids[index] ?? null;
   const list = ids.map(sceneId => ({ id: sceneId }));
   return reorder(list, id, before) === list ? undefined : before;
-}
-
-/** Where a scene sits, in words for a screen reader: "Forest Day, 2 of 5". Null when it's gone. */
-export function placeText(scenes: readonly { id: string; name: string }[], id: string): string | null {
-  const at = scenes.findIndex(s => s.id === id);
-  return at < 0 ? null : `${scenes[at].name}, ${at + 1} of ${scenes.length}`;
 }
 
 /**
@@ -781,7 +784,8 @@ export async function rememberLayer(layerId: string, on: boolean): Promise<void>
 /**
  * The scene editor's save: name, sounds in order and each one's level. A listed layer from elsewhere is moved in
  * or copied; the scene's own layers that aren't listed are deleted. Adds the scene if it's new. An optional field
- * (its colour) left out keeps what's stored, and `null` clears it (mergeFields).
+ * (its colour, location, time or group) left out keeps what's stored, and `null` clears it (mergeFields). A scene
+ * whose group changes goes where that group is, so a group's scenes stay next to each other (scene-groups.ts rejoined).
  */
 export async function setScene(scene: SceneEdit): Promise<void> {
   const p = ambient();
@@ -795,17 +799,24 @@ export async function setScene(scene: SceneEdit): Promise<void> {
   const levels = layers.filter(l => l.volume !== undefined && Math.abs(p.sounds.get(l.id).volume - roundLevel(l.volume)) > LEVEL_EPSILON);
   if (levels.length) await p.updateEmbeddedDocuments("PlaylistSound", levels.map(l => ({ _id: l.id, volume: roundLevel(l.volume!) })));
   if (dropped.length) await p.deleteEmbeddedDocuments("PlaylistSound", dropped);
-  // Moving a layer in takes it out of whichever scene listed it before (an unsorted layer has none).
-  // A layer you turned off in the scene stays off.
-  const before = all.find(s => s.id === scene.id);
-  const wasOff = new Set((before?.layers ?? []).filter(l => l.off).map(l => l.id));
-  const next: SoundScene = {
-    id: scene.id, name: scene.name.trim() || "Scene", ...mergeFields(before ?? {}, scene),
-    layers: layers.map(({ id, at }) => stored({ id, off: wasOff.has(id), at })),
-  };
-  const others = all.filter(s => s.id !== scene.id).map(s => ({ ...s, layers: s.layers.filter(l => !keep.has(l.id)) }));
-  const order = all.map(s => s.id);
-  await writeScenes([...others, next].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)));
+  // The list itself is written in turn with the other scene commands, from the list as it is then, so a layer toggle
+  // or a group move that landed while the sounds were being changed isn't put back.
+  await oneAtATime(async () => {
+    let now = scenesOf(p);
+    if (!now.some(s => s.id === scene.id)) now = [...now, { id: scene.id, name: scene.name, layers: [] }];
+    // Moving a layer in takes it out of whichever scene listed it before (an unsorted layer has none).
+    // A layer you turned off in the scene stays off.
+    const before = now.find(s => s.id === scene.id);
+    const wasOff = new Set((before?.layers ?? []).filter(l => l.off).map(l => l.id));
+    const next: SoundScene = {
+      id: scene.id, name: scene.name.trim() || "Scene", ...mergeFields(before ?? {}, scene),
+      layers: layers.map(({ id, at }) => stored({ id, off: wasOff.has(id), at })),
+    };
+    const others = now.filter(s => s.id !== scene.id).map(s => ({ ...s, layers: s.layers.filter(l => !keep.has(l.id)) }));
+    const order = now.map(s => s.id);
+    const list = [...others, next].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    await writeScenes(rejoined(list, scene.id, groupKey(before?.group)));
+  });
 }
 
 /** Delete a scene and the layers it owns. */
@@ -815,7 +826,11 @@ export async function deleteScene(id: string): Promise<void> {
   if (!p || !scene) return;
   const own = scene.layers.map(l => l.id).filter(layerId => p.sounds.has(layerId));
   if (own.length) await p.deleteEmbeddedDocuments("PlaylistSound", own);
-  await writeScenes(scenesOf(p).filter(s => s.id !== id));
+  // In turn with the other scene commands, from the list as it is then.
+  await oneAtATime(async () => {
+    const now = scenesOf(p);
+    if (now.some(s => s.id === id)) await writeScenes(now.filter(s => s.id !== id));
+  });
 }
 
 /**
@@ -839,28 +854,77 @@ export async function migrateScenes(): Promise<void> {
 }
 
 /**
- * Move a scene to sit just before another, or to the end (`null`). The order is the Ambient tab's, and with it the
- * order of the Stream Deck's scene lists, the map's sound scene list and the playing scenes the dials step through.
+ * A change to the scenes list alone: their order, or the group a scene is in. `change` gets the scenes as they are
+ * when this command's turn comes, and returns the list to write, or the one it was given when nothing changes.
  *
- * Runs in turn with scene commands and layer toggles, and reads the scenes when its turn comes (see oneAtATime). A
- * layer toggle writes this same list in that queue, so a reorder that didn't wait could put back a copy from before
- * it and lose a layer's "off". Any GM may reorder, as any GM may edit a scene, and it isn't kept in the undo history.
+ * It runs in turn with scene commands and layer toggles (see oneAtATime). A layer toggle writes this same list in
+ * that queue, so a change that didn't wait could put back a copy from before it and lose a layer's "off". Any GM may
+ * reorder and group, as any GM may edit a scene, and it isn't kept in the undo history.
  */
-export function moveScene(id: string, beforeId: string | null): Promise<void> {
+function editScenes(change: (all: SoundScene[]) => SoundScene[]): Promise<void> {
   return oneAtATime(async () => {
     const all = scenesOf();
-    const next = reorder(all, id, beforeId);
+    const next = change(all);
     if (next !== all) await writeScenes(next);
   });
 }
 
-/** Move a scene one place up (-1) or down (1), from where it is when this command's turn comes. */
+/**
+ * Move a scene to sit just before another, or to the end (`null`). The order is the Ambient tab's, and with it the
+ * order of the Stream Deck's scene lists, the map's sound scene list and the playing scenes the dials step through.
+ *
+ * `group` says which group it lands in (scene-groups.ts placed). Left out, it takes the group of the gap: between two
+ * scenes of one group it joins that group, and anywhere else it is in none. `null`: in no group. A name: in that
+ * group, before `beforeId` when that scene is in it, else as its last scene. With no groups in the world, this moves
+ * the scene and nothing more.
+ */
+export function moveScene(id: string, beforeId: string | null, group?: string | null): Promise<void> {
+  return editScenes(all => placed(all, id, beforeId, group));
+}
+
+/**
+ * Move a scene one step up (-1) or down (1), from where it is when this command's turn comes. A scene in a group
+ * moves inside it and stops at its edges. A scene outside one steps over its whole neighbour, a scene or a group.
+ */
 export function nudgeScene(id: string, by: -1 | 1): Promise<void> {
-  return oneAtATime(async () => {
-    const all = scenesOf();
-    const before = stepBefore(all, id, by);
-    if (before !== undefined) await writeScenes(reorder(all, id, before));
-  });
+  return editScenes(all => stepped(all, id, by));
+}
+
+/**
+ * One scene dropped onto another: the two become the group `name`, `id` right after `withId`. When `name` is already
+ * a group, both join it at its end (scene-groups.ts paired).
+ */
+export function groupScenes(id: string, withId: string, name: string): Promise<void> {
+  return editScenes(all => paired(all, id, withId, name));
+}
+
+/**
+ * Put a scene in a group by the group's name, or take it out of its group (`null`). It joins as the group's last
+ * scene, and a name no scene has yet starts a group where the scene is. A scene taken out of the middle of its group
+ * goes just below it (scene-groups.ts regrouped).
+ */
+export function setSceneGroup(id: string, group: string | null): Promise<void> {
+  return editScenes(all => regrouped(all, id, group));
+}
+
+/** Move a whole group to sit just before the scene `beforeId` (before its group, when it has one), or to the end. */
+export function moveGroup(name: string, beforeId: string | null): Promise<void> {
+  return editScenes(all => movedGroup(all, name, beforeId));
+}
+
+/** Move a whole group one step up (-1) or down (1), over its neighbour, a scene or a group. */
+export function nudgeGroup(name: string, by: -1 | 1): Promise<void> {
+  return editScenes(all => steppedGroup(all, name, by));
+}
+
+/** Give a group a new name. Named as another group already is, the two become one. */
+export function renameGroup(name: string, to: string): Promise<void> {
+  return editScenes(all => renamed(all, name, to));
+}
+
+/** Take a group away. Its scenes stay where they are, in no group. */
+export function ungroup(name: string): Promise<void> {
+  return editScenes(all => ungrouped(all, name));
 }
 
 /**

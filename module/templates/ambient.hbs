@@ -8,37 +8,61 @@
   {{else}}<button type="button" class="md-chip md-chip-x" data-action="mdRemoveSound" data-tooltip="Delete layer" aria-label="Delete {{name}}"><i class="fa-solid fa-xmark"></i></button>{{/if}}
 </div>
 {{/inline}}
-<section class="md-view md-ambient" data-channel="ambient" {{#if hidden}}hidden{{/if}}>
-  {{#each scenes}}
-  <div class="md-scene-group {{#if active}}on{{/if}} {{#if open}}open{{/if}} {{#if color}}has-color{{/if}}" data-scene-id="{{id}}"{{#if color}} style="--md-scene: {{color}}"{{/if}}>
-    <div class="md-scene-head">
-      <button type="button" class="md-scene-fold" data-action="mdSceneFold" aria-expanded="{{#if open}}true{{else}}false{{/if}}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-        data-tooltip="{{#if open}}Hide{{else}}Show{{/if}} its layers. Right-click to edit, add what's playing, move or delete.">
+{{#*inline "sceneRow"}}
+<div class="md-scene-group {{#if active}}on{{/if}} {{#if open}}open{{/if}} {{#if color}}has-color{{/if}}" data-scene-id="{{id}}"{{#if color}} style="--md-scene: {{color}}"{{/if}}>
+  <div class="md-scene-head">
+    <button type="button" class="md-scene-fold" data-action="mdSceneFold" aria-expanded="{{#if open}}true{{else}}false{{/if}}"{{#if @root.sceneOrder}} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"{{/if}}
+      data-tooltip="{{#if open}}Hide{{else}}Show{{/if}} its layers. Right-click to edit, add what's playing{{#if @root.sceneOrder}}, move{{/if}} or delete.">
+      <i class="fa-solid fa-chevron-right md-fold-icon" aria-hidden="true"></i>
+      {{#if color}}<span class="md-scene-dot" aria-hidden="true"></span>{{/if}}
+      {{#if place}}<span class="md-scene-id">
+        <span class="md-scene-name">{{name}}</span>
+        <span class="md-scene-loc" data-tooltip-text="{{place.tip}}">{{#if place.icon}}<i class="fa-solid {{place.icon}}" aria-hidden="true"></i>{{/if}}<span class="md-sr">{{place.word}}, </span><span class="md-scene-loc-name">{{place.location}}</span></span>
+      </span>{{else}}<span class="md-scene-name">{{name}}</span>{{/if}}
+      <small class="md-scene-sum">{{summary}}</small>
+    </button>
+    <button type="button" class="md-scene-play {{#if active}}on{{/if}}" data-action="mdScene" data-tooltip="{{playTip}}"
+      aria-pressed="{{#if active}}true{{else}}false{{/if}}" aria-label="{{playTip}}"><i class="fa-solid {{#if active}}fa-stop{{else}}fa-play{{/if}}" aria-hidden="true"></i></button>
+    <button type="button" class="md-scene-edit" data-action="mdEditScene" data-tooltip="Edit {{name}}" aria-label="Edit scene {{name}}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+    {{#if @root.sceneOrder}}<span class="md-scene-grip" draggable="true" aria-hidden="true" data-tooltip="Drag to move {{name}}. Alt+Up and Alt+Down move the scene that has focus."><i class="fa-solid fa-grip-vertical"></i></span>{{/if}}
+  </div>
+  <div class="md-scene-level" data-tooltip="{{name}}'s level: mix it against the other scenes playing. Multiplies with the Ambient level.">
+    <span class="md-scene-level-name">Level</span>
+    <input type="range" min="0" max="100" value="{{level}}" data-slider="scene" aria-label="{{name}} level">
+    <span class="md-scene-level-pct" data-scene-label>{{level}}%</span>
+  </div>
+  <div class="md-scene-layers" {{#unless open}}hidden{{/unless}}>
+    {{#each layers}}{{> layerRow}}{{else}}
+    <p class="md-empty">No layers yet. A scene with none means quiet.</p>
+    {{/each}}
+    <button type="button" class="md-add md-add-sm" data-action="mdSceneAdd"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add a layer from the Library</button>
+  </div>
+</div>
+{{/inline}}
+<section class="md-view md-ambient" data-channel="ambient" data-scene-view="{{sceneView}}" {{#if hidden}}hidden{{/if}}>
+  {{#if scenes.length}}
+  <div class="md-seg md-sview" role="group" aria-label="How the scenes are listed">
+    {{#each viewSwitch}}<button type="button" class="{{#if on}}on{{/if}}" data-action="mdSceneView" data-scene-view="{{id}}" aria-pressed="{{#if on}}true{{else}}false{{/if}}" data-tooltip="{{tip}}"><i class="fa-solid {{icon}}" aria-hidden="true"></i> {{name}}</button>{{/each}}
+  </div>
+  {{/if}}
+  {{#each blocks}}
+  {{#if scene}}{{> sceneRow scene}}{{else}}{{#with section}}
+  <div class="md-group {{#if open}}open{{/if}} {{#if playing}}on{{/if}}" data-fold="{{fold}}"{{#if grouped}} data-group="{{key}}" data-group-name="{{name}}"{{else}} data-place="{{key}}"{{/if}}>
+    <div class="md-group-head">
+      <button type="button" class="md-group-fold" data-action="mdGroupFold" aria-expanded="{{#if open}}true{{else}}false{{/if}}"{{#if grouped}} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"{{/if}}
+        data-tooltip-text="{{tip}}">
         <i class="fa-solid fa-chevron-right md-fold-icon" aria-hidden="true"></i>
-        {{#if color}}<span class="md-scene-dot" aria-hidden="true"></span>{{/if}}
-        {{#if place}}<span class="md-scene-id">
-          <span class="md-scene-name">{{name}}</span>
-          <span class="md-scene-loc" data-tooltip-text="{{place.tip}}">{{#if place.icon}}<i class="fa-solid {{place.icon}}" aria-hidden="true"></i>{{/if}}<span class="md-sr">{{place.word}}, </span><span class="md-scene-loc-name">{{place.location}}</span></span>
-        </span>{{else}}<span class="md-scene-name">{{name}}</span>{{/if}}
-        <small class="md-scene-sum">{{summary}}</small>
+        <i class="fa-solid {{icon}} md-group-icon" aria-hidden="true"></i>
+        <span class="md-group-name">{{#if word}}<span class="md-sr">{{word}}: </span>{{/if}}{{name}}</span>
+        <small class="md-group-sum">{{summary}}</small>
       </button>
-      <button type="button" class="md-scene-play {{#if active}}on{{/if}}" data-action="mdScene" data-tooltip="{{playTip}}"
-        aria-pressed="{{#if active}}true{{else}}false{{/if}}" aria-label="{{playTip}}"><i class="fa-solid {{#if active}}fa-stop{{else}}fa-play{{/if}}" aria-hidden="true"></i></button>
-      <button type="button" class="md-scene-edit" data-action="mdEditScene" data-tooltip="Edit {{name}}" aria-label="Edit scene {{name}}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-      <span class="md-scene-grip" draggable="true" aria-hidden="true" data-tooltip="Drag to move {{name}}. Alt+Up and Alt+Down move the scene that has focus."><i class="fa-solid fa-grip-vertical"></i></span>
+      {{#if grouped}}<span class="md-group-grip" draggable="true" aria-hidden="true" data-tooltip-text="{{gripTip}}"><i class="fa-solid fa-grip-vertical"></i></span>{{/if}}
     </div>
-    <div class="md-scene-level" data-tooltip="{{name}}'s level: mix it against the other scenes playing. Multiplies with the Ambient level.">
-      <span class="md-scene-level-name">Level</span>
-      <input type="range" min="0" max="100" value="{{level}}" data-slider="scene" aria-label="{{name}} level">
-      <span class="md-scene-level-pct" data-scene-label>{{level}}%</span>
-    </div>
-    <div class="md-scene-layers" {{#unless open}}hidden{{/unless}}>
-      {{#each layers}}{{> layerRow}}{{else}}
-      <p class="md-empty">No layers yet. A scene with none means quiet.</p>
-      {{/each}}
-      <button type="button" class="md-add md-add-sm" data-action="mdSceneAdd"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add a layer from the Library</button>
+    <div class="md-group-body" {{#unless open}}hidden{{/unless}}>
+      {{#each scenes}}{{> sceneRow}}{{/each}}
     </div>
   </div>
+  {{/with}}{{/if}}
   {{/each}}
   {{#if (or general.length generalSource)}}
   <div class="md-scene-group md-general {{#if generalOpen}}open{{/if}}" data-general>

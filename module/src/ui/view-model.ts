@@ -21,6 +21,7 @@ import { hearingSummary, playMode, playersHearing } from "../players";
 import { activeScene, activeScenes, groupLayers, scenesOf, tensionOf, timeOf, timePartner } from "../scenes";
 import { LEVELS, LEVEL_NAMES, playsAt, waitLabel, type TensionLevel, type TensionState } from "../tension-level";
 import { TIMES, TIME_NAMES, otherTime, type TimeOfDay } from "../time-of-day";
+import { arrangeGroups, arrangeLocations, groupKey } from "../scene-groups";
 import { followsDarkness } from "../day-night";
 import { getSheet } from "../cue-sheets";
 import { pendingCue, playingCueOf } from "../cue-player";
@@ -488,6 +489,80 @@ export function saveSceneFolds(folds: Record<string, boolean>): void {
   try { localStorage.setItem(SCENE_FOLDS_KEY, JSON.stringify(folds)); } catch { /* private window: just don't remember */ }
 }
 
+/** How the Ambient tab lists the scenes: in the GM's own order and groups, or under their locations. */
+export type SceneView = "groups" | "places";
+const SCENE_VIEW_KEY = "music-deck.sceneView";
+/** The view the Ambient tab opens in on this browser: My groups until By location is chosen. */
+export function savedSceneView(): SceneView {
+  try { return localStorage.getItem(SCENE_VIEW_KEY) === "places" ? "places" : "groups"; } catch { return "groups"; }
+}
+export function saveSceneView(view: SceneView): void {
+  try { localStorage.setItem(SCENE_VIEW_KEY, view); } catch { /* private window: just don't remember */ }
+}
+
+const SECTION_FOLDS_KEY = "music-deck.sceneSectionFolds";
+/**
+ * A group's or a location's key among the section folds. A group and a location of one name fold apart, and the
+ * scenes with no location have the key "place:".
+ */
+export const sectionFold = (view: SceneView, key: string): string => `${view === "groups" ? "group" : "place"}:${key}`;
+/** Which groups and locations the GM has closed (false) or opened again (true) in the Ambient tab, on this browser. */
+export function savedSectionFolds(): Record<string, boolean> {
+  try { const v = JSON.parse(localStorage.getItem(SECTION_FOLDS_KEY) ?? "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; }
+}
+export function saveSectionFolds(folds: Record<string, boolean>): void {
+  try { localStorage.setItem(SECTION_FOLDS_KEY, JSON.stringify(folds)); } catch { /* private window: just don't remember */ }
+}
+/**
+ * Forget how a group was folded. Called when a group goes away (ungroup) and when one is made under a name no scene
+ * has, so a new group that takes an old name opens, and the scenes you just put in it don't vanish under a folded
+ * header.
+ */
+export function forgetGroupFold(name: string): void {
+  const folds = savedSectionFolds();
+  const key = sectionFold("groups", groupKey(name));
+  if (!(key in folds)) return;
+  delete folds[key];
+  saveSectionFolds(folds);
+}
+
+/** The switch at the top of the Ambient tab: My groups and By location, the view that shows pressed. */
+export function sceneViewSwitch(view: SceneView) {
+  return [
+    { id: "groups", name: "My groups", icon: "fa-folder", on: view === "groups",
+      tip: "My groups: the scenes in your own order. Drag a scene onto another to group them" },
+    { id: "places", name: "By location", icon: "fa-location-dot", on: view === "places",
+      tip: "By location: the same scenes under their locations. To move a scene, edit its Location" },
+  ];
+}
+
+/** A group's or a location's line: how many scenes it holds, and how many of them play. */
+export function sectionSummary(count: number, playing: number): string {
+  const scenes = `${count} scene${count === 1 ? "" : "s"}`;
+  return playing ? `${scenes} · ${playing} playing` : scenes;
+}
+
+/**
+ * A group's or a location's header in the Ambient tab. `playing` is how many of its scenes are on, which a folded
+ * section still shows. The name is free text: the template escapes it, and the tooltips are plain text.
+ */
+export function sectionHead(view: SceneView, key: string, name: string, count: number, playing: number, folds: Record<string, boolean>) {
+  const grouped = view === "groups";
+  const fold = sectionFold(view, key);
+  return {
+    key, name, grouped, fold, count, playing,
+    // A section stays as the GM left it. It never opens because a scene in it started.
+    open: folds[fold] ?? true,
+    icon: grouped ? "fa-folder" : "fa-location-dot",
+    // For a screen reader, before the name. The scenes with no location need none: their heading says it.
+    word: grouped ? "Group" : key ? "Location" : "",
+    summary: sectionSummary(count, playing),
+    tip: grouped ? `Show or hide the scenes in ${name}. Right-click to rename, ungroup or move.`
+      : key ? `Show or hide the scenes at ${name}.` : "Show or hide the scenes with no location.",
+    gripTip: `Drag to move ${name} and its scenes. Alt+Up and Alt+Down move the group that has focus.`,
+  };
+}
+
 /** A scene's line: how many of its layers play, or, while it's not playing, how many you've turned off in it. */
 export function sceneSummary(count: number, on: number, off = 0): string {
   if (!count) return "No layers";
@@ -505,7 +580,12 @@ export function scenePlayTip(name: string, on: boolean, scenesOn: number): strin
   return `${click}. ${shift}.`;
 }
 
-export function ambientContext() {
+/**
+ * The Ambient tab's list. `scenes` are the scene rows in the stored order. `blocks` is what is drawn: in My groups
+ * each scene outside a group and each group with its scenes, and in By location one section for each location. With
+ * no group set, My groups draws the rows one by one, as the tab did before groups.
+ */
+export function ambientContext(view: SceneView = savedSceneView()) {
   const p = playlistFor("ambient");
   const sounds = queueOf(p);
   const byId = new Map<string, any>(sounds.map((s: any) => [s.id, s]));
@@ -520,30 +600,44 @@ export function ambientContext() {
     const s = byId.get(id);
     return { id, name: s.name, on: s.playing, off, level: pct(s.volume), wait: waitTag(at, level, off, !!s.playing, swaps) };
   };
+  const sceneRows = groups.map(({ id, layers }) => {
+    const scene = all.find(s => s.id === id)!;
+    const own = new Map(scene.layers.map(l => [l.id, l]));
+    // The scene that takes over when the time of day turns to the other one, if it has one.
+    const partner = scene.time ? timePartner(all, scene, otherTime(scene.time), volumes) : undefined;
+    const rows = layers.map(id => layer(id, !!own.get(id)?.off, own.get(id)?.at, !!partner));
+    const on = rows.filter(r => r.on).length;
+    const isActive = playing.includes(id);
+    return {
+      id,
+      name: scene.name,
+      // Valid by now (scenes.sceneFields), so the template can put it in a style attribute.
+      color: scene.color,
+      // Free text: the template escapes it, and its tooltip is plain text.
+      place: placeTag(scene.location, scene.time, partner?.name),
+      active: isActive,
+      level: pct(sceneVols[id] ?? 1),
+      open: folds[id] ?? isActive,
+      layers: rows,
+      summary: sceneSummary(rows.length, on, rows.filter(r => r.off).length),
+      playTip: scenePlayTip(scene.name, isActive, playing.length),
+    };
+  });
+  const rowOf = new Map(sceneRows.map(row => [row.id, row]));
+  const sectionFolds = savedSectionFolds();
+  const section = (key: string, name: string, members: readonly { id: string }[]) => {
+    const own = members.map(s => rowOf.get(s.id)!);
+    return { section: { ...sectionHead(view, key, name, own.length, own.filter(r => r.active).length, sectionFolds), scenes: own } };
+  };
   return {
-    scenes: groups.map(({ id, layers }) => {
-      const scene = all.find(s => s.id === id)!;
-      const own = new Map(scene.layers.map(l => [l.id, l]));
-      // The scene that takes over when the time of day turns to the other one, if it has one.
-      const partner = scene.time ? timePartner(all, scene, otherTime(scene.time), volumes) : undefined;
-      const rows = layers.map(id => layer(id, !!own.get(id)?.off, own.get(id)?.at, !!partner));
-      const on = rows.filter(r => r.on).length;
-      const isActive = playing.includes(id);
-      return {
-        id,
-        name: scene.name,
-        // Valid by now (scenes.sceneFields), so the template can put it in a style attribute.
-        color: scene.color,
-        // Free text: the template escapes it, and its tooltip is plain text.
-        place: placeTag(scene.location, scene.time, partner?.name),
-        active: isActive,
-        level: pct(sceneVols[id] ?? 1),
-        open: folds[id] ?? isActive,
-        layers: rows,
-        summary: sceneSummary(rows.length, on, rows.filter(r => r.off).length),
-        playTip: scenePlayTip(scene.name, isActive, playing.length),
-      };
-    }),
+    sceneView: view,
+    // Only My groups can be reordered: the grips, Alt+Up and Alt+Down, and the drop targets are its own.
+    sceneOrder: view === "groups",
+    viewSwitch: sceneViewSwitch(view),
+    scenes: sceneRows,
+    blocks: view === "places"
+      ? arrangeLocations(all).map(s => section(s.key, s.name, s.scenes))
+      : arrangeGroups(all).map(b => (b.kind === "scene" ? { scene: rowOf.get(b.scene.id)! } : section(b.key, b.name, b.scenes))),
     general: unsorted.map(id => ({ ...layer(id), follows: followsFolder(byId.get(id)) })),
     generalOpen: folds[GENERAL_FOLD] ?? true,
     generalSource: generalSourceName(),

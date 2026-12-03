@@ -293,7 +293,7 @@
 .md-deck-view .md-view { flex: 1 1 0; min-height: min(200px, 35vh); overflow-y: auto; padding: 10px; margin: 0; }
 .md-deck-view .md-library-head { flex: none; min-height: 0; overflow: visible; padding-bottom: 4px; }
 
-/* Segmented controls: Deck A / Deck B queue, Playlists / Files */
+/* Segmented controls: Deck A / Deck B queue, Playlists / Files, My groups / By location */
 .md-deck-view .md-seg { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; background: var(--md-panel); border-radius: 6px; padding: 2px; margin-bottom: 8px; }
 .md-deck-view .md-seg button { display: flex; align-items: center; justify-content: center; gap: 6px; background: none; border: none; color: var(--md-text-2); border-radius: 5px; padding: 5px; min-height: 28px; cursor: pointer; height: auto; }
 .md-deck-view .md-seg button:hover { color: var(--md-text); }
@@ -384,10 +384,10 @@
 /* While a scene is dragged: it dims, and a line in the accent line colour shows the gap it will land in. */
 .md-deck-view .md-scene-group[data-scene-id] { position: relative; }
 .md-deck-view .md-scene-group.dragging { opacity: .4; }
-.md-deck-view .md-scene-group.drop-before::before,
-.md-deck-view .md-scene-group.drop-after::after { content: ""; position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px; background: var(--md-accent-line); pointer-events: none; }
-.md-deck-view .md-scene-group.drop-before::before { top: -7px; }
-.md-deck-view .md-scene-group.drop-after::after { bottom: -7px; }
+.md-deck-view :is(.md-scene-group, .md-group).drop-before::before,
+.md-deck-view :is(.md-scene-group, .md-group).drop-after::after { content: ""; position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px; background: var(--md-accent-line); pointer-events: none; }
+.md-deck-view :is(.md-scene-group, .md-group).drop-before::before { top: -7px; }
+.md-deck-view :is(.md-scene-group, .md-group).drop-after::after { bottom: -7px; }
 /* A scene's colour (scene-colors.ts), set in the scene editor: a wash that fades out across the left of its header
    and a dot before its name. The wash is gone before the count and the buttons, so they read as on any scene. The
    colour is saved data. The dark theme shows it as it is. In the light theme the mark is the colour mixed 45% with
@@ -405,6 +405,34 @@
 .md-deck-view .md-scene-loc { min-width: 0; display: flex; align-items: center; gap: 4px; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 400; line-height: 1.2; }
 .md-deck-view .md-scene-loc i { flex: none; font-size: 10px; }
 .md-deck-view .md-scene-loc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Scene groups, and the same scenes by location (scene-groups.ts). The switch at the top is the segmented control.
+   A group or a location is a box like a scene's, with a Section header: chevron, a folder or a pin, the name and
+   the count in Readout Text. It takes no colour of its own. Folded, it wears the Ambient Green border while a scene
+   in it plays, since the scenes that would show it are hidden. Open, the playing scenes inside carry the border. */
+.md-deck-view .md-sview button { gap: 5px; font-size: var(--md-fs-meta); white-space: nowrap; }
+.md-deck-view .md-sview button i { font-size: 10px; }
+.md-deck-view .md-group { position: relative; margin-bottom: 8px; border: 1px solid var(--md-line); border-radius: 8px; }
+.md-deck-view .md-group.on:not(.open) { border-color: var(--md-amb); }
+.md-deck-view .md-group-head { display: flex; align-items: center; gap: 4px; padding: 1px 5px 1px 2px; }
+.md-deck-view .md-group-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 4px; height: auto; min-height: 26px; background: none; border: none; border-radius: 5px; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 600; text-align: left; cursor: pointer; }
+.md-deck-view .md-group-fold:hover { background: none; color: var(--md-text); }
+.md-deck-view .md-group > .md-group-head .md-fold-icon { rotate: 0deg; }
+.md-deck-view .md-group.open > .md-group-head .md-fold-icon { rotate: 90deg; }
+.md-deck-view .md-group-icon { flex: none; width: 12px; text-align: center; font-size: 10px; color: var(--md-muted); }
+.md-deck-view .md-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-deck-view .md-group-sum { flex: none; margin-left: auto; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A group's grip, as a scene's: it shows on hover or keyboard focus, and moves the group with all its scenes. */
+.md-deck-view .md-group-grip { flex: none; display: grid; place-items: center; width: 16px; height: 24px; color: var(--md-muted); font-size: 10px; cursor: grab; opacity: 0; pointer-events: none; }
+.md-deck-view .md-group-head:hover .md-group-grip, .md-deck-view .md-group-head:focus-within .md-group-grip { opacity: 1; pointer-events: auto; }
+.md-deck-view .md-group-grip:hover { color: var(--md-text); }
+/* The scenes sit inside the box. With the last scene's own margin, 12px stay free under it: a drop there is "last in
+   the group", and a drop under the box is "below the group". */
+.md-deck-view .md-group-body { padding: 6px 4px 4px; }
+.md-deck-view .md-group.dragging { opacity: .4; }
+/* What a drop will do. The line is a gap, as above. A dashed outline round one scene's header: the two become a
+   group. A dashed outline round a group: the scene joins it, and the line inside shows where. */
+.md-deck-view .md-scene-group.drop-pair > .md-scene-head { outline: 2px dashed var(--md-accent-line); outline-offset: -2px; border-radius: 7px; }
+.md-deck-view .md-group.drop-join { outline: 2px dashed var(--md-accent-line); outline-offset: 2px; }
 .md-deck-view .md-scene-layers { padding: 0 6px 6px; }
 .md-deck-view .md-scene-layers .md-empty { padding: 4px 4px 8px; }
 .md-deck-view .md-add.md-add-sm { margin-top: 0; padding: 5px; font-size: var(--md-fs-meta); }
@@ -654,7 +682,7 @@
 
 /* Motion: one quiet pulse for the loudest pending state, nothing for people who asked for less. */
 @media (prefers-reduced-motion: no-preference) {
-  .md-deck-view .md-hover, .md-deck-view .md-lib-add, .md-deck-view .md-pad-wrap .md-chip-x, .md-deck-view .md-scene-edit, .md-deck-view .md-scene-grip { transition: opacity .12s ease; }
+  .md-deck-view .md-hover, .md-deck-view .md-lib-add, .md-deck-view .md-pad-wrap .md-chip-x, .md-deck-view .md-scene-edit, .md-deck-view .md-scene-grip, .md-deck-view .md-group-grip { transition: opacity .12s ease; }
   .md-deck-view .md-hear-warn i, .md-deck-view .md-dot.warn { animation: md-pulse 1.6s ease-in-out infinite; }
 }
 @keyframes md-pulse { 50% { opacity: .45; } }

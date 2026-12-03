@@ -14,6 +14,10 @@
  * Its location and time of day join it to the other scenes of one place (time-of-day.ts). Under the location field
  * are the locations already in use, as chips, and the choice of Any time, Day or Night waits for a location. A
  * location is free text: everything here that shows one escapes it.
+ *
+ * Its group is the group it sits in, in the Ambient tab's My groups (scene-groups.ts). The Group field works as the
+ * Location field does, with the groups in use as chips under it. A name no scene has yet starts a group, and an empty
+ * field takes the scene out of its group. A group's name is free text too.
  */
 import { playlistFor, queueOf } from "../channels";
 import { addToChannel } from "../layers";
@@ -25,6 +29,8 @@ import { followsFolder } from "../general";
 import { LEVELS, LEVEL_NAMES, normalizeAt, type TensionLevel } from "../tension-level";
 import { SCENE_COLORS } from "../scene-colors";
 import { TIMES, TIME_NAMES, clashOf, cleanLocation, isTime, locationKey, locationsOf, type TimeOfDay } from "../time-of-day";
+import { GROUP_MAX, cleanGroup, groupKey, groupsOf } from "../scene-groups";
+import { forgetGroupFold } from "./view-model";
 
 const pct = (volume: number) => Math.round(volume * 100);
 const esc = (s: string) => foundry.utils.escapeHTML(s);
@@ -102,8 +108,23 @@ export function placeHtml(location: string | undefined, time: TimeOfDay | undefi
 }
 
 /**
+ * The Group field, with the groups already in use as chips under it (a press fills the field). It is built as the
+ * Location field is, and for the same reason uses no pop-up of the browser's.
+ */
+export function groupHtml(group: string | undefined, suggestions: readonly string[]): string {
+  return `<div class="md-ed-place md-ed-group">
+      <label class="md-ed-loc">Group <input name="group" type="text" maxlength="${GROUP_MAX}" autocomplete="off"
+        value="${esc(group ?? "")}" placeholder="e.g. Travel"
+        data-tooltip="The group this scene sits in, in the Ambient tab's My groups. A new name starts a group. Empty takes it out of its group."></label>
+      <div class="md-ed-locs" role="group" aria-label="Groups in use">${
+        suggestions.map(s => `<button type="button" class="md-ed-locchip" data-group="${esc(s)}">${esc(s)}</button>`).join("")}</div>
+    </div>`;
+}
+
+/**
  * Which location chips to offer for what is typed: every location in use while the field is empty, then the ones
- * that contain the typed text. The location already in the field isn't offered to itself.
+ * that contain the typed text. The location already in the field isn't offered to itself. Group chips are offered
+ * the same way.
  */
 export function offeredLocations(suggestions: readonly string[], typed: string): string[] {
   const key = locationKey(typed);
@@ -144,10 +165,12 @@ export async function editScene(id?: string): Promise<void> {
         value="${esc(existing?.name ?? "")}" placeholder="e.g. Night Camp"></label>
       ${swatchesHtml(existing?.color)}
       ${placeHtml(existing?.location, existing?.time, locationsOf(scenes.scenesOf(p)))}
+      ${groupHtml(existing?.group, groupsOf(scenes.scenesOf(p)))}
       <p class="md-ed-hint">Playing this scene fades these layers in and every other layer out.
         Removing a layer here deletes it. A layer you add from another scene is copied, so that scene keeps its own.
         C, T and B are the tension levels a layer plays at: Calm, Tense and Battle.
-        Scenes with the same location are one place. Its Day scene and its Night scene swap when the Time of day changes.</p>
+        Scenes with the same location are one place. Its Day scene and its Night scene swap when the Time of day changes.
+        A group only sets where the scene sits in the Ambient tab.</p>
       <ul class="md-ed-list">${start.map(rowHtml).join("")}</ul>
       <p class="md-ed-empty" ${start.length ? "hidden" : ""}>No sounds yet. A scene with none means quiet.</p>
       <div class="md-ed-add">
@@ -167,6 +190,8 @@ export async function editScene(id?: string): Promise<void> {
           // The location as typed, and the checked choice of time: empty for Any time.
           location: form.querySelector<HTMLInputElement>("input[name=location]")?.value ?? "",
           time: form.querySelector<HTMLElement>(".md-ed-tm[aria-checked=true]")?.dataset.time ?? "",
+          // The group as typed: empty for none.
+          group: form.querySelector<HTMLInputElement>("input[name=group]")?.value ?? "",
           rows: [...form.querySelectorAll<HTMLElement>(".md-ed-row")].map(row => ({
             id: row.dataset.id,
             path: row.dataset.path,
@@ -195,7 +220,36 @@ export async function editScene(id?: string): Promise<void> {
   // An empty location clears it, and the time with it. Any time clears the time.
   const location = cleanLocation(result.location) ?? null;
   const time = location && isTime(result.time) ? result.time : null;
-  await scenes.setScene({ id: existing?.id ?? foundry.utils.randomID(), name, color, location, time, layers: sceneLayers });
+  const group = savedGroup(result.group);
+  // A group made here under a name no scene has opens, whatever an old group of that name was.
+  if (group && !scenes.scenesOf().some(s => groupKey(s.group) === groupKey(group))) forgetGroupFold(group);
+  await scenes.setScene({ id: existing?.id ?? foundry.utils.randomID(), name, color, location, time, group, layers: sceneLayers });
+}
+
+/** What the Group field saves: the name as it's kept, or `null`, which takes the scene out of its group. */
+export const savedGroup = (typed: unknown): string | null => cleanGroup(typed) ?? null;
+
+/** The Group field's chips follow what is typed, and fill the field when pressed. */
+function wireGroup(root: HTMLElement): void {
+  const group = root.querySelector<HTMLInputElement>("input[name=group]");
+  const chips = root.querySelector<HTMLElement>(".md-ed-group .md-ed-locs");
+  if (!group || !chips) return;
+  const chipList = [...chips.querySelectorAll<HTMLButtonElement>(".md-ed-locchip")];
+  const suggestions = chipList.map(c => c.dataset.group ?? "");
+  const refresh = () => {
+    const offered = new Set(offeredLocations(suggestions, group.value));
+    for (const chip of chipList) chip.hidden = !offered.has(chip.dataset.group ?? "");
+    chips.hidden = !offered.size;
+  };
+  group.addEventListener("input", refresh);
+  chips.addEventListener("click", e => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>(".md-ed-locchip");
+    if (!chip) return;
+    group.value = chip.dataset.group ?? "";
+    refresh();
+    group.focus();
+  });
+  refresh();
 }
 
 /**
@@ -204,7 +258,7 @@ export async function editScene(id?: string): Promise<void> {
  */
 function wirePlace(root: HTMLElement, sceneId?: string): void {
   const location = root.querySelector<HTMLInputElement>("input[name=location]");
-  const chips = root.querySelector<HTMLElement>(".md-ed-locs");
+  const chips = root.querySelector<HTMLElement>(".md-ed-place:not(.md-ed-group) .md-ed-locs");
   const times = root.querySelector<HTMLElement>(".md-ed-times");
   const warn = root.querySelector<HTMLElement>(".md-ed-warn");
   if (!location || !chips || !times || !warn) return;
@@ -262,10 +316,11 @@ function wireSwatches(group: HTMLElement): void {
   });
 }
 
-/** Sliders, × remove, the colour swatches, the location and time, and the "Add a sound" search. */
+/** Sliders, × remove, the colour swatches, the location and time, the group, and the "Add a sound" search. */
 function wire(root: HTMLElement, layers: any[], sceneId?: string): void {
   wireSwatches(root.querySelector<HTMLElement>(".md-ed-swatches")!);
   wirePlace(root, sceneId);
+  wireGroup(root);
   const list = root.querySelector<HTMLElement>(".md-ed-list")!;
   const empty = root.querySelector<HTMLElement>(".md-ed-empty")!;
   const search = root.querySelector<HTMLInputElement>(".md-ed-search")!;
