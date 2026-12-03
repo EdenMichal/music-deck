@@ -24,7 +24,7 @@ import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, par
 import { BUILDER_HOOK, builderOpen, openBuilder } from "./builder";
 import { addToList, deckList, loadScoreOnto, menuLabel, noticeOf, removeFromList } from "./list-actions";
 import { BUILDER_ICON, renameDialog, saveDeckDialog, scoreActions } from "./score-actions";
-import { isListId, type ListId, type TrackIn } from "../builder-plan";
+import { insertionIndex, isListId, type ListId, type TrackIn } from "../builder-plan";
 import { editScene } from "./scene-editor";
 import { openTrackEditor } from "./track-editor";
 import { getSheet } from "../cue-sheets";
@@ -38,6 +38,8 @@ import {
 
 const T = (name: string) => `modules/${MODULE_ID}/templates/${name}.hbs`;
 const CLASSIC_SETTING = "classicView";
+/** What a dragged sound scene carries: its id. Its own type, so nothing else in Foundry takes the drop for its own. */
+const SCENE_DRAG_MIME = "application/x-music-deck-scene";
 
 const MD_PARTS = {
   now: { template: T("now"), scrollable: [""] },
@@ -178,6 +180,10 @@ export function createTabClass(Base: any) {
     #keyTimers = new Map<PlayDeck, ReturnType<typeof setTimeout>>();
     /** The deck whose bar had focus before a render, to give it back after. */
     #barFocus: PlayDeck | null = null;
+    /** The sound scene being dragged by its grip. */
+    #sceneDrag: string | null = null;
+    /** A scene that was just moved, and which of its header's buttons takes focus once the list is drawn again. */
+    #sceneFocus: { id: string; action: string; until: number } | null = null;
 
     get deckView(): boolean {
       return game.user.isGM && !game.settings.get(MODULE_ID, CLASSIC_SETTING);
@@ -266,7 +272,7 @@ export function createTabClass(Base: any) {
         ["musicDeck.cueSheets", Hooks.on("musicDeck.cueSheets", () => this.deckView && this.render({ parts: ["now", "music", "libraryList"] }))],
         [SCORES_HOOK, Hooks.on(SCORES_HOOK, () => this.deckView && this.render({ parts: ["music"] }))],
       ];
-      new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-scene-group[data-scene-id] .md-scene-head", sceneMenu(), { jQuery: false, fixed: true });
+      new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-scene-group[data-scene-id] .md-scene-head", sceneMenu(this), { jQuery: false, fixed: true });
       new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-lib-folder", battleMenu(), { jQuery: false, fixed: true });
     }
 
@@ -315,12 +321,16 @@ export function createTabClass(Base: any) {
         if (game.user.isGM && !back) {
           content.insertAdjacentHTML("afterbegin", `<button type="button" class="md-back" data-action="mdDeckView"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Music Deck view</button>`);
         } else if (back && content.firstElementChild !== back) content.prepend(back);
+        content.querySelector(":scope > .md-live")?.remove();
         return;
       }
       el.querySelector(".md-back")?.remove();
+      // Where a moved scene's new place is read out. It sits beside the parts, so a render doesn't replace it.
+      if (!content.querySelector(":scope > .md-live")) content.insertAdjacentHTML("afterbegin", `<div class="md-sr md-live" role="status" aria-live="polite"></div>`);
       this.bindSliders(el);
       this.bindScrub(el);
       this.bindQueueDrag(el);
+      this.bindSceneOrder(el);
       this.bindLibraryInputs(el);
       // A remove re-renders the list and the footer, in either order, and later renders can replace the footer
       // again; each would drop focus to the page, where ⌘Z means Foundry's own undo. Keep it on Undo/Redo.
@@ -337,6 +347,14 @@ export function createTabClass(Base: any) {
         el.querySelector<HTMLElement>(`.md-deck[data-deck=${this.#barFocus}] .md-bar[tabindex]`)?.focus({ preventScroll: true });
       }
       this.#barFocus = null;
+      // A moved scene's header is drawn again in its new place; focus follows it there, unless it has gone elsewhere.
+      const moved = this.#sceneFocus;
+      if (moved && Date.now() < moved.until) {
+        const active = document.activeElement;
+        if (!active || active === document.body || active === el || !active.isConnected) {
+          el.querySelector<HTMLElement>(`.md-scene-group[data-scene-id="${CSS.escape(moved.id)}"] .md-scene-head [data-action="${moved.action}"]`)?.focus();
+        }
+      } else this.#sceneFocus = null;
     }
 
     /** Fold or unfold a section. Volumes and Decks fold in place; the tab's list needs its parts re-rendered. */
@@ -604,6 +622,105 @@ export function createTabClass(Base: any) {
           if (activeGMOnly("change these lists")) guard(decks.moveTrack(deck, from, to, list ?? "calm"));
         });
       }
+    }
+
+    /**
+     * Sound scenes in your own order. Drag a scene by its grip: a line shows the gap it will land in, and General
+     * stays last. Alt+Up and Alt+Down move the scene whose header has focus. The listeners sit on the Ambient part, so
+     * they are bound once each time it is drawn.
+     */
+    bindSceneOrder(el: HTMLElement) {
+      const view = el.querySelector<HTMLElement>(".md-ambient:not([data-md-order])");
+      if (!view) return;
+      view.dataset.mdOrder = "";
+      const groups = () => [...view.querySelectorAll<HTMLElement>(".md-scene-group[data-scene-id]")];
+      const clearLine = () => { for (const g of view.querySelectorAll(".drop-before, .drop-after")) g.classList.remove("drop-before", "drop-after"); };
+      /** The scene a drop at this height lands before (`null`: the end), or undefined when it wouldn't move. */
+      const target = (e: DragEvent): string | null | undefined => {
+        const all = groups();
+        const index = insertionIndex(e.clientY, all.map(g => { const b = g.getBoundingClientRect(); return b.top + b.height / 2; }));
+        return scenes.dropBefore(all.map(g => g.dataset.sceneId!), this.#sceneDrag!, index);
+      };
+      view.addEventListener("dragstart", e => {
+        const grip = (e.target as HTMLElement).closest?.<HTMLElement>(".md-scene-grip");
+        const group = grip?.closest<HTMLElement>(".md-scene-group[data-scene-id]");
+        if (!grip || !group || !e.dataTransfer) return;
+        ui.context?.close({ animate: false });
+        this.#sceneDrag = group.dataset.sceneId!;
+        e.dataTransfer.setData(SCENE_DRAG_MIME, this.#sceneDrag);
+        e.dataTransfer.effectAllowed = "move";
+        // Show the whole header under the pointer, not the grip alone.
+        const head = group.querySelector<HTMLElement>(".md-scene-head")!;
+        const box = head.getBoundingClientRect();
+        e.dataTransfer.setDragImage(head, e.clientX - box.left, e.clientY - box.top);
+        group.classList.add("dragging");
+        // Hold the tab's re-renders until the drag ends, as for a slider, so the scenes aren't replaced under it.
+        this.#dragging = true;
+        // The drag can end anywhere, so listen for it on the document.
+        document.addEventListener("dragend", () => {
+          this.#sceneDrag = null;
+          group.classList.remove("dragging");
+          clearLine();
+          this.endDrag();
+        }, { once: true });
+      });
+      view.addEventListener("dragover", e => {
+        if (!this.#sceneDrag || !e.dataTransfer?.types.includes(SCENE_DRAG_MIME)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        clearLine();
+        const before = target(e);
+        if (before === undefined) return;
+        const all = groups();
+        if (before === null) all.at(-1)?.classList.add("drop-after");
+        else all.find(g => g.dataset.sceneId === before)?.classList.add("drop-before");
+      });
+      view.addEventListener("dragleave", e => {
+        if (this.#sceneDrag && !view.contains(e.relatedTarget as Node | null)) clearLine();
+      });
+      view.addEventListener("drop", e => {
+        const id = this.#sceneDrag;
+        if (!id || !e.dataTransfer?.types.includes(SCENE_DRAG_MIME)) return;
+        e.preventDefault();
+        const before = target(e);
+        clearLine();
+        if (before === undefined) return;
+        guard(this.moveScene(id, () => scenes.moveScene(id, before), mayTakeFocus(document.activeElement) ? "mdSceneFold" : null));
+      });
+      view.addEventListener("keydown", e => {
+        const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+        if (!by || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const from = (e.target as HTMLElement).closest?.<HTMLElement>(".md-scene-group[data-scene-id] .md-scene-head [data-action]");
+        if (!from) return;
+        // These keys are the scene's here. Foundry's keybindings listen on the window, so keep them from getting there.
+        e.preventDefault();
+        e.stopPropagation();
+        this.stepScene(sceneOf(from), by, from.dataset.action!);
+      });
+    }
+
+    /**
+     * Move a scene (a drop, Alt+Up or Alt+Down, its menu), then say where it sits now. `focus`: the button of its
+     * header that takes focus once the list is drawn again (`null`: leave focus where it is).
+     */
+    async moveScene(id: string, move: () => Promise<void>, focus: string | null = "mdSceneFold") {
+      if (focus) this.#sceneFocus = { id, action: focus, until: Date.now() + 2000 };
+      await move();
+      const place = scenes.placeText(scenes.scenesOf(), id);
+      if (place) this.announce(place);
+    }
+
+    /** Move a scene one place up or down. At the top or the bottom nothing moves, and its place is read out again. */
+    stepScene(id: string, by: -1 | 1, focus = "mdSceneFold") {
+      guard(this.moveScene(id, () => scenes.nudgeScene(id, by), focus));
+    }
+
+    /** Read `text` out through the tab's polite live region. Cleared first, so the same words are read again. */
+    announce(text: string) {
+      const live = (this.element as HTMLElement | undefined)?.querySelector<HTMLElement>(".md-live");
+      if (!live) return;
+      live.textContent = "";
+      setTimeout(() => { live.textContent = text; }, 50);
     }
 
     bindLibraryInputs(el: HTMLElement) {
@@ -891,9 +1008,10 @@ function layerMenu(target: HTMLElement, items: any[]): void {
   items.push(editCuesItem());
 }
 
-/** Right-click on a sound scene's header. */
-function sceneMenu() {
+/** Right-click on a sound scene's header. Move up and Move down show where there is somewhere to move to. */
+function sceneMenu(app: { stepScene(id: string, by: -1 | 1): void }) {
   const scene = (t: HTMLElement) => scenes.scenesOf().find(s => s.id === sceneOf(t));
+  const canStep = (t: HTMLElement, by: -1 | 1) => scenes.stepBefore(scenes.scenesOf(), sceneOf(t), by) !== undefined;
   return [
     {
       label: "Edit…", icon: '<i class="fa-solid fa-pen"></i>',
@@ -902,6 +1020,14 @@ function sceneMenu() {
     {
       label: "Add the layers playing now", icon: '<i class="fa-solid fa-plus"></i>',
       onClick: (_e: Event, t: HTMLElement) => scenes.updateScene(sceneOf(t)),
+    },
+    {
+      label: "Move up", icon: '<i class="fa-solid fa-arrow-up"></i>', visible: (t: HTMLElement) => canStep(t, -1),
+      onClick: (_e: Event, t: HTMLElement) => app.stepScene(sceneOf(t), -1),
+    },
+    {
+      label: "Move down", icon: '<i class="fa-solid fa-arrow-down"></i>', visible: (t: HTMLElement) => canStep(t, 1),
+      onClick: (_e: Event, t: HTMLElement) => app.stepScene(sceneOf(t), 1),
     },
     {
       label: "Delete", icon: '<i class="fa-solid fa-trash"></i>',

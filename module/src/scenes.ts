@@ -174,6 +174,22 @@ export function stepBefore(scenes: readonly { id: string }[], id: string, by: -1
 }
 
 /**
+ * A scene dropped into gap `index` of the scenes `ids` (0 is above the first): the id it goes before, `null` for the
+ * end, or undefined when it's already there, so the drop moves nothing.
+ */
+export function dropBefore(ids: readonly string[], id: string, index: number): string | null | undefined {
+  const before = ids[index] ?? null;
+  const list = ids.map(sceneId => ({ id: sceneId }));
+  return reorder(list, id, before) === list ? undefined : before;
+}
+
+/** Where a scene sits, in words for a screen reader: "Forest Day, 2 of 5". Null when it's gone. */
+export function placeText(scenes: readonly { id: string; name: string }[], id: string): string | null {
+  const at = scenes.findIndex(s => s.id === id);
+  return at < 0 ? null : `${scenes[at].name}, ${at + 1} of ${scenes.length}`;
+}
+
+/**
  * The layers a scene plays when you recall it: all of its own but the ones you turned off in it and, given a tension
  * `level`, the ones waiting for another level.
  */

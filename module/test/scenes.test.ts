@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PluginMessageSchema } from "@music-deck/shared/protocol";
-import { adoptPlan, groupLayers, layersOn, mergeFields, migrationPlan, remember, reorder, sceneFields, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, stepBefore, comboPlan } from "../src/scenes";
+import { adoptPlan, dropBefore, groupLayers, layersOn, mergeFields, migrationPlan, placeText, remember, reorder, sceneFields, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, stepBefore, comboPlan } from "../src/scenes";
 
 /** Every layer's current volume. */
 const volumes = { fire: 0.5, crickets: 0.5, rain: 0.5, tavern: 0.5 };
@@ -418,5 +418,28 @@ describe("reordering scenes", () => {
     expect(stepBefore(scenes, "forest", -1)).toBeUndefined();
     expect(stepBefore(scenes, "storm", 1)).toBeUndefined();
     expect(stepBefore(scenes, "gone", 1)).toBeUndefined();
+  });
+
+  it("a drop into a gap names the scene it lands before, or the end", () => {
+    const order = ids(scenes);
+    expect(dropBefore(order, "town", 0)).toBe("forest");
+    expect(dropBefore(order, "forest", 2)).toBe("town");
+    expect(dropBefore(order, "forest", 4)).toBeNull();
+    // Past the last gap is the end too.
+    expect(dropBefore(order, "forest", 9)).toBeNull();
+  });
+
+  it("a drop into either gap beside the scene itself moves nothing", () => {
+    const order = ids(scenes);
+    expect(dropBefore(order, "cave", 1)).toBeUndefined();
+    expect(dropBefore(order, "cave", 2)).toBeUndefined();
+    expect(dropBefore(order, "storm", 4)).toBeUndefined();
+    expect(dropBefore(order, "gone", 0)).toBeUndefined();
+  });
+
+  it("says where a scene sits", () => {
+    const named = [{ id: "day", name: "Forest Day" }, { id: "night", name: "Forest Night" }, { id: "cave", name: "Cave" }];
+    expect(placeText(named, "night")).toBe("Forest Night, 2 of 3");
+    expect(placeText(named, "gone")).toBeNull();
   });
 });

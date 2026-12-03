@@ -376,6 +376,18 @@
 .md-deck-view .md-scene-head .md-scene-edit { position: static; flex: none; width: 24px; height: 24px; border: none; background: none; color: var(--md-muted); opacity: 0; pointer-events: none; }
 .md-deck-view .md-scene-head:hover .md-scene-edit, .md-deck-view .md-scene-head:focus-within .md-scene-edit { opacity: 1; pointer-events: auto; }
 .md-deck-view .md-scene-head .md-scene-edit:hover { background: none; color: var(--md-text); }
+/* The grip is a scene's drag handle, so the header's buttons and the level slider stay free. Like the pencil it shows
+   on hover or keyboard focus. Alt+Up and Alt+Down move the focused scene, and its menu has Move up and Move down. */
+.md-deck-view .md-scene-grip { flex: none; display: grid; place-items: center; width: 16px; height: 24px; color: var(--md-muted); font-size: 10px; cursor: grab; opacity: 0; pointer-events: none; }
+.md-deck-view .md-scene-head:hover .md-scene-grip, .md-deck-view .md-scene-head:focus-within .md-scene-grip { opacity: 1; pointer-events: auto; }
+.md-deck-view .md-scene-grip:hover { color: var(--md-text); }
+/* While a scene is dragged: it dims, and a line in the accent line colour shows the gap it will land in. */
+.md-deck-view .md-scene-group[data-scene-id] { position: relative; }
+.md-deck-view .md-scene-group.dragging { opacity: .4; }
+.md-deck-view .md-scene-group.drop-before::before,
+.md-deck-view .md-scene-group.drop-after::after { content: ""; position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px; background: var(--md-accent-line); pointer-events: none; }
+.md-deck-view .md-scene-group.drop-before::before { top: -7px; }
+.md-deck-view .md-scene-group.drop-after::after { bottom: -7px; }
 /* A scene's colour (scene-colors.ts), set in the scene editor: a wash that fades out across the left of its header
    and a dot before its name. The wash is gone before the count and the buttons, so they read as on any scene. The
    colour is saved data. The dark theme shows it as it is. In the light theme the mark is the colour mixed 45% with
@@ -603,7 +615,7 @@
 
 /* Motion: one quiet pulse for the loudest pending state, nothing for people who asked for less. */
 @media (prefers-reduced-motion: no-preference) {
-  .md-deck-view .md-hover, .md-deck-view .md-lib-add, .md-deck-view .md-pad-wrap .md-chip-x, .md-deck-view .md-scene-edit { transition: opacity .12s ease; }
+  .md-deck-view .md-hover, .md-deck-view .md-lib-add, .md-deck-view .md-pad-wrap .md-chip-x, .md-deck-view .md-scene-edit, .md-deck-view .md-scene-grip { transition: opacity .12s ease; }
   .md-deck-view .md-hear-warn i, .md-deck-view .md-dot.warn { animation: md-pulse 1.6s ease-in-out infinite; }
 }
 @keyframes md-pulse { 50% { opacity: .45; } }
