@@ -1,15 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * A stand-in for the "Music Deck – Ambient" playlist. Like Foundry, `update` only changes the document once the
- * server has answered, so two commands sent close together both start from the state before either landed.
+ * A stand-in for the "Music Deck – Ambient" playlist. Like Foundry, every write (`update`, `setFlag`, the embedded
+ * creates, updates and deletes) only changes the document once the server has answered, so two commands sent close
+ * together both start from the state before either landed.
  */
-type FakeSound = { id: string; playing: boolean; volume: number };
-const fake = vi.hoisted(() => ({ playlist: null as any, mix: { sceneVols: {} as Record<string, number> } }));
+type FakeSound = {
+  id: string; playing: boolean; volume: number; flags: Record<string, unknown>;
+  getFlag: (scope: string, key: string) => unknown; toObject: () => Record<string, unknown>;
+};
+const fake = vi.hoisted(() => ({ playlist: null as any, mix: { sceneVols: {} as Record<string, number> }, made: 0 }));
+/** The server's answer: the same wait for every write. */
+const answered = () => new Promise(r => setTimeout(r, 5));
 
 vi.mock("../src/channels", () => ({
   playlistFor: (channel: string) => (channel === "ambient" ? fake.playlist : undefined),
   queueOf: (p: any) => (p ? [...p.sounds] : []),
+  // As channels.ts has it: the ids are made here, and the sounds exist once the server has answered.
+  createSounds: async (p: any, data: readonly any[]) => {
+    if (!data.length) return [];
+    const made = data.map(d => ({ ...d, _id: `copy${++fake.made}` }));
+    await p.createEmbeddedDocuments("PlaylistSound", made, { keepId: true });
+    return made.map(d => d._id);
+  },
 }));
 
 vi.mock("../src/live-gain", () => ({
@@ -19,18 +32,46 @@ vi.mock("../src/live-gain", () => ({
 }));
 
 import { toggleAmbient, toggleLayer } from "../src/layers";
-import { playCombo, recallScene, stackScene, toggleScene } from "../src/scenes";
+import { adoptLayers, playCombo, recallScene, scenesOf, setScene, stackScene, toggleScene, updateScene } from "../src/scenes";
+
+/** A layer as Foundry holds it: `flags` are the module's own (a layer that follows the General folder has one). */
+function fakeSound(id: string, playing = false, volume = 0.5, flags: Record<string, unknown> = {}): FakeSound {
+  const sound: FakeSound = {
+    id, playing, volume, flags,
+    getFlag: (_scope, key) => sound.flags[key],
+    toObject: () => ({ _id: sound.id, name: sound.id, playing: sound.playing, volume: sound.volume, flags: { "music-deck": { ...sound.flags } } }),
+  };
+  return sound;
+}
+
+type FakeScene = { id: string; name: string; layers: { id: string; off?: boolean }[]; [field: string]: unknown };
 
 /** `general`: layers no scene owns. */
-function ambientPlaylist(scenes: { id: string; name: string; layers: { id: string }[] }[], playing: string[], general: string[] = []) {
-  const all: FakeSound[] = [...scenes.flatMap(s => s.layers).map(({ id }) => id), ...general].map(id => ({ id, playing: playing.includes(id), volume: 0.5 }));
+function ambientPlaylist(scenes: FakeScene[], playing: string[], general: string[] = []) {
+  const all: FakeSound[] = [...scenes.flatMap(s => s.layers).map(({ id }) => id), ...general].map(id => fakeSound(id, playing.includes(id)));
   const sounds = Object.assign(all, { has: (id: string) => all.some(s => s.id === id), get: (id: string) => all.find(s => s.id === id) });
   const p = {
     playing: playing.length > 0,
     flags: { scenes } as Record<string, unknown>,
     sounds,
     getFlag: (_scope: string, key: string) => p.flags[key],
-    async setFlag(_scope: string, key: string, value: unknown) { p.flags[key] = value; },
+    // The same wait as `update`: a write that lands at once could never race another.
+    async setFlag(_scope: string, key: string, value: unknown) {
+      await answered();
+      p.flags[key] = value;
+    },
+    async createEmbeddedDocuments(_type: string, data: any[]) {
+      await answered();
+      for (const d of data) all.push(fakeSound(d._id, !!d.playing, d.volume ?? 0.5, { ...(d.flags?.["music-deck"] ?? {}) }));
+    },
+    async updateEmbeddedDocuments(_type: string, changes: any[]) {
+      await answered();
+      for (const { _id, ...change } of changes) Object.assign(sounds.get(_id)!, change);
+    },
+    async deleteEmbeddedDocuments(_type: string, ids: string[]) {
+      await answered();
+      for (const id of ids) all.splice(all.findIndex(s => s.id === id), 1);
+    },
     async playSound(sound: FakeSound) {
       return p.update({ playing: true, sounds: [{ _id: sound.id, playing: true }] });
     },
@@ -39,7 +80,7 @@ function ambientPlaylist(scenes: { id: string; name: string; layers: { id: strin
       return p.update({ playing: all.some(s => s.id !== sound.id && s.playing), sounds: [{ _id: sound.id, playing: false }] });
     },
     async update(change: any) {
-      await new Promise(r => setTimeout(r, 5));
+      await answered();
       if ("playing" in change) p.playing = change.playing;
       for (const [key, value] of Object.entries(change)) if (key.startsWith("flags.")) p.flags[key.split(".").at(-1)!] = value;
       for (const s of change.sounds ?? []) Object.assign(sounds.get(s._id)!, s);
@@ -49,6 +90,9 @@ function ambientPlaylist(scenes: { id: string; name: string; layers: { id: strin
 }
 
 const playingNow = () => fake.playlist.sounds.filter((s: FakeSound) => s.playing).map((s: FakeSound) => s.id);
+const soundIds = () => fake.playlist.sounds.map((s: FakeSound) => s.id);
+/** The scenes as they're stored now. */
+const stored = () => fake.playlist.flags.scenes as FakeScene[];
 
 describe("scene commands sent close together", () => {
   const scenes = [
@@ -212,5 +256,59 @@ describe("a Scene Combo key", () => {
     // The toggle sees what the combo left: Wind faded out, so the toggle turns it back on.
     await Promise.all([playCombo(["camp"]), toggleLayer("wind")]);
     expect(playingNow()).toEqual(["fire", "wind"]);
+  });
+});
+
+describe("scene edits", () => {
+  const scenes = (): FakeScene[] => [
+    { id: "camp", name: "Camp", layers: [{ id: "fire" }, { id: "crickets" }] },
+    { id: "storm", name: "Storm", layers: [{ id: "rain" }] },
+  ];
+
+  beforeEach(() => {
+    // Wind is a General layer.
+    fake.playlist = ambientPlaylist(scenes(), ["fire", "rain"], ["wind"]);
+    fake.mix = { sceneVols: {} };
+    fake.made = 0;
+  });
+
+  it("the editor's save keeps the scene's place, takes a General layer in and deletes a layer left out", async () => {
+    await setScene({ id: "camp", name: " Night Camp ", layers: [{ id: "wind" }, { id: "fire", volume: 0.2 }] });
+    expect(stored()).toEqual([
+      { id: "camp", name: "Night Camp", layers: [{ id: "wind" }, { id: "fire" }] },
+      { id: "storm", name: "Storm", layers: [{ id: "rain" }] },
+    ]);
+    expect(soundIds()).toEqual(["fire", "rain", "wind"]);
+    expect(fake.playlist.sounds.get("fire").volume).toBe(0.2);
+  });
+
+  it("the editor's save copies another scene's layer, so that scene keeps its own", async () => {
+    await setScene({ id: "camp", name: "Camp", layers: [{ id: "fire" }, { id: "crickets" }, { id: "rain" }] });
+    expect(stored()[0].layers).toEqual([{ id: "fire" }, { id: "crickets" }, { id: "copy1" }]);
+    expect(stored()[1].layers).toEqual([{ id: "rain" }]);
+    // The copy is silent, at the level of the layer it came from.
+    expect(fake.playlist.sounds.get("copy1")).toMatchObject({ playing: false, volume: 0.5 });
+  });
+
+  it("the editor's save adds a scene that's new at the end, and keeps a layer you turned off in it off", async () => {
+    await setScene({ id: "town", name: "Town", layers: [{ id: "wind" }] });
+    expect(stored().map(s => s.id)).toEqual(["camp", "storm", "town"]);
+    fake.playlist = ambientPlaylist([{ id: "camp", name: "Camp", layers: [{ id: "fire", off: true }] }], []);
+    await setScene({ id: "camp", name: "Camp", layers: [{ id: "fire" }] });
+    expect(stored()[0].layers).toEqual([{ id: "fire", off: true }]);
+  });
+
+  it("adding layers moves a General layer in and copies another scene's", async () => {
+    expect(await adoptLayers("storm", ["wind", "fire", "rain"])).toEqual(["wind", "copy1", "rain"]);
+    expect(scenesOf(fake.playlist).map(s => s.layers.map(l => l.id))).toEqual([["fire", "crickets"], ["rain", "wind", "copy1"]]);
+  });
+
+  it("\"Add the layers playing now\" takes them in and remembers the scene's own as on or off", async () => {
+    fake.playlist = ambientPlaylist(scenes(), ["fire", "wind"], ["wind"]);
+    await updateScene("camp");
+    expect(stored()).toEqual([
+      { id: "camp", name: "Camp", layers: [{ id: "fire" }, { id: "crickets", off: true }, { id: "wind" }] },
+      { id: "storm", name: "Storm", layers: [{ id: "rain" }] },
+    ]);
   });
 });
