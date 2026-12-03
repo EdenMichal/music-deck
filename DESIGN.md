@@ -219,6 +219,14 @@ These four are a set. In the dark theme they match the Stream Deck plugin's key 
 - **Tense Gold** (`tense-gold`): Tense in the Tension switch and the scene editor's T, the deck card's Tense tag, and the Tense queue in the Music tab. 12.2 / 9.7 dark, 5.0 / 5.5 light. Battle uses Battle Red, as the Battle deck does, and Calm uses Calm Cyan. The current level is filled with Ink on Colour text (13.7:1 on Calm Cyan, 12.2:1 on Tense Gold and 6.4:1 on Battle Red in the dark theme; 8.4 and 6.4 on Calm Cyan and Tense Gold in the light one, where Battle takes Battle On instead, 5.7:1), and each part keeps its icon and word.
 - **Tension keys.** On the Stream Deck each Tension key is drawn in its level's colour (`tensionKeyImage` in `deck-plugin/src/feedback.ts`): a feather in Calm Cyan, an eye in Tense Gold, crossed blades in the plugin's red. Lit adds a frame and a wash and fills the glyph. The dark-theme values of Calm Cyan and Tense Gold must match there.
 
+### Scene colours
+A sound scene can carry one of eight colours, picked in the scene editor. They are **Clay** `#a86c5e`, **Ochre** `#9e8a53`, **Sand** `#e4cfae`, **Moss** `#5c875d`, **Slate** `#bdcedf`, **Heather** `#9e7aa0`, **Quartz** `#dfafb8` and **Ash** `#9c99a0` (`module/src/scene-colors.ts`). They are saved data, like cue colours. A scene stores the hex value, and that value is the same in both themes.
+- **Greyer on purpose.** Eleven colours already mean something in the tab. They are the four channels, the two play modes, Danger Red, Battle Red, Calm Cyan, Tense Gold and the accent. Scene colours are earth and stone tones, apart from those eleven by how grey they are as well as by hue. Each sits 8 or more from every one of them in both themes, on the OKLab distance (times 100) used for Calm Cyan, and 8 or more from the other seven scene colours. The tightest are Slate, 8.3 from Calm Cyan in the dark theme, and Ash's light-theme mark, 8.2 from Online Teal. `module/test/scene-colors.test.ts` holds every figure in this section.
+- **Where it shows.** In the Ambient tab a wash crosses the left of the scene's header, and an 8px dot sits before its name. The wash starts at 20% and is gone by 45% of the header's width, before the count and the buttons. It is never a flat tint, which is the play mode buttons' look, and never a side rule, which means Calm or Tense on a queue. The layer rows stay plain, and the green border still means the scene is playing.
+- **The light theme.** The colours sit close to parchment, so there the dot and the wash use the colour mixed 45% with Foundry's darkest grey, as a lit cue's ring does. The mix halves the gaps between the marks, to 4.3 at the closest, so the names tell the scenes apart.
+- **Contrast.** Under the wash at its strongest, the dot is 3.8:1 or better against the header in the dark theme and 3.1:1 or better in the light one. The scene's name over the wash is 10.3:1 or better in the dark theme and 8.1:1 or better in the light one.
+- **The name stays the identifier.** A scene colour never stands alone, which is the Letter Rule. The dot is decoration and hidden from screen readers. A scene with no colour looks as it always did.
+
 ### Neutral
 All of these are Foundry's, or made from Foundry's.
 - **Night** (`night`) and **Parchment** (`parchment`): the tab has no background of its own. Foundry's sidebar shows through, its near-black at 90% in the dark theme and its parchment in the light one.
@@ -298,6 +306,8 @@ The tokens follow the theme they sit in with CSS `light-dark()`, which reads Fou
 
 **Cue colours.** A cue's colour is saved data and doesn't change with the theme. Text on one is Ink Dark in both themes. In the light theme, a lit cue's ring and a cue's lines in the track editor mix the colour 45% with Foundry's darkest grey, because the raw colours are 1.0:1 to 1.9:1 on parchment and the mix is 3.5:1 or better.
 
+**Scene colours.** A scene's colour is saved data too. In the light theme its dot and wash take the same 45% mix. See Scene colours under Colors.
+
 ## Shapes
 
 Small, consistent radii that read as hardware keys rather than web cards: 5px for keys, chips and icon buttons; 6px for rows, inputs and the segmented control; 8px for deck cards and pads; full pills for status chips (Stream Deck link, can't hear). Square-ish deck letter tiles, square pads (`aspect-ratio: 1`). No circles except status dots and the toggle knob.
@@ -351,6 +361,10 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 *A hot-cue pad.*
 - Square, Panel, 8px radius, a 3px SFX Coral lit top edge. Name in 13px 600, a sub-line in 11px Readout Text (a dice icon and "3 sounds, at random" for a random pad). Hover lifts to Seam; `:active` presses to `scale(.96)`. Playing fills the pad in SFX Coral with Ink on Colour text.
 
+### Sound scene (Ambient tab)
+- A group with a 1px Seam border and an 8px radius, Ambient Green while the scene plays. Its header has a fold button (chevron, name, count), the round play button, and a pencil and a grip that show on hover or `:focus-within`. A scene with a colour adds the wash and the dot. See Scene colours.
+- **Reordering.** The grip is the drag handle, so the header's buttons and the level slider stay free. While a scene is dragged it dims to 40%, and a 3px Amber Line insertion line shows the gap it will land in. Alt+Up and Alt+Down move the scene whose header has focus, and its menu has Move up and Move down. Focus follows the scene, and a polite live region reads its new place, such as "Forest Day, 2 of 5". General stays last. Undo does not cover a reorder.
+
 ### Toggle (ambient layer)
 - 38×22 track, round knob. Off: Seam track with an Edge ring, Chrome Text knob at left. On: Ambient Green knob at right on a green wash with a green ring. The layer's name goes from Readout Text to Lamp Text 600 when on.
 
@@ -387,6 +401,7 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 
 ### Scene editor (dialog)
 - Foundry's DialogV2 chrome, so it follows the applications theme; inside it follows this system: name field, a hint in Meta (Readout Text), rows on Panel of icon + name / level slider / percent (tabular) / remove, and a search field with a magnifier for adding sounds.
+- **Colour.** Under the name, a radio group of None and a 24px swatch for each scene colour. A swatch is filled with the saved colour in both themes and numbered in Ink Dark (4.7:1 or better), with its name in its tooltip and label, such as "1, Clay". The checked swatch wears a Lamp Text ring, and the arrow keys move between them. In the light theme each swatch also gets a 1px rim in the colour's light-theme mix.
 
 ### Track editor (window)
 - A Foundry window, so it follows the applications theme and shows Foundry's window background. Its fields and buttons take Foundry's input and button colours; hover stays tonal. The waveform sits on Panel, drawn in Readout Text (the overview in Chrome Text) with a Seam centre line. The canvas reads those three as resolved colours from a hidden probe, and repaints when the theme changes.
@@ -411,5 +426,5 @@ Small, consistent radii that read as hardware keys rather than web cards: 5px fo
 - **Don't** add shadows inside the tab, gradients beyond the fade behind row actions, or fantasy ornament (a parchment of our own, scrolls, seals, medieval fonts).
 - **Don't** paint a background of our own over Foundry's sidebar or windows, put tokens on `:root`, or use a Foundry variable that carries an image from our stylesheet.
 - **Don't** add a second accent colour or reuse a channel colour for importance.
-- **Don't** crowd the live view with prep controls (times, fine levels, ordering live in the Library, editors and dialogs).
+- **Don't** crowd the live view with prep controls (times, fine levels, ordering live in the Library, editors and dialogs). Sound scenes are the exception for ordering. They are listed nowhere but the Ambient tab, so you reorder them there, by a grip that stays hidden until you hover or focus the scene's header.
 - **Don't** change a dark-theme hue, letter or name here without changing the Stream Deck plugin to match.
