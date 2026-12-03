@@ -48,6 +48,10 @@
     "role": "tertiary",
     "displayName": "Battle On"
    },
+   "calm-cyan": {
+    "role": "tertiary",
+    "displayName": "Calm Cyan"
+   },
    "tense-gold": {
     "role": "tertiary",
     "displayName": "Tense Gold"
