@@ -2,6 +2,7 @@
  * Keyboard fallback for when the Stream Deck isn't plugged in. No default keys, so nothing clashes
  * with other modules; the GM assigns them in Configure Controls.
  */
+import { setTime } from "./day-night";
 import { musicDeck, next } from "./decks";
 import { MODULE_ID } from "./live-gain";
 import { autofade, nudgeBattleVol, nudgeFader, nudgeMusicVol, toggleMute, togglePanic } from "./mixer";
@@ -25,6 +26,9 @@ const BINDINGS: Record<string, { name: string; onDown: () => unknown; repeat?: b
   tensionCalm: { name: "Tension: Calm", onDown: () => setTension("calm") },
   tensionTense: { name: "Tension: Tense", onDown: () => setTension("tense") },
   tensionBattle: { name: "Tension: Battle (brings in the Battle deck)", onDown: () => setTension("battle") },
+  timeDay: { name: "Time of day: Day", onDown: () => setTime("day") },
+  timeNight: { name: "Time of day: Night", onDown: () => setTime("night") },
+  timeFlip: { name: "Time of day: flip between Day and Night", onDown: () => setTime("flip") },
 };
 
 export function registerKeybindings(): void {

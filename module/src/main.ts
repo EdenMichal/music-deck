@@ -1,5 +1,6 @@
 import { ensurePlaylists } from "./channels";
 import { deckState, runCommand } from "./deck-handlers";
+import { TIME_HOOK, setTime, timeOfDay } from "./day-night";
 import { registerDuckSettings, startDuck } from "./duck";
 import { onBattleTrackEnd, registerCombatSettings, startCombat } from "./combat";
 import { registerGeneralSettings, startGeneral } from "./general";
@@ -104,6 +105,9 @@ Hooks.once("ready", async () => {
     nextPhase: decks.nextPhase,
     // The table's tension level; TENSION_HOOK is called with (level, previous) when it changes.
     tension: { get: tensionLevel, set: setTension, hook: TENSION_HOOK },
+    // The table's time of day, "day" or "night". `set` takes either or "flip", and always acts. TIME_HOOK is called
+    // with (time, previous) when it changes.
+    timeOfDay: { get: timeOfDay, set: setTime, hook: TIME_HOOK },
     // What a Stream Deck key press does, and what the deck is shown (for macros and tests).
     deck: { run: runCommand, state: deckState } };
   if (game.users.activeGM?.isSelf) {
