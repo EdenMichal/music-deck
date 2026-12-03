@@ -376,6 +376,16 @@
 .md-deck-view .md-scene-head .md-scene-edit { position: static; flex: none; width: 24px; height: 24px; border: none; background: none; color: var(--md-muted); opacity: 0; pointer-events: none; }
 .md-deck-view .md-scene-head:hover .md-scene-edit, .md-deck-view .md-scene-head:focus-within .md-scene-edit { opacity: 1; pointer-events: auto; }
 .md-deck-view .md-scene-head .md-scene-edit:hover { background: none; color: var(--md-text); }
+/* A scene's colour (scene-colors.ts), set in the scene editor: a wash that fades out across the left of its header
+   and a dot before its name. The wash is gone before the count and the buttons, so they read as on any scene. The
+   colour is saved data. The dark theme shows it as it is. In the light theme the mark is the colour mixed 45% with
+   Foundry's darkest grey, as a lit cue's ring is, because the colours themselves sit too near parchment. */
+.md-deck-view .md-scene-group.has-color { --md-scene-mark: var(--md-scene); }
+@supports (color: light-dark(#000, #fff)) {
+  .md-deck-view .md-scene-group.has-color { --md-scene-mark: light-dark(color-mix(in srgb, var(--md-scene) 45%, var(--color-dark-1)), var(--md-scene)); }
+}
+.md-deck-view .md-scene-group.has-color > .md-scene-head { border-radius: 7px 7px 0 0; background: linear-gradient(90deg, color-mix(in srgb, var(--md-scene-mark) 20%, transparent), transparent 45%); }
+.md-deck-view .md-scene-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--md-scene-mark); }
 .md-deck-view .md-scene-layers { padding: 0 6px 6px; }
 .md-deck-view .md-scene-layers .md-empty { padding: 4px 4px 8px; }
 .md-deck-view .md-add.md-add-sm { margin-top: 0; padding: 5px; font-size: var(--md-fs-meta); }
@@ -571,6 +581,25 @@
 .md-scene-editor .md-ed-lv.tense[aria-pressed=true] { background: var(--md-tense); }
 .md-scene-editor .md-ed-lv.battle[aria-pressed=true] { background: var(--md-battle-fill); color: var(--md-battle-fill-ink); border-color: var(--md-battle-fill-edge); }
 .md-scene-editor .md-ed-lv:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; }
+
+/* The scene editor's colour: None and a numbered swatch for each scene colour, a radio group as the track editor's
+   cue colours are. A swatch is filled with the saved colour in both themes, its number in Ink Dark. In the light
+   theme it also gets a rim in the tab's darker mark, because the colours sit near the window's background. The
+   checked swatch wears the ring. */
+.md-scene-editor .md-ed-color { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; }
+.md-scene-editor .md-ed-swatches { display: flex; flex-wrap: wrap; gap: 5px; }
+.md-scene-editor .md-ed-sw { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; line-height: 1; border: 0; border-radius: 5px; background: var(--sw); color: var(--md-ink-dark); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer; }
+@supports (color: light-dark(#000, #fff)) {
+  .md-scene-editor .md-ed-sw { box-shadow: inset 0 0 0 1px light-dark(color-mix(in srgb, var(--sw) 45%, var(--color-dark-1)), transparent); }
+}
+.md-scene-editor .md-ed-sw:hover { filter: brightness(1.1); }
+.md-scene-editor .md-ed-sw-none { width: auto; padding: 0 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--md-edge); color: var(--md-text-2); font-weight: 600; }
+.md-scene-editor .md-ed-sw-none:hover { background: var(--md-line); filter: none; color: var(--md-text); }
+/* A colour that isn't one of the set (a macro's): a ring of it, since nothing says dark ink reads on it. */
+.md-scene-editor .md-ed-sw-own { background: transparent; box-shadow: inset 0 0 0 4px var(--sw); color: var(--md-text); font-size: 9px; }
+.md-scene-editor .md-ed-sw-own:hover { filter: none; }
+.md-scene-editor .md-ed-sw[aria-checked=true] { outline: 2px solid var(--md-text); outline-offset: 1px; }
+.md-scene-editor .md-ed-sw:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; }
 
 /* Motion: one quiet pulse for the loudest pending state, nothing for people who asked for less. */
 @media (prefers-reduced-motion: no-preference) {

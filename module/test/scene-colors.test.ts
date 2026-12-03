@@ -73,6 +73,13 @@ describe("the scene colours", () => {
     expect(css).toContain("--md-accent-line: light-dark(#7d4500, var(--color-warm-1));");
   });
 
+  it("are drawn by the stylesheet with the mark and the wash measured here", () => {
+    const css = readFileSync(new URL("../styles/music-deck.css", import.meta.url), "utf8");
+    expect(css).toContain(`light-dark(color-mix(in srgb, var(--md-scene) ${MARK * 100}%, var(--color-dark-1)), var(--md-scene))`);
+    // The wash fades out: its strongest is the left edge, and it is never a flat tint.
+    expect(css).toContain(`linear-gradient(90deg, color-mix(in srgb, var(--md-scene-mark) ${WASH * 100}%, transparent), transparent 45%)`);
+  });
+
   it("each sit 8 or more from every reserved colour in the dark theme", () => {
     expectAll(each(hex => least(RESERVED.map(r => distance(hex, r.dark)))), GAP);
   });

@@ -10,11 +10,12 @@
 {{/inline}}
 <section class="md-view md-ambient" data-channel="ambient" {{#if hidden}}hidden{{/if}}>
   {{#each scenes}}
-  <div class="md-scene-group {{#if active}}on{{/if}} {{#if open}}open{{/if}}" data-scene-id="{{id}}">
+  <div class="md-scene-group {{#if active}}on{{/if}} {{#if open}}open{{/if}} {{#if color}}has-color{{/if}}" data-scene-id="{{id}}"{{#if color}} style="--md-scene: {{color}}"{{/if}}>
     <div class="md-scene-head">
       <button type="button" class="md-scene-fold" data-action="mdSceneFold" aria-expanded="{{#if open}}true{{else}}false{{/if}}"
         data-tooltip="{{#if open}}Hide{{else}}Show{{/if}} its layers. Right-click to edit, add what's playing, or delete.">
         <i class="fa-solid fa-chevron-right md-fold-icon" aria-hidden="true"></i>
+        {{#if color}}<span class="md-scene-dot" aria-hidden="true"></span>{{/if}}
         <span class="md-scene-name">{{name}}</span>
         <small class="md-scene-sum">{{summary}}</small>
       </button>

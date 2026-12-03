@@ -8,6 +8,8 @@
  *
  * Each layer's C, T and B are the tension levels it plays at (tension-level.ts). All three is the default, and is
  * stored as nothing; at least one stays on.
+ *
+ * The scene's colour is one of the scene colours (scene-colors.ts) or none: a radio group of numbered swatches.
  */
 import { playlistFor, queueOf } from "../channels";
 import { addToChannel } from "../layers";
@@ -17,6 +19,7 @@ import { getSheet } from "../cue-sheets";
 import { MODULE_ID } from "../live-gain";
 import { followsFolder } from "../general";
 import { LEVELS, LEVEL_NAMES, normalizeAt, type TensionLevel } from "../tension-level";
+import { SCENE_COLORS } from "../scene-colors";
 
 const pct = (volume: number) => Math.round(volume * 100);
 const esc = (s: string) => foundry.utils.escapeHTML(s);
@@ -47,6 +50,24 @@ function rowHtml(r: Row): string {
   </li>`;
 }
 
+/**
+ * The colour swatches: None, then each scene colour with its number, and its name for the tooltip and a screen
+ * reader. One is checked, and only that one is a tab stop; the arrow keys move between them (wire). A colour set
+ * some other way (a macro) that isn't one of ours gets a swatch of its own, so saving keeps it.
+ */
+function swatchesHtml(color?: string): string {
+  const swatch = (value: string, label: string, text: string, cls = "", tip = label) => {
+    const on = value === (color ?? "");
+    return `<button type="button" role="radio" class="md-ed-sw ${cls}" data-color="${esc(value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}"
+      aria-label="${esc(label)}" data-tooltip="${esc(tip)}"${value ? ` style="--sw:${esc(value)}"` : ""}>${text}</button>`;
+  };
+  const own = color && !SCENE_COLORS.some(c => c.hex === color)
+    ? swatch(color, "Its own colour", `<i class="fa-solid fa-droplet" aria-hidden="true"></i>`, "md-ed-sw-own") : "";
+  return `<div class="md-ed-color"><span aria-hidden="true">Colour</span>
+    <span class="md-ed-swatches" role="radiogroup" aria-label="Colour">${swatch("", "No colour", "None", "md-ed-sw-none")}${
+      SCENE_COLORS.map((c, i) => swatch(c.hex, `${i + 1}, ${c.name}`, String(i + 1), "", c.name)).join("")}${own}</span></div>`;
+}
+
 /** Open the editor for a scene, or for a new one when `id` is undefined. */
 export async function editScene(id?: string): Promise<void> {
   const p = playlistFor("ambient");
@@ -68,6 +89,7 @@ export async function editScene(id?: string): Promise<void> {
     classes: ["md-scene-editor"],
     content: `<label class="md-ed-name">Name <input name="name" type="text" maxlength="40" autocomplete="off" autofocus
         value="${esc(existing?.name ?? "")}" placeholder="e.g. Night Camp"></label>
+      ${swatchesHtml(existing?.color)}
       <p class="md-ed-hint">Playing this scene fades these layers in and every other layer out.
         Removing a layer here deletes it. A layer you add from another scene is copied, so that scene keeps its own.
         C, T and B are the tension levels a layer plays at: Calm, Tense and Battle.</p>
@@ -85,6 +107,8 @@ export async function editScene(id?: string): Promise<void> {
         const form = button.form as HTMLFormElement;
         return {
           name: String(new FormData(form).get("name") ?? ""),
+          // The checked swatch: a colour, or "" for None.
+          color: form.querySelector<HTMLElement>(".md-ed-sw[aria-checked=true]")?.dataset.color,
           rows: [...form.querySelectorAll<HTMLElement>(".md-ed-row")].map(row => ({
             id: row.dataset.id,
             path: row.dataset.path,
@@ -108,11 +132,39 @@ export async function editScene(id?: string): Promise<void> {
     if (layerId) sceneLayers.push({ id: layerId, volume, ...(row.at ? { at: row.at } : {}) });
   }
   const name = result.name.trim() || scenes.nameFor((result.rows as Row[]).map(r => r.name));
-  await scenes.setScene({ id: existing?.id ?? foundry.utils.randomID(), name, layers: sceneLayers });
+  // None clears the colour. With no swatch checked (it can't happen), the colour is left as it is.
+  const color: string | null | undefined = result.color === undefined ? undefined : result.color || null;
+  await scenes.setScene({ id: existing?.id ?? foundry.utils.randomID(), name, color, layers: sceneLayers });
 }
 
-/** Sliders, × remove, and the "Add a sound" search. */
+/** The colour swatches behave as radio buttons: a click or an arrow key checks one, and focus goes with it. */
+function wireSwatches(group: HTMLElement): void {
+  const all = () => [...group.querySelectorAll<HTMLElement>("[role=radio]")];
+  const check = (swatch: HTMLElement, focus = false) => {
+    for (const b of all()) {
+      b.setAttribute("aria-checked", String(b === swatch));
+      b.tabIndex = b === swatch ? 0 : -1;
+    }
+    if (focus) swatch.focus();
+  };
+  group.addEventListener("click", e => {
+    const swatch = (e.target as HTMLElement).closest<HTMLElement>("[role=radio]");
+    if (swatch) check(swatch);
+  });
+  group.addEventListener("keydown", e => {
+    const swatches = all();
+    const at = swatches.indexOf(e.target as HTMLElement);
+    if (at < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    const to = ({ ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: swatches.length - 1 } as Record<string, number>)[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    check(swatches[(to + swatches.length) % swatches.length], true);
+  });
+}
+
+/** Sliders, × remove, the colour swatches, and the "Add a sound" search. */
 function wire(root: HTMLElement, layers: any[], sceneId?: string): void {
+  wireSwatches(root.querySelector<HTMLElement>(".md-ed-swatches")!);
   const list = root.querySelector<HTMLElement>(".md-ed-list")!;
   const empty = root.querySelector<HTMLElement>(".md-ed-empty")!;
   const search = root.querySelector<HTMLInputElement>(".md-ed-search")!;
