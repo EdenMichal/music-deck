@@ -72,6 +72,14 @@ export const generalSourceName = (): string => nodeFor(generalSource())?.name ??
 
 export const setGeneralSource = (id: string) => game.settings.set(MODULE_ID, SOURCE, id || NONE);
 
+/**
+ * The stored choice as it is: a node's id, "none" once following was turned off, or "" while nothing has been chosen
+ * and the "Ambience" default applies. The Library's rename pins the default before it changes that name, and its
+ * undo writes "" back, which setGeneralSource can't (it stores "none").
+ */
+export const generalChoice = (): string => game.settings.get(MODULE_ID, SOURCE);
+export const setGeneralChoice = (raw: string) => game.settings.set(MODULE_ID, SOURCE, raw);
+
 /** True for a General layer that follows the folder (it comes and goes with it). */
 export const followsFolder = (sound: any): boolean => !!sound?.getFlag(MODULE_ID, GENERAL_FLAG);
 

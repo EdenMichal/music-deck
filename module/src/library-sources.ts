@@ -10,7 +10,7 @@ export function libraryRoot(source: LibSource): LibFolder {
     // Music Deck's own playlists are the decks, not the Library.
     game.playlists.filter((p: any) => !channelOf(p)).map((p: any) => ({
       id: p.id, name: p.name, folder: p.folder?.id ?? null, sort: p.sort,
-      sounds: p.sounds.map((s: any) => ({ name: s.name, path: s.path, sort: s.sort })),
+      sounds: p.sounds.map((s: any) => ({ id: s.id, name: s.name, path: s.path, sort: s.sort, playing: !!s.playing })),
     })),
   );
 }
