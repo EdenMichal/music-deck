@@ -61,7 +61,7 @@
   {{/each}}
   {{#if more}}<li class="md-empty">{{more}} more. Narrow your search.</li>{{/if}}
   {{#if empty}}<li class="md-empty">{{#if scanning}}Looking for music in <code>Data/music/</code>…{{else if emptyFiles}}No music yet. Put audio files in <code>Data/music/</code>, then press Rescan.{{else}}No playlists of your own yet. Make one with New playlist, or switch to Files.{{/if}}</li>{{/if}}
-  {{#if emptyPlaylist}}<li class="md-empty">No tracks in this playlist yet. Move tracks here from another playlist: its ⋯ menu, Move to.</li>{{/if}}
+  {{#if emptyPlaylist}}<li class="md-empty">No tracks in this playlist yet. To fill it, open another playlist and use Move to in a track's ⋯ menu.</li>{{/if}}
   {{#if emptyFolder}}<li class="md-empty">This folder is empty.</li>{{/if}}
   {{#if noMatch}}<li class="md-empty">No tracks match.</li>{{/if}}
 </ol>
