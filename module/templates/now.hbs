@@ -59,7 +59,7 @@
       aria-pressed="{{#if on}}true{{else}}false{{/if}}" data-tooltip="{{tip}}"><i class="fa-solid {{icon}}" aria-hidden="true"></i><span>{{name}}</span></button>{{/each}}
   </div>
   <div class="md-tension md-time" role="group" aria-label="Time of day">
-    <span class="md-tension-label" aria-hidden="true">Time of day</span>
+    <span class="md-tension-label" aria-hidden="true">Time</span>
     {{#each timeOfDay}}<button type="button" class="md-tension-btn md-time-btn {{#if on}}on{{/if}}" data-action="mdTime" data-time="{{id}}"
       aria-pressed="{{#if on}}true{{else}}false{{/if}}" data-tooltip="{{tip}}"><i class="fa-solid {{icon}}" aria-hidden="true"></i><span>{{name}}</span></button>{{/each}}
     <button type="button" class="md-tension-btn md-time-btn md-time-follow {{#if timeFollow.on}}on{{/if}}" data-action="mdFollowMap"

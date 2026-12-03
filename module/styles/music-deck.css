@@ -564,7 +564,7 @@
    keeps its icon and word, so the level never rests on colour alone. Ink on the Calm, Tense and Battle fills is over 5:1. */
 .md-deck-view .md-tension { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
 .md-deck-view .md-tension-label { flex: none; margin-right: 2px; color: var(--md-muted); font-size: var(--md-fs-label); font-weight: 600; letter-spacing: .02em; }
-.md-deck-view .md-tension-btn { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: auto; min-height: 26px; padding: 2px 6px; border: 1px solid var(--md-edge); border-radius: 6px; background: transparent; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.md-deck-view button.md-tension-btn { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: auto; min-height: 26px; padding: 2px 6px; border: 1px solid var(--md-edge); border-radius: 6px; background: transparent; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .md-deck-view .md-tension-btn span { overflow: hidden; text-overflow: ellipsis; }
 .md-deck-view .md-tension-btn i { font-size: 11px; }
 .md-deck-view .md-tension-btn.calm i { color: var(--md-calm); }
@@ -586,7 +586,7 @@
 .md-deck-view .md-time-btn.on, .md-deck-view .md-time-btn.on:hover { background: var(--md-line); border-color: transparent; color: var(--md-text); }
 /* Follow map: the active map's darkness sets the time. A toggle beside the two choices, a little apart from them, and
    wider for its two words. Dimmed, and it does nothing, while no map is active. */
-.md-deck-view .md-time-follow { flex: 1.5 1 0; margin-left: 4px; }
+.md-deck-view button.md-time-follow { flex: 1.5 1 0; margin-left: 4px; }
 .md-deck-view .md-time-follow[aria-disabled=true], .md-deck-view .md-time-follow[aria-disabled=true]:hover { opacity: .5; border-color: var(--md-edge); color: var(--md-text-2); cursor: default; }
 
 /* Two queues per deck. The deck card's "Tense" tag sits by the track's name: icon and word on the Tense fill, never

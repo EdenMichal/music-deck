@@ -420,26 +420,36 @@ const LEVEL_NAMES: Record<TensionLevel, string> = { calm: "Calm", tense: "Tense"
 const LEVEL_COLORS: Record<TensionLevel, string> = { calm: COLOR.calm, tense: COLOR.tense, battle: COLOR.danger };
 
 /**
- * Each level's glyph, drawn for a 72 px key with the title under it: a feather, an eye, crossed blades. Our own
- * strokes, in the key art's weight. Lit, the feather and the eye are filled and the blades are heavier.
+ * Each level's glyph, the same icon the tab's Tension switch shows (TENSION_ICONS in the module): a feather, an eye,
+ * a khanda. The shapes are Font Awesome Free 7.2.0's solid icons, by Fonticons, Inc., under CC BY 4.0
+ * (https://fontawesome.com/license/free), the icon set Foundry bundles. Each is used as is, scaled and placed on the key.
+ * `w` is the icon's width in its 512-high viewBox.
  */
-const LEVEL_GLYPHS: Record<TensionLevel, (c: string, lit: boolean) => string> = {
-  calm: (c, lit) => `<path d="M26 46C23 33 32 23 50 22C49 40 39 49 26 46Z" fill="${lit ? c : "none"}"/><path d="M21 51L40 32" ${lit ? 'stroke="#1f2026"' : ""}/><path d="M21 51L27 45"/>`,
-  tense: (c, lit) => `<path d="M15 36C23 24 49 24 57 36C49 48 23 48 15 36Z" fill="${lit ? c : "none"}"/><circle cx="36" cy="36" r="5" fill="${lit ? "#1f2026" : c}" stroke="none"/>`,
-  battle: (_c, lit) => `<g stroke-width="${lit ? 4.5 : 3}"><path d="M23 22L49 48M49 22L23 48"/><path d="M39 49L50 38M33 49L22 38"/></g>`,
+const LEVEL_GLYPHS: Record<TensionLevel, { w: number; d: string }> = {
+  calm: { w: 512, d: "M352 0c41 0 80.3 16.3 109.2 45.2l5.5 5.5c29 29 45.3 68.3 45.3 109.2 0 24.1-5.7 47.6-16.2 68.8-1.9 3.7-5.3 6.5-9.3 7.7L374.5 270c-3.9 1.2-6.5 4.7-6.5 8.8 0 5.1 4.1 9.2 9.2 9.2l32.2 0c14.3 0 21.4 17.2 11.3 27.3l-22.4 22.4c-1.9 1.9-4.2 3.2-6.7 4l-81 24.3c-3.9 1.2-6.5 4.7-6.5 8.8 0 5.1 4.1 9.2 9.2 9.2 13.2 0 18.9 15.7 7.8 22.9-41.1 26.6-89.3 41.1-139 41.1l-86 0-48 48c-8.8 8.8-23.2 8.8-32 0s-8.8-23.2 0-32L256 224c8.8-8.8 8.8-23.2 0-32s-23.2-8.8-32 0L79.5 336.5c-5.7 5.7-15.5 1.7-15.5-6.4 0-67.9 27-133 75-181L242.8 45.2C271.7 16.3 311 0 352 0z" },
+  tense: { w: 576, d: "M288 32c-80.8 0-145.5 36.8-192.6 80.6-46.8 43.5-78.1 95.4-93 131.1-3.3 7.9-3.3 16.7 0 24.6 14.9 35.7 46.2 87.7 93 131.1 47.1 43.7 111.8 80.6 192.6 80.6s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1 3.3-7.9 3.3-16.7 0-24.6-14.9-35.7-46.2-87.7-93-131.1-47.1-43.7-111.8-80.6-192.6-80.6zM144 256a144 144 0 1 1 288 0 144 144 0 1 1 -288 0zm144-64c0 35.3-28.7 64-64 64-11.5 0-22.3-3-31.7-8.4-1 10.9-.1 22.1 2.9 33.2 13.7 51.2 66.4 81.6 117.6 67.9s81.6-66.4 67.9-117.6c-12.2-45.7-55.5-74.8-101.1-70.8 5.3 9.3 8.4 20.1 8.4 31.7z" },
+  battle: { w: 512, d: "M240.7 8c8.9-7.4 21.8-7.4 30.7 0l37.8 31.5c8.7 7.3 11.1 19.6 6 29.6-1.2 2.4-2.8 5.5-4.6 9.2 34.2 19.2 57.3 55.8 57.3 97.8s-23.1 78.6-57.3 97.8c1.8 3.7 3.3 6.8 4.6 9.2 5.1 10 2.7 22.3-6 29.6l-37.2 31 0 19.8c22.9-15.7 48.4-33.3 76.7-52.7 42.8-29.4 68.4-78 68.4-130l0-11.1c0-23.9-7.1-47.3-20.4-67.2-5.1-7.7-4.6-17.8 1.7-24.6 6.6-7.1 17.2-8.1 25.2-2.8 27.5 18.1 89.4 67.5 89.4 149.1 0 46.5-20.2 88.6-41.8 120.4-21.6 32-45.6 55-55.3 63.8-7.8 7.1-19 7.9-27.6 3l-70.8-40.3-32.7 22.5 45.5 31.3c1.8-.4 3.7-.7 5.7-.7 13.3 0 24 10.7 24 24s-10.7 24-24 24c-12.2 0-22.3-9.1-23.8-21l-40.2-27.6 0 28.9c9.6 5.5 16 15.9 16 27.7 0 17.7-14.3 32-32 32s-32-14.3-32-32c0-11.8 6.4-22.2 16-27.7l0-28.1-40.3 27.7c-1.8 11.4-11.8 20.1-23.7 20.1-13.3 0-24-10.7-24-24s10.7-24 24-24c2.2 0 4.4 .3 6.5 .9l45.8-31.5-32.7-22.5-70.8 40.3c-8.7 4.9-19.8 4.1-27.6-3-9.7-8.8-33.7-31.9-55.3-63.8-21.5-31.8-41.8-73.9-41.8-120.4 0-81.7 61.9-131.1 89.4-149.1 8.1-5.3 18.6-4.3 25.2 2.8 6.4 6.9 6.8 17 1.7 24.6-13.3 19.9-20.4 43.3-20.4 67.2l0 11.1c0 51.9 25.6 100.6 68.4 130 28.4 19.6 53.7 36.9 75.6 52l0-19.1-37.2-31c-8.7-7.3-11.1-19.6-6-29.6 1.2-2.4 2.8-5.5 4.6-9.2-34.2-19.2-57.3-55.8-57.3-97.8s23.1-78.6 57.3-97.8c-1.8-3.7-3.3-6.8-4.6-9.2-5.1-10-2.7-22.3 6-29.6L240.7 8zM220.3 122.9c-17 11.5-28.2 31-28.2 53.1s11.2 41.6 28.2 53.1c6.8-19.2 11.8-38.4 11.8-53.1s-4.9-33.9-11.8-53.1zm71.5 106.2c17-11.5 28.2-31 28.2-53.1s-11.2-41.6-28.2-53.1c-6.8 19.2-11.8 38.4-11.8 53.1s4.9 33.9 11.8 53.1z" },
 };
 
+/** The glyph's height on the 72 px key, and its centre: above the title, which sits along the bottom. */
+const GLYPH_SIZE = 30;
+const GLYPH_CENTRE = { x: 36, y: 28 };
+
 /**
- * A Tension key's image in its level's colour, as a data URL: the level's glyph in outline, and lit a frame, a wash
- * and the glyph filled. The glyph and the title's word carry the level too, never the colour alone.
+ * A Tension key's image in its level's colour, as a data URL: the level's glyph, and lit a frame and a wash behind
+ * it, as the tab fills the level that's on. The glyph and the title's word carry the level too, never the colour alone.
  */
 export function tensionKeyImage(level: TensionLevel, lit: boolean): string {
   const l = Object.hasOwn(LEVEL_COLORS, level) ? level : "calm";
   const c = LEVEL_COLORS[l];
+  const { w, d } = LEVEL_GLYPHS[l];
+  const k = GLYPH_SIZE / 512;
+  const x = GLYPH_CENTRE.x - (w * k) / 2;
+  const y = GLYPH_CENTRE.y - GLYPH_SIZE / 2;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 72 72">`
     + `<rect width="72" height="72" fill="#1f2026"/>`
     + (lit ? `<rect x="3" y="3" width="66" height="66" rx="8" fill="${c}" fill-opacity=".18" stroke="${c}" stroke-width="3"/>` : "")
-    + `<g transform="translate(0,-8)" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${LEVEL_GLYPHS[l](c, lit)}</g></svg>`;
+    + `<path transform="translate(${+x.toFixed(3)} ${y}) scale(${+k.toFixed(6)})" fill="${c}" d="${d}"/></svg>`;
   return `data:image/svg+xml;charset=utf8,${encodeURIComponent(svg)}`;
 }
 

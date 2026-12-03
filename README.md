@@ -367,3 +367,5 @@ This part is optional, for a GM who also runs a separate ambience app beside Fou
 [MIT](LICENSE).
 
 The Stream Deck property inspector bundles [sdpi-components](https://sdpi-components.dev) (MIT), © Corsair Memory Inc. and contributors.
+
+The Stream Deck plugin's Tension keys draw the feather, eye and khanda icons from [Font Awesome Free](https://fontawesome.com) 7.2.0 by Fonticons, Inc., under [CC BY 4.0](https://fontawesome.com/license/free). They're the same icons the tab's Tension switch shows. Each is scaled, coloured and placed on the key.

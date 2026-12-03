@@ -340,13 +340,29 @@ describe("Tension key (protocol 12)", () => {
 
   it("draws each level in its own colour, with a frame when lit", () => {
     const svg = (level: "calm" | "tense" | "battle", lit: boolean) => decodeURIComponent(tensionKeyImage(level, lit));
-    expect(svg("calm", false)).toContain(`stroke="${COLOR.calm}"`);
-    expect(svg("tense", false)).toContain(`stroke="${COLOR.tense}"`);
-    expect(svg("battle", false)).toContain(`stroke="${COLOR.danger}"`);
+    const glyph = (s: string) => s.match(/<path transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)" fill="([^"]+)"/);
+    expect(glyph(svg("calm", false))?.[4]).toBe(COLOR.calm);
+    expect(glyph(svg("tense", false))?.[4]).toBe(COLOR.tense);
+    expect(glyph(svg("battle", false))?.[4]).toBe(COLOR.danger);
+    expect(glyph(svg("battle", true))?.[4]).toBe(COLOR.danger);
     expect(svg("calm", true)).toContain(`fill="${COLOR.calm}" fill-opacity=".18"`);
     expect(svg("calm", false)).not.toContain("fill-opacity");
     expect(new Set([svg("calm", true), svg("tense", true), svg("battle", true), svg("calm", false), svg("tense", false), svg("battle", false)]).size).toBe(6);
     expect(svg("loud" as any, false)).toBe(svg("calm", false));
+  });
+
+  it("draws the tab's own icons, 30 px high and centred above the title", () => {
+    const svg = (level: "calm" | "tense" | "battle") => decodeURIComponent(tensionKeyImage(level, false));
+    // The icons' first commands: the feather's quill tip, the eye's top lid, the khanda's top point.
+    expect(svg("calm")).toContain(`d="M352 0c41 0 80.3`);
+    expect(svg("tense")).toContain(`d="M288 32c-80.8 0`);
+    expect(svg("battle")).toContain(`d="M240.7 8c8.9-7.4`);
+    for (const [level, width] of [["calm", 512], ["tense", 576], ["battle", 512]] as const) {
+      const [, x, y, k] = svg(level).match(/translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/)!.map(Number);
+      expect(512 * k).toBeCloseTo(30, 2);
+      expect(x + (width * k) / 2).toBeCloseTo(36, 2);
+      expect(y + 15).toBeCloseTo(28, 2);
+    }
   });
 
   it("a level key draws its level, lit while it's the table's", () => {
