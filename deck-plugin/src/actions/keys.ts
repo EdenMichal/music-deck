@@ -9,7 +9,7 @@ import {
 import streamDeck from "@elgato/streamdeck";
 import {
   comboKeyFace, comboSceneIds, cueKeyFace, cueKeyImage, fadeTarget, findKeyCue, keyDeck, nextPhaseFace, nextPhaseKeyCue,
-  scoreKeyFace, scoreKeyTarget, stepKeyCue, tensionKeyFace, tensionKeyLevel, trackItems, trackKeyFace, type ComboSettings,
+  scoreKeyFace, scoreKeyTarget, stepKeyCue, tensionKeyFace, tensionKeyImages, tensionKeyLevel, trackItems, trackKeyFace, type ComboSettings,
   type CueKeySettings, type KeyFace, type ScoreKeySettings, type TensionKeySettings, type TrackKeySettings,
 } from "../feedback";
 import { link } from "../plugin-link";
@@ -399,17 +399,31 @@ export class NextPhase extends FaceKey<Record<string, any>> {
 }
 
 /**
- * Tension (protocol 12): sets the table's level, Calm, Tense or Battle, or steps between Calm and Tense. Battle brings
- * in the Battle deck; Calm or Tense during a battle ends it. Lit while its level is the table's, as a Sound Scene key
- * lights while its scene plays.
+ * Tension (protocol 12): sets the table's level, Calm, Tense or Battle, or flips between Calm and Tense. Battle brings
+ * in the Battle deck; Calm or Tense during a battle ends it. Drawn in its level's colour and glyph: a level key is
+ * lit while its level is the table's, and a flip key shows the level now, always lit.
  */
 export class Tension extends LinkedKey<TensionKeySettings> {
   override readonly manifestId = `${UUID}.tension`;
+  /** What each key is drawn as now ("" for the manifest's images), so a link change repaints only what changed. */
+  #painted = new Map<string, string>();
 
   async render(action: KeyAction<TensionKeySettings>, settings?: TensionKeySettings): Promise<void> {
-    const face = tensionKeyFace(link, settings ?? (await action.getSettings()));
+    const s = settings ?? (await action.getSettings());
+    const face = tensionKeyFace(link, s);
+    const images = tensionKeyImages(link, s);
+    const key = images?.key ?? "";
+    if (this.#painted.get(action.id) !== key) {
+      this.#painted.set(action.id, key);
+      await action.setImage(images?.off, { state: 0 });
+      await action.setImage(images?.on, { state: 1 });
+    }
     await action.setState(face.lit ? 1 : 0);
     await action.setTitle(face.title);
+  }
+
+  override onWillDisappear(ev: { action: { id: string } }): void {
+    this.#painted.delete(ev.action.id);
   }
 
   override onKeyDown(ev: KeyDownEvent<TensionKeySettings>): void {

@@ -43,6 +43,15 @@ export const LIST_META: Record<ListId, ListMeta> = {
   combat: { id: "combat", group: "battle", name: "Combat playlist", label: "the Combat playlist", empty: "The default battle music. A battle shuffles it onto the Battle deck." },
 };
 
+/**
+ * The level a list is tinted with: its queue's, for decks A and B and the open Score. The Battle deck's list is
+ * stored with the Calm queue's id and isn't a Calm list, so it has none; nor has the Combat playlist.
+ */
+export const listLevel = (id: ListId): "calm" | "tense" | null => {
+  const meta = LIST_META[id];
+  return meta.queue && meta.deck !== "battle" ? meta.queue : null;
+};
+
 /** The open Score's lists. */
 export const isScoreList = (id: ListId): id is "score:calm" | "score:tense" => LIST_META[id].group === "score";
 

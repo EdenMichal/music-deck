@@ -14,7 +14,7 @@
  * writes it.
  */
 import {
-  BUILDER_MIN_WIDTH, BUILDER_WIDTH_STEP, LIST_IDS, LIST_META, builderButtonPlan, clampWidth, dockShows, deckDropPlan, dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex,
+  BUILDER_MIN_WIDTH, BUILDER_WIDTH_STEP, LIST_IDS, LIST_META, listLevel, builderButtonPlan, clampWidth, dockShows, deckDropPlan, dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex,
   isListId, isScoreList, openScoreOf, payloadName, playingOn, readBuilderState, stepIndex, whereOf, type BuilderState, type DeckNow, type DragPayload, type DropPlan,
   type ListId, type SidebarNow,
 } from "../builder-plan";
@@ -1010,7 +1010,8 @@ function listContext(id: ListId) {
     name: meta.name,
     label,
     deck: deck ?? (isScoreList(id) ? "score" : "combat"),
-    tense: meta.queue === "tense" && deck !== "battle",
+    tense: listLevel(id) === "tense",
+    calm: listLevel(id) === "calm",
     icon: listIcon(id),
     missing: !listExists(id),
     count,

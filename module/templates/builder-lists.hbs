@@ -21,7 +21,7 @@
       </header>
       {{/if}}
       {{#each lists}}
-      <section class="md-b-list {{#if tense}}is-tense{{/if}}" data-list="{{id}}" aria-label="{{label}}, {{countLabel}}">
+      <section class="md-b-list {{#if tense}}is-tense{{/if}}{{#if calm}}is-calm{{/if}}" data-list="{{id}}" aria-label="{{label}}, {{countLabel}}">
         <header class="md-b-list-head">
           <span class="md-b-list-label">
             <span class="md-b-list-name">{{{icon}}} {{name}}</span>
