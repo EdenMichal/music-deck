@@ -137,7 +137,7 @@ While the Battle deck is in, the Stream Deck's **Music Dial** works it. Turn it 
 
 In a scene's configuration, under **Miscellaneous › Audio › Music Deck sound scene**, pick a sound scene. When you activate that scene for the players, the sound scene fades in as if you'd pressed its Sound Scene key. "None" leaves the sound alone.
 
-Under it is **Time of day follows this map's darkness**. Tick it and the map's darkness sets Music Deck's Time of day. See **Locations, day and night** below.
+Under it is **Time of day follows this map's darkness**. Tick it and the map's darkness sets Music Deck's Time of day. The **Follow map** button beside the Time of day switch ticks the same box for the active map. See **Locations, day and night** below.
 
 ### Players
 
@@ -204,9 +204,9 @@ A place often needs two sound scenes, one for the day and one for the night. Giv
 
 **Setting up Forest.** You make three scenes. Each is an ordinary sound scene with its own layers.
 
-1. **Forest Day.** Press **＋ New scene…** in the Ambient tab and name it "Forest Day". Type "Forest" in **Location**, and choose **Day** in the box beside it. Add the daytime sounds, such as birdsong and wind in the leaves. Press **Save**.
-2. **Forest Night.** Make a second scene and name it "Forest Night". Start typing in **Location** and pick "Forest" from the suggestions, so you type it once. Choose **Night**. Add owls and crickets, and save.
-3. **Forest River.** Some sounds run day and night, such as a river. Put those in a third scene. Give it the location "Forest" and leave the box at **Any time**. This scene never swaps.
+1. **Forest Day.** Press **＋ New scene…** in the Ambient tab and name it "Forest Day". Type "Forest" in **Location**, and choose **Day** under it. Add the daytime sounds, such as birdsong and wind in the leaves. Press **Save**.
+2. **Forest Night.** Make a second scene and name it "Forest Night". Under **Location** the locations you already use show as chips. Press "Forest", so you type it once. Choose **Night**. Add owls and crickets, and save.
+3. **Forest River.** Some sounds run day and night, such as a river. Put those in a third scene. Give it the location "Forest" and leave the time at **Any time**. This scene never swaps.
 
 To play the forest by day, press ▶ on Forest Day, then Shift-click ▶ on Forest River to add it on top. A Scene Combo key that holds both does the same with one press. When night falls, press **Night** on the Time of day switch. Forest Day fades to Forest Night over 2 seconds, and the river runs on without a break.
 
@@ -223,7 +223,7 @@ The third scene is there because a layer belongs to one scene. A river in both F
 - **Two Day scenes in one location.** The editor warns you and saves anyway. The first of the two in the list is the one that swaps in.
 - **Spelling.** Capitals and stray spaces don't matter. "Forest" and "forest" are one place, and each scene shows the name as you typed it.
 - **In the Ambient tab** a scene with a location shows it under its name, after a sun or a moon.
-- **Following a map.** In a map's configuration, under **Miscellaneous › Audio**, tick **Time of day follows this map's darkness**. It is off by default, because a dungeon is dark at noon. While that map is the active one, the time turns to Night when its darkness passes halfway, and back to Day when it drops below. Foundry's own Day and Night lighting buttons do that. The sound takes its usual 2 seconds, at the start of Foundry's longer fade. Ticking the box on a map that is already dark changes nothing by itself. The time follows from the next time the darkness passes halfway, or from the next time you activate the map.
+- **Following a map.** Press **Follow map**, beside the Time of day switch, and the active map's darkness sets the time. The button stays pressed while that map is followed, and its tooltip names the map. Press it again to stop. It is off by default, because a dungeon is dark at noon. The time turns at once to match the map, so a map that is already more than half dark gives you Night. From then on, while that map is the active one, the time turns to Night when its darkness passes halfway, and back to Day when it drops below. Foundry's own Day and Night lighting buttons do that. The sound takes its usual 2 seconds, at the start of Foundry's longer fade. The button ticks **Time of day follows this map's darkness** in the map's configuration, under **Miscellaneous › Audio**. Tick it there for a map that isn't the active one.
 - **Activating a map that follows its darkness** sets the time from that darkness and plays its sound scene for that time. A dark map that names Forest Day plays Forest Night.
 - **Only the active map counts.** Darken a map you are only looking at and the table's sound stays as it is. A map whose darkness is locked doesn't change the time either.
 - **What ignores the time.** Decks A and B, scores, the Battle deck and General layers.

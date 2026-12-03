@@ -21,6 +21,7 @@ import { hearingSummary, playMode, playersHearing } from "../players";
 import { activeScene, activeScenes, groupLayers, scenesOf, tensionOf, timeOf, timePartner } from "../scenes";
 import { LEVELS, LEVEL_NAMES, playsAt, waitLabel, type TensionLevel, type TensionState } from "../tension-level";
 import { TIMES, TIME_NAMES, otherTime, type TimeOfDay } from "../time-of-day";
+import { followsDarkness } from "../day-night";
 import { getSheet } from "../cue-sheets";
 import { pendingCue, playingCueOf } from "../cue-player";
 import { colorOf } from "./editor-model";
@@ -259,6 +260,21 @@ export function timeSwitch(now: TimeOfDay) {
 }
 
 /**
+ * The Follow map button beside the switch: pressed while the active map sets the time of day from its darkness
+ * (day-night.ts). It names the map, since the active map isn't always the one on screen. Off, and saying why, when
+ * no map is active.
+ */
+export function followButton(map: { name?: string } | null | undefined, on: boolean) {
+  if (!map) return { on: false, off: true, tip: "Follow map: no map is active, so there is no darkness to follow" };
+  const rule = "Night when it is more than half dark, Day when it is lighter";
+  return {
+    on, off: false,
+    tip: on ? `Time of day follows the darkness of ${map.name}, the active map. ${rule}. Press to stop following`
+      : `Follow the darkness of ${map.name}, the active map. ${rule}`,
+  };
+}
+
+/**
  * A located scene's label in the Ambient tab: its location, and a sun or a moon with the word for a screen reader.
  * "Any time" has no icon. `partner` is the name of the scene it swaps with, when it has one. Null for a scene with
  * no location. The location and the names are free text: the template must escape them, the tooltip included.
@@ -332,6 +348,7 @@ export function nowContext() {
     link: linkChip(),
     tension: tensionSwitch(tensionOf(ambient)),
     timeOfDay: timeSwitch(timeOf(ambient)),
+    timeFollow: followButton(game.scenes?.active, followsDarkness(game.scenes?.active)),
   };
 }
 

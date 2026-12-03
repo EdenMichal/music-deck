@@ -31,7 +31,7 @@ vi.mock("../src/live-gain", () => ({
   setMix: (change: any) => Object.assign(fake.mix, change),
 }));
 
-import { mapUpdated, rememberSides, setTime, sideFor, timeOfDay } from "../src/day-night";
+import { mapUpdated, rememberSides, setTime, sideFor, timeOfDay, toggleFollow } from "../src/day-night";
 import { toggleAmbient, toggleLayer } from "../src/layers";
 import { recallFor, registerSceneSound } from "../src/scene-sound";
 import {
@@ -797,7 +797,15 @@ describe("the time of day", () => {
 /** A Foundry map as the watcher reads it. `flags` are the module's own: its sound scene, and whether it follows its darkness. */
 let maps = 0;
 function fakeMap(darkness: number, flags: Record<string, unknown> = { followDarkness: true }) {
-  const map = { id: `map${++maps}`, environment: { darknessLevel: darkness }, flags, getFlag: (_scope: string, key: string) => map.flags[key] };
+  const map = {
+    id: `map${++maps}`, environment: { darknessLevel: darkness }, flags,
+    getFlag: (_scope: string, key: string) => map.flags[key],
+    // As Foundry does it: the map is changed, then the watcher hears of the change.
+    setFlag: async (scope: string, key: string, value: unknown) => {
+      map.flags[key] = value;
+      mapUpdated(map, { flags: { [scope]: { [key]: value } } });
+    },
+  };
   return map;
 }
 /** Foundry changes the map, then tells it: the darkness is already the new one when the watcher hears of it. */
@@ -1008,6 +1016,98 @@ describe("the time of day, set by hand or by a map", () => {
       darken(map, 1);
       await settled();
       expect(playingNow()).toEqual(["owls"]);
+    });
+  });
+
+  describe("opting a map in", () => {
+    /** The box is ticked or cleared, in the map's configuration or with the tab's Follow map button. */
+    const tick = (map: ReturnType<typeof fakeMap>, on = true) => map.setFlag("music-deck", "followDarkness", on);
+
+    it("turns to Night at once on an active map that is already dark, with no crossing", async () => {
+      const map = table.active = fakeMap(1, {});
+      rememberSides([map]);
+      await tick(map);
+      await settled();
+      expect(timeOfDay()).toBe("night");
+      expect(playingNow()).toEqual(["owls"]);
+      expect(hooks.callAll.mock.calls).toEqual([[TIME_HOOK, "night", "day"]]);
+    });
+
+    it("turns back to Day on a light map when the table was at Night", async () => {
+      const map = table.active = fakeMap(0.2, {});
+      rememberSides([map]);
+      await setTime("night");
+      await tick(map);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+      expect(playingNow()).toEqual(["birds"]);
+    });
+
+    it("writes nothing when the time already matches the map, so a Night scene started by hand plays on", async () => {
+      const map = table.active = fakeMap(0, {});
+      rememberSides([map]);
+      await recallScene("fn");
+      const update = vi.spyOn(fake.playlist, "update");
+      await tick(map);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(playingNow()).toEqual(["owls"]);
+    });
+
+    it("changes nothing when the box is cleared", async () => {
+      const map = table.active = fakeMap(1);
+      rememberSides([map]);
+      const update = vi.spyOn(fake.playlist, "update");
+      await tick(map, false);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(timeOfDay()).toBe("day");
+    });
+
+    it("changes nothing on a map that isn't the active one, or on another GM's client", async () => {
+      const active = table.active = fakeMap(0, {});
+      const viewed = fakeMap(1, {});
+      rememberSides([active, viewed]);
+      await tick(viewed);
+      table.activeGM = false;
+      active.environment.darknessLevel = 1;
+      rememberSides([active]);
+      await tick(active);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+    });
+
+    it("still follows a crossing that arrives in the same update as the tick", async () => {
+      const map = table.active = fakeMap(0, {});
+      rememberSides([map]);
+      map.flags.followDarkness = true;
+      darken(map, 1, { flags: { "music-deck": { followDarkness: true } } });
+      await settled();
+      expect(timeOfDay()).toBe("night");
+      expect(hooks.callAll).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("the Follow map button", () => {
+    it("ticks the box on the active map, which sets the time, and clears it on the next press", async () => {
+      const map = table.active = fakeMap(1, {});
+      rememberSides([map]);
+      await toggleFollow();
+      await settled();
+      expect(map.flags.followDarkness).toBe(true);
+      expect(timeOfDay()).toBe("night");
+      await toggleFollow();
+      await settled();
+      expect(map.flags.followDarkness).toBe(false);
+      expect(timeOfDay()).toBe("night");
+    });
+
+    it("does nothing with no active map, or on another GM's client", async () => {
+      await toggleFollow();
+      const map = table.active = fakeMap(1, {});
+      table.activeGM = false;
+      await toggleFollow();
+      expect(map.flags.followDarkness).toBeUndefined();
     });
   });
 

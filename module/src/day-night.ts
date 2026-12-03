@@ -71,21 +71,37 @@ export function sideFor(map: any): TimeOfDay {
 }
 
 /**
+ * Turn "Time of day follows this map's darkness" on or off for the active map: the Follow map button beside the tab's
+ * Time of day switch. The watcher below hears the change and sets the time. Active GM only.
+ */
+export async function toggleFollow(): Promise<void> {
+  if (!isActiveGM()) return;
+  const map = game.scenes?.active;
+  if (!map) return;
+  await map.setFlag(MODULE_ID, FOLLOW_FLAG, !followsDarkness(map));
+}
+
+/**
  * The darkness watcher: a map was updated, with `changed` as Foundry gives it to Scene#_onUpdate on every client.
  * When the darkness crosses the line, the side is noted, and the time of day follows if this is the active map, it
  * has opted in and this is the active GM's client. An update that carries the active flag is an activation, which
  * the map's sound scene handles once (scene-sound.ts). While a map's darkness is locked Foundry drops the darkness
  * from the update, so nothing arrives here.
+ *
+ * Opting in counts too: when the box is ticked on the active map, the time turns to the side the map is on now, if
+ * it isn't there already. A map that is already dark doesn't have to cross the line first.
  */
 export function mapUpdated(map: any, changed: any): void {
   // A copy of a map in a compendium can carry the same id as the map in the world. It is never the table's map.
   if (map?.pack) return;
   const darkness = changed?.environment?.darknessLevel;
-  if (typeof darkness !== "number") return;
-  const to = crossed(sideFor(map), darkness);
-  if (!to) return;
-  sides.set(map.id, to);
+  const to = typeof darkness === "number" ? crossed(sideFor(map), darkness) : null;
+  if (to) sides.set(map.id, to);
+  const ticked = !to && changed?.flags?.[MODULE_ID]?.[FOLLOW_FLAG] === true;
+  if (!to && !ticked) return;
   if ("active" in changed) return;
   if (!isActiveGM() || game.scenes?.active?.id !== map.id || !followsDarkness(map)) return;
-  changeTime(() => to).catch(e => console.error("Music Deck | couldn't follow the map's darkness", e));
+  const time = to ?? sideFor(map);
+  if (ticked && time === timeOf()) return;
+  changeTime(() => time).catch(e => console.error("Music Deck | couldn't follow the map's darkness", e));
 }

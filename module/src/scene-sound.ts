@@ -30,7 +30,7 @@ function addField(app: any, html: HTMLElement): void {
   <div class="form-group md-scene-follow">
     <label for="${followId}">Time of day follows this map's darkness</label>
     <div class="form-fields"><input type="checkbox" id="${followId}" name="flags.${MODULE_ID}.${FOLLOW_FLAG}" ${followsDarkness(app.document) ? "checked" : ""}></div>
-    <p class="hint">While this is the active scene, Music Deck's Time of day turns to Night when its darkness passes halfway, and back to Day when it drops below. Activating it plays the Day or Night sound scene to match. Leave it off for a place that is dark at noon, such as a dungeon.</p>
+    <p class="hint">While this is the active scene, Music Deck's Time of day turns to Night when its darkness passes halfway, and back to Day when it drops below. Activating it plays the Day or Night sound scene to match. Leave it off for a place that is dark at noon, such as a dungeon. The Follow map button beside Music Deck's Time of day switch ticks this box for the active scene.</p>
   </div>`);
 }
 

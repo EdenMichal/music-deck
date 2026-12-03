@@ -62,6 +62,8 @@
     <span class="md-tension-label" aria-hidden="true">Time of day</span>
     {{#each timeOfDay}}<button type="button" class="md-tension-btn md-time-btn {{#if on}}on{{/if}}" data-action="mdTime" data-time="{{id}}"
       aria-pressed="{{#if on}}true{{else}}false{{/if}}" data-tooltip="{{tip}}"><i class="fa-solid {{icon}}" aria-hidden="true"></i><span>{{name}}</span></button>{{/each}}
+    <button type="button" class="md-tension-btn md-time-btn md-time-follow {{#if timeFollow.on}}on{{/if}}" data-action="mdFollowMap"
+      aria-pressed="{{#if timeFollow.on}}true{{else}}false{{/if}}"{{#if timeFollow.off}} aria-disabled="true"{{/if}} data-tooltip-text="{{timeFollow.tip}}"><i class="fa-solid fa-map" aria-hidden="true"></i><span>Follow map</span></button>
   </div>
 
   <section class="md-fold-sec {{#if fold.volumes}}is-folded{{/if}}" data-fold-sec="volumes">

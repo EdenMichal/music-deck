@@ -19,7 +19,7 @@ vi.mock("../src/general", async original => ({
   generalSourceName: () => "",
 }));
 
-import { ambientContext, placeTag, timeSwitch, waitTag } from "../src/ui/view-model";
+import { ambientContext, followButton, placeTag, timeSwitch, waitTag } from "../src/ui/view-model";
 
 function ambientPlaylist(scenes: unknown[], layerIds: string[], playing: string[] = []) {
   const sounds = layerIds.map(id => ({ id, name: id, playing: playing.includes(id), volume: 0.5, getFlag: () => undefined }));
@@ -141,6 +141,30 @@ describe("the Time of day switch", () => {
     expect(template.indexOf("md-fold-sec")).toBeGreaterThan(time);
     expect(template).toContain('data-action="mdTime" data-time="{{id}}"');
     expect(template).toMatch(/\{\{#each timeOfDay\}\}<button type="button" class="md-tension-btn md-time-btn/);
+  });
+
+  it("has a Follow map button beside it, pressed while the active map sets the time", () => {
+    const off = followButton({ name: "Glade" }, false);
+    expect([off.on, off.off]).toEqual([false, false]);
+    expect(off.tip).toBe("Follow the darkness of Glade, the active map. Night when it is more than half dark, Day when it is lighter");
+    const on = followButton({ name: "Glade" }, true);
+    expect([on.on, on.off]).toEqual([true, false]);
+    expect(on.tip).toBe("Time of day follows the darkness of Glade, the active map. Night when it is more than half dark, Day when it is lighter. Press to stop following");
+  });
+
+  it("turns the Follow map button off, and says why, when no map is active", () => {
+    expect(followButton(null, true)).toEqual({ on: false, off: true, tip: "Follow map: no map is active, so there is no darkness to follow" });
+  });
+
+  it("draws the Follow map button in the switch's row, with its own action", () => {
+    const template = readFileSync(new URL("../templates/now.hbs", import.meta.url), "utf8");
+    const row = template.slice(template.indexOf('aria-label="Time of day"'), template.indexOf("md-fold-sec"));
+    expect(row).toContain('data-action="mdFollowMap"');
+    expect(row).toContain('aria-pressed="{{#if timeFollow.on}}true{{else}}false{{/if}}"');
+    expect(row).toContain('{{#if timeFollow.off}} aria-disabled="true"{{/if}}');
+    // The tip names the map, which the GM typed: plain text, never markup.
+    expect(row).toContain('data-tooltip-text="{{timeFollow.tip}}"');
+    expect(row).toContain("<span>Follow map</span>");
   });
 
   it("has no label for a scene with no location", () => {
