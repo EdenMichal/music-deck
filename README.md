@@ -71,6 +71,7 @@ From then on, the GM's Foundry window links to the deck by itself whenever both 
 - **Battle music.** Right-click a folder or playlist and choose **Use for battle music**. It gets a ⚔.
 - **Random SFX pad.** Hover a folder or playlist and press **＋SFX 🎲**. You get one pad named after the folder. Each press plays a different sound from it, never the same one twice in a row, and sounds you add to the folder later are included.
 - Undo takes back an add to a deck queue, as it does in the Builder.
+- The tab's Library only reads. To rename, move or delete playlists, folders and tracks, use the Library in the Builder.
 
 ### Builder
 
@@ -84,6 +85,21 @@ The Playlists tab is where you run the game. The **Builder** is where you prepar
 - **Undo.** Adds, moves, copies, removes, clears, score loads and updates from a deck go into the same history as the tab's, with the same Undo strip. ⌘Z (Ctrl+Z) works in the drawer too.
 - **Undo never cuts the music.** If undo or redo would take off a track that's playing, it tells you which deck and waits until you stop it. The step stays where it was. Each browser keeps its own history. If a score's list was changed from another browser after your edit to it, undoing yours would wipe out that change, so Music Deck drops your step and says so.
 - **Only the active GM edits the music lists**: the deck queues, the Battle deck, the Combat playlist and the scores. That covers adds, ＋⚔, moves, reorders, removes and clears, in the tab and in the Builder. Another GM gets a message saying so.
+
+**Organising the Library.** On the Playlists source, hover a folder, a playlist or a track in the Builder's Library and press **⋯**.
+
+- **Rename** turns the row into a field. Type the name and press Enter, or Esc to keep the old one. Renaming a track changes its name in Foundry, not the file's name on disk.
+- **Move to…** lists where it can go. A track goes to another playlist of yours. A playlist or a folder goes into a folder, or back to the top level. Foundry allows folders four levels deep, so a place that would go deeper isn't listed.
+- **Delete** takes a track out of its playlist at once, and the file stays on disk. A playlist or a folder asks first and says how much goes with it. Deleting a folder deletes every folder and playlist inside it. The question also tells you if your battle music, General or a random pad uses it.
+- **New folder** and **New playlist**, beside the source line, make one in the folder you're in and open its name to type.
+- These are real Foundry changes, so Foundry's own Playlists sidebar shows them, and each one is a step in the Builder's undo. Undo holds 25 steps and is cleared when Foundry reloads. A delete can be taken back only until then.
+- **A playing track** can be renamed, but not moved or deleted. Stop it first. The same goes for a playlist or a folder with a track playing in it.
+- **Music Deck's own playlists stay as they are.** The deck, Ambient and SFX playlists aren't in the Library. The Combat playlist can be moved, but it keeps its name and can't be deleted. A folder that holds any of them can't be deleted from here. Move them out in Foundry's sidebar first.
+- **Renaming Ambience.** If General follows your Ambience playlist or folder by its name, it keeps following it under the new name. Moving or deleting tracks in what General follows changes its layers, and a layer that's playing stays until you stop it.
+- **Names already copied don't follow a rename.** A track's name on a deck queue, in a score or on a random pad was copied when you added it, so those keep the old name.
+- **A moved track gets a new Foundry link**, so a journal link to it stops working. A rename keeps the link. So does a delete that you undo.
+- **Files are read-only here.** Foundry can't rename, move or delete files on disk. On a Files folder, **⋯** has **Make a playlist from this folder**. It builds a Foundry playlist from every file in that folder and lands at the top level of Playlists, where you can rename it and move it like any other.
+- Dragging rows inside the Library and reordering a playlist's tracks aren't in yet.
 
 **Scores in the Builder.** The **Scores** list under the Library shows each score with its counts, and **on A** or **on B** where it's loaded.
 

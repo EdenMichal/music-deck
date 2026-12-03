@@ -700,6 +700,21 @@
 #music-deck-builder .md-lib[draggable=true], #music-deck-builder .md-lib-folder[draggable=true] { cursor: grab; }
 #music-deck-builder .md-lib .md-chip, #music-deck-builder .md-lib-folder .md-chip { display: inline-flex; align-items: center; gap: 4px; }
 
+/* Organising the Library: a ⋯ menu on each row of Foundry's playlists, a name typed in place, and New folder and New
+   playlist beside the source line. The row's buttons stay up while its menu is open. */
+#music-deck-builder .md-lib-more { width: 24px; height: 24px; }
+#music-deck-builder .md-lib-add:has([aria-expanded=true]) { opacity: 1; pointer-events: auto; }
+#music-deck-builder .md-lib-folder.md-lib-renaming { display: flex; align-items: center; gap: 8px; min-height: 38px; }
+#music-deck-builder .md-lib-renaming > i { flex: none; width: 16px; text-align: center; color: var(--md-text-2); }
+#music-deck-builder .md-lib.md-lib-renaming > i { width: auto; }
+#music-deck-builder .md-b-lib-name { flex: 1 1 auto; width: 100%; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid var(--md-accent-line); border-radius: 5px; background: var(--md-panel); color: var(--md-text); font: inherit; font-size: var(--md-fs-body); }
+#music-deck-builder .md-lib-meta { flex-wrap: wrap; }
+#music-deck-builder .md-b-lib-new { display: inline-flex; gap: 12px; margin-left: auto; }
+#music-deck-builder .md-b-lib-new .md-link i { margin-right: 3px; }
+#music-deck-builder .md-b-lib-note { margin: 2px 0 0; font-size: var(--md-fs-meta); line-height: 1.4; color: var(--md-muted); }
+#music-deck-builder .md-b-lib-list:focus { outline: none; }
+#music-deck-builder .md-b-lib-list:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: -2px; }
+
 /* The Scores, under the Library: a source like it, dragged onto a deck. At most about a third of the height; the
    list scrolls. */
 #music-deck-builder .md-b-scores { display: flex; flex-direction: column; max-height: 34vh; padding: 8px 6px 6px 10px; }

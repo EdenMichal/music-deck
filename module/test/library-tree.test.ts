@@ -28,6 +28,17 @@ describe("playlistsTree", () => {
       { id: "p2", name: "Loose", folder: null, sort: 0, sounds: [{ name: "Wind", path: "c.ogg", sort: 0 }] },
     ],
   );
+  it("a playlist's track carries its sound's id, its playlist's and whether it plays; a bare one doesn't", () => {
+    const tree = playlistsTree([], [{ id: "p9", name: "Inn", folder: null, sort: 0, sounds: [
+      { id: "s1", name: "Lute", path: "a.ogg", sort: 0, playing: true }, { id: "s2", name: "Fire", path: "b.ogg", sort: 1 }, { name: "Old", path: "c.ogg", sort: 2 },
+    ] }]);
+    expect(tracksUnder(tree)).toEqual([
+      { kind: "track", name: "Lute", path: "a.ogg", where: "Inn", id: "s1", playlist: "p9", playing: true },
+      { kind: "track", name: "Fire", path: "b.ogg", where: "Inn", id: "s2", playlist: "p9" },
+      { kind: "track", name: "Old", path: "c.ogg", where: "Inn" },
+    ]);
+  });
+
   it("mirrors folders, then playlists, then their tracks in sort order", () => {
     expect(root.children.map(c => `${c.kind}:${c.name}`)).toEqual(["folder:Campaign", "playlist:Loose"]);
     const cozy = findNode(root, "playlist:p1")!;

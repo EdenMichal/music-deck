@@ -2,13 +2,14 @@
  * The Library's folder tree (Phase 5). Two sources become one shape: Foundry's Playlists sidebar
  * (folders → playlists → tracks) and the Data/music/ files. Pure, so it can be unit-tested.
  */
-export interface LibTrack { kind: "track"; name: string; path: string; where: string }
+/** A track. One from a Foundry playlist also carries its sound's id, its playlist's id, and whether it's playing. */
+export interface LibTrack { kind: "track"; name: string; path: string; where: string; id?: string; playlist?: string; playing?: boolean }
 export interface LibFolder { kind: "folder" | "playlist"; id: string; name: string; count: number; children: LibNode[] }
 export type LibNode = LibFolder | LibTrack;
 export type LibSource = "playlists" | "files";
 
 export interface FolderInput { id: string; name: string; folder: string | null; sort: number }
-export interface PlaylistInput { id: string; name: string; folder: string | null; sort: number; sounds: { name: string; path: string; sort: number }[] }
+export interface PlaylistInput { id: string; name: string; folder: string | null; sort: number; sounds: { name: string; path: string; sort: number; id?: string; playing?: boolean }[] }
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 const bySort = (a: { sort: number; name: string }, b: { sort: number; name: string }) => a.sort - b.sort || byName(a, b);
@@ -49,7 +50,10 @@ export function playlistsTree(folders: readonly FolderInput[], playlists: readon
   for (const f of [...folders].sort(bySort)) parentOf(f.folder).children.push(nodes.get(f.id)!);
   for (const p of [...playlists].sort(bySort)) {
     const node = folder("playlist", `playlist:${p.id}`, p.name);
-    node.children = [...p.sounds].sort(bySort).map(s => ({ kind: "track", name: s.name, path: s.path, where: p.name }));
+    node.children = [...p.sounds].sort(bySort).map(s => ({
+      kind: "track", name: s.name, path: s.path, where: p.name,
+      ...(s.id ? { id: s.id, playlist: p.id } : {}), ...(s.playing ? { playing: true } : {}),
+    }));
     parentOf(p.folder).children.push(node);
   }
   return finish(top);

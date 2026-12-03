@@ -10,6 +10,11 @@
   <div class="md-lib-meta">
     {{#if files}}<span>Data/music/ · {{#if scanning}}scanning…{{else}}scanned {{scanned}}{{/if}}</span>
     <button type="button" class="md-link" data-action="mdbRescan"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Rescan</button>
-    {{else}}<span>From Foundry's Playlists.</span>{{/if}}
+    {{else}}<span>From Foundry's Playlists.</span>
+    {{#if canCreate}}<span class="md-b-lib-new">
+      <button type="button" class="md-link" data-action="mdbNewFolder" data-tooltip="A new folder here, in {{here}}"><i class="fa-solid fa-folder-plus" aria-hidden="true"></i> New folder</button>
+      <button type="button" class="md-link" data-action="mdbNewPlaylist" data-tooltip="A new playlist here, in {{here}}"><i class="fa-solid fa-plus" aria-hidden="true"></i> New playlist</button>
+    </span>{{/if}}{{/if}}
   </div>
+  {{#if files}}<p class="md-b-lib-note">Files are read-only here. Foundry can't rename, move or delete files on disk.</p>{{/if}}
 </section>
