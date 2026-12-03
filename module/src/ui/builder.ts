@@ -24,11 +24,14 @@ import { battleIsDefault, heldOn, inBattle } from "../combat";
 import type { DeckId } from "../crossfader";
 import { HISTORY_HOOK, StepRefused } from "../history";
 import { LIBRARY_HOOK, libraryScannedAt, scanLibrary, togglePreview } from "../library";
-import { defaultSource, tracksFor } from "../library-sources";
+import { readWorld } from "../library-edit";
+import { LIB_GONE, moveTargets, nameOf, rowKey, targetOfNode, type LibTarget } from "../library-plan";
+import { defaultSource, nodeFor, tracksFor } from "../library-sources";
 import type { LibSource } from "../library-tree";
 import { MODULE_ID, channelOf } from "../live-gain";
 import { SCORES_HOOK, loadedScore, scoresOf } from "../score-deck";
 import { TENSION_HOOK } from "../tension";
+import { deleteFromLibrary, moveInLibrary, newInLibrary, playlistFromFolder, renameInLibrary } from "./library-actions";
 import { applyPlan, loadScoreOnto, menuLabel, removeFromList } from "./list-actions";
 import { BUILDER_ICON, newScore, rename, saveDeckDialog, scoreActions } from "./score-actions";
 import { mayTakeFocus } from "./focus";
@@ -108,6 +111,16 @@ type Handler = (this: any, event: Event, target: HTMLElement) => unknown;
 const act = (fn: (app: Builder, target: HTMLElement, event: Event) => unknown): Handler =>
   function (this: any, event, target) { guard(fn(this, target, event)); };
 const isName = (t: EventTarget | null): t is HTMLInputElement => (t as HTMLElement | null)?.getAttribute?.("name") === "mdb-score-name";
+/** The field a Library row's name is typed in, while it's being renamed. */
+const isLibName = (t: EventTarget | null): t is HTMLInputElement => (t as HTMLElement | null)?.getAttribute?.("name") === "mdb-lib-name";
+/** A Library row of Foundry's playlists: a folder's or playlist's, or a track's. */
+const libRow = (t: LibTarget): string => (t.type === "track"
+  ? `.md-lib[data-lib-sound="${t.id}"][data-lib-playlist="${t.playlist}"]`
+  : `.md-lib-folder[data-node="${t.type}:${t.id}"]`);
+const LIB_MENU = "[data-action=mdbLibMenu]";
+/** Where focus goes when the row it was on has left the Library's list (moved, deleted). */
+const LIB_LIST = ".md-b-lib-list";
+const menuIcon = (name: string): string => `<i class="fa-solid ${name}" aria-hidden="true"></i>`;
 const listOf = (t: HTMLElement): ListId | null => {
   const id = t.closest<HTMLElement>("[data-list]")?.dataset.list;
   return isListId(id) ? id : null;
@@ -146,6 +159,9 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       mdbCues: act((app, t) => { const path = t.closest<HTMLElement>("[data-path]")!.dataset.path!; app.ui.openCues = app.ui.openCues === path ? undefined : path; app.render({ parts: ["libraryList"] }); }),
       mdbRescan: act(async app => { await scanLibrary(); app.render({ parts: ["library", "libraryList"] }); }),
       mdbAddMenu: act((app, t) => app.addMenu(t)),
+      mdbLibMenu: act((app, t) => app.libMenu(t)),
+      mdbNewFolder: act(app => app.newIn("folder")),
+      mdbNewPlaylist: act(app => app.newIn("playlist")),
       mdbUp: act((app, t) => app.step(t, -1)),
       mdbDown: act((app, t) => app.step(t, 1)),
       mdbRowMenu: act((app, t) => app.rowMenu(t)),
@@ -192,6 +208,9 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   #focusList: ListId | null = null;
   /** After a render: put focus here, if focus was lost (a closed Score's row, New score). */
   #focusSel: string | null = null;
+  /** The Library row whose name is being typed, and whether its field still waits for focus (after the list renders). */
+  #renaming: LibTarget | null = null;
+  #focusName = false;
   /** After a keyboard move in a Score's list (its rows go by their place): the row and button to focus. */
   #moved: { list: ListId; index: number; action: string } | null = null;
   #scroll = new Map<string, number>();
@@ -334,12 +353,14 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
 
   /**
    * Hold renders while a drag is on, so the row being dragged isn't replaced under it; they follow the drop. While
-   * the open Score's name is being typed, the lists (which hold it) wait too, until the field is left.
+   * the open Score's name is being typed, the lists (which hold it) wait too, until the field is left; and so does
+   * the Library's list while one of its rows is being renamed.
    */
   render(options: any = {}, _options?: any) {
-    if (this.rendered && (this.#drag || this.typingName())) {
+    const score = this.typingName(), row = this.typingLibName();
+    if (this.rendered && (this.#drag || score || row)) {
       const parts: string[] = options?.parts ?? CONTENT_PARTS;
-      const held = this.#drag ? parts : parts.filter(p => p === "lists");
+      const held = this.#drag ? parts : parts.filter(p => (score && p === "lists") || (row && p === "libraryList"));
       for (const p of held) this.#pending.add(p);
       const rest = parts.filter(p => !held.includes(p));
       if (!rest.length) return this;
@@ -353,6 +374,11 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     return isName(document.activeElement) && !!(this.element as HTMLElement | undefined)?.contains(document.activeElement);
   }
 
+  /** True while a Library row's name is being typed. */
+  typingLibName(): boolean {
+    return !!this.#renaming && isLibName(document.activeElement) && !!(this.element as HTMLElement | undefined)?.contains(document.activeElement);
+  }
+
   /* -------------------------------------------- */
   /*  Rendering                                   */
   /* -------------------------------------------- */
@@ -360,8 +386,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   async _preparePartContext(partId: string, context: any, options: any) {
     context = await super._preparePartContext(partId, context, options);
     switch (partId) {
-      case "library": return Object.assign(context, libraryContext(this.ui));
-      case "libraryList": return Object.assign(context, libraryListContext(this.ui));
+      case "library": this.libraryAt(); return Object.assign(context, libraryContext(this.ui));
+      case "libraryList": this.libraryAt(); return Object.assign(context, libraryListContext(this.ui));
       case "scores": return Object.assign(context, { scores: scoresContext(this.state.score) });
       case "lists": return Object.assign(context, { groups: listsContext(), scoreOpen: !!openScore() });
       // While the Builder is open its strip reads each step out, and the tab's doesn't.
@@ -389,6 +415,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.bindResize(el);
     this.bindSearch(el);
     this.bindScoreName(el);
+    this.bindLibName(el);
   }
 
   async _preRender(context: any, options: any) {
@@ -416,14 +443,27 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     }
     loadVisibleDurations(el);
     this.applyWidth();
-    this.restoreFocus(el);
+    this.restoreFocus(el, options?.parts ?? CONTENT_PARTS);
   }
 
   /** Give focus back to the control that had it before the render, or, after a row went, to its neighbour. */
-  restoreFocus(el: HTMLElement): void {
+  restoreFocus(el: HTMLElement, parts: string[] = CONTENT_PARTS): void {
     const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
     const want = this.#focus;
     this.#focus = null;
+    // A Library row to rename: its field, with the name selected to type over.
+    if (this.#focusName && parts.includes("libraryList")) {
+      this.#focusName = false;
+      const input = el.querySelector<HTMLInputElement>("input[name=mdb-lib-name]");
+      if (input) {
+        input.focus();
+        input.select();
+        return;
+      }
+      // Its row isn't on screen (it's past the rows shown), so there's nothing to type in.
+      this.#renaming = null;
+      this.ui.renaming = undefined;
+    }
     if (this.#focusScore && this.focusOpenScore(el, this.#focusScore)) {
       this.#focusScore = null;
       return;
@@ -475,6 +515,127 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.ui.at = id;
     this.ui.query = "";
     return this.render({ parts: ["library", "libraryList"] });
+  }
+
+  /**
+   * Where the Library is, of Foundry's playlists. If that folder or playlist has gone (deleted here, by an undo or
+   * in Foundry's sidebar), the Library is back at the top.
+   */
+  libraryAt(): string {
+    if (this.ui.at && this.ui.source === "playlists" && !nodeFor(this.ui.at)) this.ui.at = "";
+    return this.ui.at;
+  }
+
+  /* -------------------------------------------- */
+  /*  Organising the Library                      */
+  /* -------------------------------------------- */
+
+  /** The Library row a control is on, as something to organise: a folder, a playlist, or a playlist's track. */
+  libTargetOf(el: HTMLElement): LibTarget | null {
+    const track = el.closest<HTMLElement>("[data-lib-sound]");
+    if (track) return { type: "track", playlist: track.dataset.libPlaylist!, id: track.dataset.libSound! };
+    return targetOfNode(el.closest<HTMLElement>("[data-node]")?.dataset.node ?? "");
+  }
+
+  /**
+   * A Library row's ⋯ menu. One of Foundry's playlists, folders or tracks: Rename, Move to and Delete (the Combat
+   * playlist keeps its name and stays). A Files folder: make a playlist from it, as files can't be organised here.
+   */
+  libMenu(anchor: HTMLElement): void {
+    const node = anchor.closest<HTMLElement>("[data-node]")?.dataset.node ?? "";
+    if (node.startsWith("files:")) {
+      return this.openMenu(anchor, [{ label: "Make a playlist from this folder", icon: menuIcon("fa-list"), run: () => playlistFromFolder(node) }]);
+    }
+    const target = this.libTargetOf(anchor);
+    if (!target) return;
+    const fixed = target.type === "playlist" && !!readWorld().playlists.find(p => p.id === target.id)?.combat;
+    this.openMenu(anchor, [
+      ...(fixed ? [] : [{ label: "Rename", icon: menuIcon("fa-pen"), run: () => this.startRename(target) }]),
+      { label: "Move to…", icon: menuIcon("fa-right-to-bracket"), run: () => this.moveMenu(target) },
+      ...(fixed ? [] : [{ label: "Delete", icon: menuIcon("fa-trash"), run: () => this.deleteAt(target) }]),
+    ]);
+  }
+
+  /** Where a row can go: a track to another playlist; a playlist or folder into a folder, or back to the top. */
+  moveMenu(target: LibTarget): void {
+    const anchor = (this.element as HTMLElement).querySelector<HTMLElement>(`${libRow(target)} ${LIB_MENU}`);
+    const world = readWorld();
+    const name = nameOf(world, target);
+    if (!anchor || name === undefined) return void ui.notifications.warn(LIB_GONE);
+    const places = moveTargets(world, target);
+    if (!places.length) {
+      return void ui.notifications.warn(target.type === "track"
+        ? "Music Deck: there's no other playlist to move it to. Make one with New playlist."
+        : "Music Deck: there's no folder to move it into. Make one with New folder.");
+    }
+    const glyph = menuIcon(target.type === "track" ? "fa-music" : "fa-folder");
+    this.openMenu(anchor, [
+      { label: `Move “${name}” to` },
+      ...places.map(place => ({ label: place.label, icon: place.id === null ? menuIcon("fa-arrow-turn-up") : glyph, run: () => this.moveTo(target, place.id) })),
+    ]);
+  }
+
+  /** Move a row. It leaves the list you're looking at, so focus goes to the list. */
+  async moveTo(target: LibTarget, dest: string | null): Promise<void> {
+    if (await moveInLibrary(target, dest)) this.#focusSel = LIB_LIST;
+  }
+
+  async deleteAt(target: LibTarget): Promise<void> {
+    if (await deleteFromLibrary(target)) this.#focusSel = LIB_LIST;
+  }
+
+  /** New folder or New playlist: made in the folder you're in, and opened straight into its name. */
+  async newIn(what: "folder" | "playlist"): Promise<void> {
+    if (this.ui.source !== "playlists") return;
+    const at = targetOfNode(this.libraryAt());
+    if (at?.type === "playlist") return;
+    const made = await newInLibrary(what, at?.id ?? null);
+    if (!made) return;
+    // A search would hide it.
+    this.ui.query = "";
+    this.startRename(made, ["library", "libraryList"]);
+  }
+
+  /** Turn a Library row into a field to type its name in. */
+  startRename(target: LibTarget, parts: string[] = ["libraryList"]): void {
+    this.#renaming = target;
+    this.ui.renaming = rowKey(target);
+    this.#focusName = true;
+    this.render({ parts });
+  }
+
+  /**
+   * The name is typed: save it (Enter, or leaving the field) or leave the old one (Escape), and the row is a row
+   * again. If the field still had focus, it goes to the row's ⋯ button.
+   */
+  endRename(input: HTMLInputElement, save: boolean): void {
+    const target = this.#renaming;
+    if (!target) return;
+    this.#renaming = null;
+    this.ui.renaming = undefined;
+    this.#focusSel = `${libRow(target)} ${LIB_MENU}`;
+    const done = () => {
+      this.#pending.delete("libraryList");
+      this.render({ parts: ["libraryList"] });
+    };
+    if (save && input.value !== input.dataset.saved) guard(renameInLibrary(target, input.value).finally(done));
+    else done();
+  }
+
+  /**
+   * A Library row's name is typed in place: Enter or leaving the field saves it, Escape keeps the old one. Both keys
+   * stop here (in the capture phase), so Escape doesn't close the drawer.
+   */
+  bindLibName(el: HTMLElement): void {
+    el.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (!isLibName(e.target) || (e.key !== "Enter" && e.key !== "Escape")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.endRename(e.target, e.key === "Enter");
+    }, true);
+    el.addEventListener("focusout", (e: FocusEvent) => {
+      if (isLibName(e.target)) this.endRename(e.target, true);
+    });
   }
 
   /* -------------------------------------------- */

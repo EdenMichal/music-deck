@@ -57,7 +57,15 @@ export const libPlaying = (name: string): string => `Music Deck: “${name}” i
 export const libPlayingIn = (name: string): string => `Music Deck: a track in “${name}” is playing. Stop it first.`;
 
 export const nodeOf = (target: LibTarget): string => (target.type === "track" ? `playlist:${target.playlist}` : `${target.type}:${target.id}`);
-const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+/** The folder or playlist a Library node id names; null for the top, a Files folder or anything else. */
+export function targetOfNode(node: string): LibTarget | null {
+  const at = node.indexOf(":");
+  const type = node.slice(0, at), id = node.slice(at + 1);
+  return (type === "folder" || type === "playlist") && id ? { type, id } : null;
+}
+/** One row of the Library, for which row is being renamed: a node's id, or a track's playlist and id. */
+export const rowKey = (target: LibTarget): string => (target.type === "track" ? `track:${target.playlist}:${target.id}` : nodeOf(target));
+export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 const dirOf = (world: LibWorld, id: string | null) => (id ? world.folders.find(f => f.id === id) : undefined);
 const listOf = (world: LibWorld, id: string) => world.playlists.find(p => p.id === id);

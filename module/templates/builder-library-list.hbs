@@ -1,5 +1,12 @@
-<ol class="md-lib-list md-b-lib-list" data-scroll="library" aria-label="Library tracks">
+<ol class="md-lib-list md-b-lib-list" data-scroll="library" aria-label="Library tracks" tabindex="-1">
   {{#each folders}}
+  {{#if renaming}}
+  <li class="md-lib-folder md-lib-renaming" data-node="{{id}}">
+    <i class="fa-solid {{#if playlist}}fa-music{{else}}fa-folder{{/if}}" aria-hidden="true"></i>
+    <input type="text" name="mdb-lib-name" class="md-b-lib-name" value="{{name}}" data-saved="{{name}}" autocomplete="off" spellcheck="false"
+      aria-label="Name of the {{#if playlist}}playlist{{else}}folder{{/if}} {{name}}">
+  </li>
+  {{else}}
   <li class="md-lib-folder" data-node="{{id}}" draggable="true">
     <button type="button" class="md-lib-open" data-action="mdbOpen" data-tooltip="Open">
       <i class="fa-solid {{#if playlist}}fa-music{{else}}fa-folder{{/if}}" aria-hidden="true"></i>
@@ -9,11 +16,20 @@
     <span class="md-lib-add">
       <button type="button" class="md-chip" data-action="mdbAddMenu" aria-haspopup="menu" aria-expanded="false"
         aria-label="Add all {{count}} tracks of {{name}} to a list" data-tooltip="Add all {{count}} to a list"><i class="fa-solid fa-plus" aria-hidden="true"></i> All</button>
+      <button type="button" class="md-icon md-lib-more" data-action="mdbLibMenu" aria-haspopup="menu" aria-expanded="false"
+        aria-label="{{#if files}}More for the folder {{name}}{{else}}Rename, move or delete {{name}}{{/if}}" data-tooltip="{{#if files}}More{{else}}Rename, move or delete{{/if}}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
     </span>
   </li>
+  {{/if}}
   {{/each}}
   {{#each rows}}
-  <li class="md-lib" data-path="{{path}}" data-name="{{name}}" draggable="true">
+  {{#if renaming}}
+  <li class="md-lib md-lib-renaming" data-lib-sound="{{soundId}}" data-lib-playlist="{{playlistId}}">
+    <i class="fa-solid fa-music" aria-hidden="true"></i>
+    <input type="text" name="mdb-lib-name" class="md-b-lib-name" value="{{name}}" data-saved="{{name}}" autocomplete="off" spellcheck="false" aria-label="Name of the track {{name}}">
+  </li>
+  {{else}}
+  <li class="md-lib" data-path="{{path}}" data-name="{{name}}"{{#if soundId}} data-lib-sound="{{soundId}}" data-lib-playlist="{{playlistId}}"{{/if}} draggable="true">
     <button type="button" class="md-icon md-ear {{#if previewing}}on{{/if}}" data-action="mdbPreview"
       data-tooltip="{{#if previewing}}Stop preview{{else}}Preview (only you hear it){{/if}}"
       aria-label="{{#if previewing}}Stop preview of {{name}}{{else}}Preview {{name}} (only you hear it){{/if}}" aria-pressed="{{#if previewing}}true{{else}}false{{/if}}">
@@ -27,8 +43,11 @@
     <span class="md-lib-add">
       <button type="button" class="md-chip" data-action="mdbAddMenu" aria-haspopup="menu" aria-expanded="false"
         aria-label="Add {{name}} to a list" data-tooltip="Add to a list"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add</button>
+      {{#if soundId}}<button type="button" class="md-icon md-lib-more" data-action="mdbLibMenu" aria-haspopup="menu" aria-expanded="false"
+        aria-label="Rename, move or delete {{name}}" data-tooltip="Rename, move or delete"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>{{/if}}
     </span>
   </li>
+  {{/if}}
   {{#each cueRows}}
   <li class="md-lib md-lib-cue" data-path="{{../path}}" data-name="{{../name}}" data-cue="{{id}}" draggable="true">
     <span class="md-cue-n" style="--cue: {{color}}" aria-hidden="true">{{n}}</span>
@@ -41,6 +60,8 @@
   {{/each}}
   {{/each}}
   {{#if more}}<li class="md-empty">{{more}} more. Narrow your search.</li>{{/if}}
-  {{#if empty}}<li class="md-empty">{{#if scanning}}Looking for music in <code>Data/music/</code>…{{else if emptyFiles}}No music yet. Put audio files in <code>Data/music/</code>, then press Rescan.{{else}}No playlists of your own yet. Switch to Files.{{/if}}</li>{{/if}}
+  {{#if empty}}<li class="md-empty">{{#if scanning}}Looking for music in <code>Data/music/</code>…{{else if emptyFiles}}No music yet. Put audio files in <code>Data/music/</code>, then press Rescan.{{else}}No playlists of your own yet. Make one with New playlist, or switch to Files.{{/if}}</li>{{/if}}
+  {{#if emptyPlaylist}}<li class="md-empty">No tracks in this playlist yet. Move tracks here from another playlist: its ⋯ menu, Move to.</li>{{/if}}
+  {{#if emptyFolder}}<li class="md-empty">This folder is empty.</li>{{/if}}
   {{#if noMatch}}<li class="md-empty">No tracks match.</li>{{/if}}
 </ol>

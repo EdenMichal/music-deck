@@ -98,6 +98,9 @@ export function ambientPlaying(): boolean {
 /** The Library folder or playlist a random pad draws from ("" for an ordinary pad). */
 export const randomSource = (sound: any): string => sound?.getFlag(MODULE_ID, "random") ?? "";
 
+/** The node each random SFX pad draws from, for what a Library delete would leave with nothing to play. */
+export const randomPadSources = (): string[] => queueOf(playlistFor("sfx")).map(randomSource).filter(Boolean);
+
 /** Every file the random SFX pads can pick, so they're measured before they're first pressed. */
 export function randomPadPaths(): string[] {
   return queueOf(playlistFor("sfx")).flatMap((s: any) => {

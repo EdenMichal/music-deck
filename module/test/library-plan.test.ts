@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FOLDER_MAX_DEPTH, LIB_COMBAT_DELETE, LIB_COMBAT_INSIDE, LIB_COMBAT_RENAME, LIB_DEPTH, LIB_GONE, LIB_INSIDE_ITSELF, LIB_NO_FILES, LIB_NO_NAME, LIB_OWN, LIB_OWN_INSIDE,
-  TOP_LEVEL, createPlan, deletePlan, deleteQuestion, depthOf, heightOf, libPlaying, libPlayingIn, movePlan, moveTargets, pathLabel, playlistFromFolderPlan, renamePlan,
+  TOP_LEVEL, createPlan, deletePlan, deleteQuestion, depthOf, heightOf, libPlaying, libPlayingIn, movePlan, moveTargets, pathLabel, playlistFromFolderPlan, renamePlan, rowKey, targetOfNode,
   type LibPlaylist, type LibUses, type LibWorld,
 } from "../src/library-plan";
 
@@ -51,6 +51,20 @@ describe("folders", () => {
     const w: LibWorld = { folders: [{ id: "a", name: "A", folder: "b" }, { id: "b", name: "B", folder: "a" }], playlists: [] };
     expect(depthOf(w, "a")).toBe(2);
     expect(heightOf(w, "a")).toBeGreaterThan(0);
+  });
+});
+
+describe("rows", () => {
+  it("reads a folder or playlist from its node id, and nothing from the top or a Files folder", () => {
+    expect(targetOfNode("folder:f1")).toEqual({ type: "folder", id: "f1" });
+    expect(targetOfNode("playlist:p1")).toEqual({ type: "playlist", id: "p1" });
+    for (const node of ["", "playlists:", "files:", "files:Taverns/Cozy", "folder:", "track:p1:s1"]) expect(targetOfNode(node)).toBeNull();
+  });
+
+  it("keys each row apart, a track by its playlist too", () => {
+    expect(rowKey({ type: "folder", id: "f1" })).toBe("folder:f1");
+    expect(rowKey({ type: "playlist", id: "p1" })).toBe("playlist:p1");
+    expect(rowKey({ type: "track", playlist: "p1", id: "s1" })).toBe("track:p1:s1");
   });
 });
 

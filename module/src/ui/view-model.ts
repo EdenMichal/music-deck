@@ -38,6 +38,8 @@ export interface UiState {
   at: string;
   /** Library: the track whose cues are opened as sub-rows. */
   openCues?: string;
+  /** Library, in the Builder: the row whose name is being typed (library-plan.ts rowKey). */
+  renaming?: string;
   /** Ambient: the scene a Library ＋Amb adds to, chosen with a scene's "Add a layer" button. */
   ambientTarget?: string;
 }
@@ -499,14 +501,18 @@ export function libraryContext(state: UiState) {
   const root = libraryRoot(state.source);
   const crumbs = trail(root, state.at || root.id);
   const scanned = libraryScannedAt();
+  const node = findNode(root, state.at) ?? root;
   return {
     query: state.query,
     sources: (["playlists", "files"] as LibSource[]).map(id => ({ id, label: id === "files" ? "Files" : "Playlists", active: id === state.source })),
     crumbs: (crumbs.length ? crumbs : [root]).map((n, i, all) => ({ id: n.id, label: n.name, last: i === all.length - 1 })),
-    total: (findNode(root, state.at) ?? root).count,
+    total: node.count,
     files: state.source === "files",
     scanned: scanned ? new Date(scanned).toLocaleString() : "never",
     scanning: libraryScanning(),
+    // The Builder's New folder and New playlist: in a folder of Foundry's playlists, or at their top.
+    canCreate: state.source === "playlists" && node.kind === "folder",
+    here: node.name,
   };
 }
 
@@ -526,10 +532,14 @@ export function libraryListContext(state: UiState) {
   const battle = battleSource();
   const general = generalSource();
   const previewing = previewingPath();
+  // The Builder organises Foundry's playlists (a ⋯ menu on each row); the files on disk it can only read.
+  const files = state.source === "files";
   const track = (t: LibTrack, showWhere: boolean) => {
     const cues = getSheet(t.path)?.cues ?? [];
     const open = !!cues.length && state.openCues === t.path;
+    const sound = t.id && t.playlist ? { soundId: t.id, playlistId: t.playlist, renaming: state.renaming === `track:${t.playlist}:${t.id}` } : {};
     return {
+      ...sound,
       path: t.path, name: t.name, where: showWhere ? t.where : "", ambTo,
       duration: formatTime(cachedDuration(t.path)), previewing: t.path === previewing,
       cueCount: cues.length, open,
@@ -542,15 +552,21 @@ export function libraryListContext(state: UiState) {
   }
   const folders = node.children.filter((c): c is LibFolder => c.kind !== "track").map(f => ({
     id: f.id, name: f.name, count: f.count, playlist: f.kind === "playlist", battle: f.id === battle, general: f.id === general,
+    files, renaming: state.renaming === f.id,
   }));
   const tracks = node.children.filter((c): c is LibTrack => c.kind === "track");
+  // Nothing at all to show: no files found, or no playlist and no folder of your own. A folder or playlist you've
+  // opened that holds nothing says so itself, rather than "no playlists yet".
+  const empty = files ? !root.count : !root.children.length;
   return {
     folders,
     rows: tracks.slice(0, LIBRARY_ROWS).map(t => track(t, false)),
     more: Math.max(0, tracks.length - LIBRARY_ROWS),
-    empty: !root.count,
-    emptyFiles: state.source === "files",
+    empty,
+    emptyFiles: files,
+    emptyPlaylist: !empty && node !== root && !node.children.length && node.kind === "playlist",
+    emptyFolder: !empty && node !== root && !node.children.length && node.kind === "folder",
     // The first scan of Data/music/ is still running: no "No music yet" until it has looked.
-    scanning: state.source === "files" && libraryScanning(),
+    scanning: files && libraryScanning(),
   };
 }
