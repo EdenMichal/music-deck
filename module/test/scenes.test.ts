@@ -335,6 +335,50 @@ describe("a scene's location and time", () => {
   });
 });
 
+describe("a scene's group", () => {
+  it("comes through a save and a read", () => {
+    const scene = normalizeScene({ id: "fd", name: "Forest Day", color: "#5c875d", location: "Forest", time: "day", group: "Travel", layers: [{ id: "birds" }] });
+    expect(scene).toMatchObject({ color: "#5c875d", location: "Forest", time: "day", group: "Travel" });
+    expect(normalizeScene(JSON.parse(JSON.stringify(scene)))).toEqual(scene);
+  });
+
+  it("reads a scene saved before groups as it was, with none", () => {
+    const read = normalizeScene({ id: "camp", name: "Night Camp", layers: [{ id: "fire" }] });
+    expect("group" in read).toBe(false);
+    expect(Object.keys(read)).toEqual(["id", "name", "layers"]);
+  });
+
+  it("is kept as typed, without the spaces round it, and cut at 40 characters", () => {
+    expect(sceneFields({ group: "  Long  Road " })).toEqual({ group: "Long  Road" });
+    expect(sceneFields({ group: "<b>Road</b>" })).toEqual({ group: "<b>Road</b>" });
+    expect(sceneFields({ group: "x".repeat(55) })).toEqual({ group: "x".repeat(40) });
+  });
+
+  it("is dropped when it is empty or isn't text", () => {
+    for (const group of ["", "   ", 7, null, ["Road"], { name: "Road" }]) expect(sceneFields({ group, color: "#a86c5e" })).toEqual({ color: "#a86c5e" });
+  });
+
+  it("needs no location, and stays when the location goes", () => {
+    expect(sceneFields({ group: "Road" })).toEqual({ group: "Road" });
+    expect(mergeFields({ location: "Forest", time: "night", group: "Road" }, { location: null })).toEqual({ group: "Road" });
+  });
+
+  it("a save that leaves it out keeps it, as a macro written before groups would", () => {
+    const stored = { color: "#a86c5e", location: "Forest", time: "night" as const, group: "Road" };
+    expect(mergeFields(stored, {})).toEqual(stored);
+    expect(mergeFields(stored, { group: undefined })).toEqual(stored);
+    expect(mergeFields(stored, { color: null, location: "Harbour" })).toEqual({ location: "Harbour", time: "night", group: "Road" });
+  });
+
+  it("null clears it, a new name replaces it, and a name that isn't one changes nothing", () => {
+    expect(mergeFields({ color: "#a86c5e", group: "Road" }, { group: null })).toEqual({ color: "#a86c5e" });
+    expect(mergeFields({ group: "Road" }, { group: " Sea " })).toEqual({ group: "Sea" });
+    expect(mergeFields({}, { group: "Sea" })).toEqual({ group: "Sea" });
+    expect(mergeFields({ group: "Road" }, { group: "   " })).toEqual({ group: "Road" });
+    expect(mergeFields({ group: "Road" }, { group: 7 as any })).toEqual({ group: "Road" });
+  });
+});
+
 describe("the time of day swaps scenes that share a location", () => {
   // Forest has a Day scene, a Night scene and a river that runs at any time. Storm and Camp have no location.
   const forestDay: SoundScene = { id: "fd", name: "Forest Day", location: "Forest", time: "day", layers: [{ id: "birds" }, { id: "leaves" }] };

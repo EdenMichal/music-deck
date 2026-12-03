@@ -35,8 +35,9 @@ import { mapUpdated, rememberSides, setTime, sideFor, timeOfDay, toggleFollow } 
 import { toggleAmbient, toggleLayer } from "../src/layers";
 import { recallFor, registerSceneSound } from "../src/scene-sound";
 import {
-  TIME_HOOK, activeScenes, adoptLayers, changeTension, changeTime, moveLayer, moveScene, nudgeScene, playCombo, recallAtTime, recallScene,
-  rememberLayer, scenesOf, setScene, stackScene, timeOf, toggleScene, updateScene,
+  TIME_HOOK, activeScenes, adoptLayers, changeTension, changeTime, deleteScene, groupScenes, moveGroup, moveLayer, moveScene, nudgeGroup,
+  nudgeScene, playCombo, recallAtTime, recallScene, rememberLayer, renameGroup, reorder, scenesOf, setScene, setSceneGroup, stackScene,
+  stepBefore, timeOf, toggleScene, ungroup, updateScene,
 } from "../src/scenes";
 
 /** A layer as Foundry holds it: `flags` are the module's own (a layer that follows the General folder has one). */
@@ -458,6 +459,338 @@ describe("moving a scene", () => {
     await Promise.all([moveScene("town", "camp"), toggleScene("town")]);
     expect(order()).toEqual(["town", "camp", "storm"]);
     expect(playingNow()).toEqual(["tavern"]);
+  });
+});
+
+describe("scene groups", () => {
+  /** Camp, then the Forest group (Day, Night, River), then Storm and Town. Each scene has one layer. */
+  const scenes = (): FakeScene[] => [
+    { id: "camp", name: "Camp", color: "#a86c5e", layers: [{ id: "fire" }] },
+    { id: "day", name: "Forest Day", location: "Forest", time: "day", group: "Forest", layers: [{ id: "birds" }] },
+    { id: "night", name: "Forest Night", location: "Forest", time: "night", group: "Forest", layers: [{ id: "owls", off: true }] },
+    { id: "river", name: "Forest River", location: "Forest", group: "Forest", layers: [{ id: "water" }] },
+    { id: "storm", name: "Storm", layers: [{ id: "rain" }] },
+    { id: "town", name: "Town", layers: [{ id: "tavern" }] },
+  ];
+  /** The list as "id" for a scene outside a group and "id:Group" for one inside. */
+  const shape = () => stored().map(s => (s.group ? `${s.id}:${s.group}` : s.id));
+  const byId = (id: string) => stored().find(s => s.id === id)!;
+
+  beforeEach(() => {
+    // Wind is a General layer, and is off.
+    fake.playlist = ambientPlaylist(scenes(), ["fire", "birds", "rain"], ["wind"]);
+    fake.mix = { sceneVols: {} };
+    fake.made = 0;
+  });
+
+  it("one scene dropped onto another makes a group of the two, and writes every scene back whole", async () => {
+    await groupScenes("town", "camp", " Road ");
+    expect(shape()).toEqual(["camp:Road", "town:Road", "day:Forest", "night:Forest", "river:Forest", "storm"]);
+    // Nothing else of a scene changes: its colour, its place and time, a layer's "off".
+    expect(byId("camp")).toEqual({ ...scenes()[0], group: "Road" });
+    expect(byId("night")).toEqual(scenes()[2]);
+    expect(byId("town")).toEqual({ ...scenes()[5], group: "Road" });
+  });
+
+  it("a scene joins a group as its last scene, or where it is dropped", async () => {
+    await setSceneGroup("town", "forest");
+    expect(shape()).toEqual(["camp", "day:Forest", "night:Forest", "river:Forest", "town:Forest", "storm"]);
+    await moveScene("storm", "night", "Forest");
+    expect(shape()).toEqual(["camp", "day:Forest", "storm:Forest", "night:Forest", "river:Forest", "town:Forest"]);
+    // With no group named, the gap decides: between two Forest scenes is Forest.
+    await moveScene("camp", "river");
+    expect(shape()).toEqual(["day:Forest", "storm:Forest", "night:Forest", "camp:Forest", "river:Forest", "town:Forest"]);
+  });
+
+  it("a scene leaves by its menu or by a drop outside, and leaves no field behind", async () => {
+    await setSceneGroup("night", null);
+    expect(shape()).toEqual(["camp", "day:Forest", "river:Forest", "night", "storm", "town"]);
+    expect("group" in byId("night")).toBe(false);
+    await moveScene("river", null, null);
+    expect(shape()).toEqual(["camp", "day:Forest", "night", "storm", "town", "river"]);
+    expect("group" in byId("river")).toBe(false);
+  });
+
+  it("a group that loses its last scene is gone, and so is one whose last scene is deleted", async () => {
+    await setSceneGroup("night", null);
+    await setSceneGroup("river", null);
+    await moveScene("day", "camp");
+    expect(stored().some(s => "group" in s)).toBe(false);
+    fake.playlist = ambientPlaylist([{ id: "solo", name: "Solo", group: "Alone", layers: [{ id: "hum" }] }, scenes()[0]], []);
+    await deleteScene("solo");
+    expect(stored()).toEqual([scenes()[0]]);
+    expect(Object.keys(fake.playlist.flags)).toEqual(["scenes"]);
+  });
+
+  it("a group moves with all its scenes, to a place or one step over a neighbour", async () => {
+    await moveGroup("forest", null);
+    expect(shape()).toEqual(["camp", "storm", "town", "day:Forest", "night:Forest", "river:Forest"]);
+    await nudgeGroup("Forest", -1);
+    expect(shape()).toEqual(["camp", "storm", "day:Forest", "night:Forest", "river:Forest", "town"]);
+    await moveGroup("Forest", "camp");
+    expect(shape()).toEqual(["day:Forest", "night:Forest", "river:Forest", "camp", "storm", "town"]);
+  });
+
+  it("Alt+Up and Alt+Down keep a grouped scene in its group, and step a lone scene over the whole group", async () => {
+    await nudgeScene("river", 1);
+    await nudgeScene("day", -1);
+    expect(shape()).toEqual(["camp", "day:Forest", "night:Forest", "river:Forest", "storm", "town"]);
+    await nudgeScene("river", -1);
+    expect(shape()).toEqual(["camp", "day:Forest", "river:Forest", "night:Forest", "storm", "town"]);
+    await nudgeScene("storm", -1);
+    expect(shape()).toEqual(["camp", "storm", "day:Forest", "river:Forest", "night:Forest", "town"]);
+    await nudgeScene("camp", 1);
+    await nudgeScene("camp", 1);
+    expect(shape()).toEqual(["storm", "day:Forest", "river:Forest", "night:Forest", "camp", "town"]);
+  });
+
+  it("rename gives every scene of the group the new name, and ungroup leaves them where they are", async () => {
+    await renameGroup("forest", " Deep Forest ");
+    expect(shape()).toEqual(["camp", "day:Deep Forest", "night:Deep Forest", "river:Deep Forest", "storm", "town"]);
+    await ungroup("deep forest");
+    expect(shape()).toEqual(["camp", "day", "night", "river", "storm", "town"]);
+    expect(stored().some(s => "group" in s)).toBe(false);
+    // Its location and time were never the group's.
+    expect(byId("day")).toMatchObject({ location: "Forest", time: "day" });
+  });
+
+  it("changes nothing that's playing", async () => {
+    await groupScenes("storm", "camp", "Road");
+    await moveGroup("Forest", null);
+    await setSceneGroup("day", null);
+    await renameGroup("Road", "Trail");
+    await ungroup("Forest");
+    expect(playingNow()).toEqual(["fire", "birds", "rain"]);
+    expect(fake.playlist.playing).toBe(true);
+    expect(activeScenes().sort()).toEqual(["camp", "day", "storm"]);
+  });
+
+  it("writes nothing when nothing changes", async () => {
+    const setFlag = vi.spyOn(fake.playlist, "setFlag");
+    await groupScenes("camp", "camp", "Road");
+    await groupScenes("camp", "gone", "Road");
+    await groupScenes("camp", "town", "   ");
+    await setSceneGroup("night", "FOREST");
+    await setSceneGroup("camp", null);
+    await moveScene("night", "river", "Forest");
+    await moveGroup("Forest", "storm");
+    await moveGroup("Swamp", null);
+    await nudgeGroup("Swamp", 1);
+    await nudgeScene("day", -1);
+    await renameGroup("Forest", "Forest");
+    await renameGroup("Swamp", "Bog");
+    await ungroup("Swamp");
+    expect(setFlag).not.toHaveBeenCalled();
+    expect(stored()).toEqual(scenes());
+  });
+
+  describe("sent while a layer toggle's write is on its way", () => {
+    // The toggle stops Fire, then writes the scenes with Fire off. The command starts once that write has been sent
+    // and before the server answers. If it read the scenes then, its own write would land after and put Fire back on.
+    const commands: [string, () => Promise<void>, string[]][] = [
+      ["pairing two scenes", () => groupScenes("town", "camp", "Road"), ["camp:Road", "town:Road", "day:Forest", "night:Forest", "river:Forest", "storm"]],
+      ["joining a group", () => setSceneGroup("camp", "Forest"), ["day:Forest", "night:Forest", "river:Forest", "camp:Forest", "storm", "town"]],
+      ["leaving a group", () => setSceneGroup("night", null), ["camp", "day:Forest", "river:Forest", "night", "storm", "town"]],
+      ["a drop into a group", () => moveScene("camp", "night", "Forest"), ["day:Forest", "camp:Forest", "night:Forest", "river:Forest", "storm", "town"]],
+      ["a step inside a group", () => nudgeScene("night", 1), ["camp", "day:Forest", "river:Forest", "night:Forest", "storm", "town"]],
+      ["moving a group", () => moveGroup("Forest", "camp"), ["day:Forest", "night:Forest", "river:Forest", "camp", "storm", "town"]],
+      ["stepping a group", () => nudgeGroup("Forest", 1), ["camp", "storm", "day:Forest", "night:Forest", "river:Forest", "town"]],
+      ["renaming a group", () => renameGroup("Forest", "Woods"), ["camp", "day:Woods", "night:Woods", "river:Woods", "storm", "town"]],
+      ["ungrouping", () => ungroup("Forest"), ["camp", "day", "night", "river", "storm", "town"]],
+    ];
+
+    it.each(commands)("%s keeps that layer's \"off\"", async (_name, command, want) => {
+      const setFlag = fake.playlist.setFlag;
+      let sent: Promise<void> | undefined;
+      fake.playlist.setFlag = (...args: [string, string, unknown]) => {
+        const write = setFlag(...args);
+        if (!sent) {
+          sent = Promise.resolve();
+          sent = command();
+        }
+        return write;
+      };
+      await toggleLayer("fire");
+      await sent;
+      expect(shape()).toEqual(want);
+      expect(byId("camp").layers).toEqual([{ id: "fire", off: true }]);
+      // And nothing else was put back: Owls is still off in Forest Night.
+      expect(byId("night").layers).toEqual([{ id: "owls", off: true }]);
+    });
+  });
+
+  it("group commands and layer toggles sent together all land, in the order they were sent", async () => {
+    await Promise.all([
+      toggleLayer("fire"),
+      groupScenes("town", "camp", "Road"),
+      toggleLayer("rain"),
+      moveGroup("Forest", null),
+      toggleLayer("owls"),
+      setSceneGroup("storm", "Road"),
+      setSceneGroup("night", null),
+      toggleLayer("tavern"),
+      renameGroup("Road", "Trail"),
+      nudgeGroup("Trail", 1),
+      nudgeScene("river", -1),
+    ]);
+    expect(shape()).toEqual(["river:Forest", "day:Forest", "camp:Trail", "town:Trail", "storm:Trail", "night"]);
+    // Every toggle's write is there: Fire and Rain went off, Owls and Tavern came on.
+    expect(byId("camp").layers).toEqual([{ id: "fire", off: true }]);
+    expect(byId("storm").layers).toEqual([{ id: "rain", off: true }]);
+    expect(byId("night").layers).toEqual([{ id: "owls" }]);
+    expect(byId("town").layers).toEqual([{ id: "tavern" }]);
+    expect(playingNow().sort()).toEqual(["birds", "owls", "tavern"]);
+  });
+
+  it("two steps of a group sent close together each move it one place", async () => {
+    await Promise.all([nudgeGroup("Forest", 1), nudgeGroup("Forest", 1)]);
+    expect(shape()).toEqual(["camp", "storm", "town", "day:Forest", "night:Forest", "river:Forest"]);
+  });
+
+  it("a scene key pressed with a group command still plays its scene", async () => {
+    await Promise.all([groupScenes("town", "camp", "Road"), toggleScene("town")]);
+    expect(shape().slice(0, 2)).toEqual(["camp:Road", "town:Road"]);
+    expect(playingNow()).toEqual(["tavern"]);
+  });
+
+  it("puts a list whose groups were apart right on the next move", async () => {
+    // As an older macro might have left it: Forest's scenes are apart.
+    const apart = scenes();
+    fake.playlist = ambientPlaylist([apart[1], apart[0], apart[2], apart[4], apart[3], apart[5]], []);
+    await nudgeScene("town", -1);
+    expect(shape()).toEqual(["day:Forest", "night:Forest", "river:Forest", "camp", "town", "storm"]);
+  });
+
+  describe("the editor's save and a macro's setScene", () => {
+    it("keep the group when it is left out, as a macro written before groups would", async () => {
+      await setScene({ id: "night", name: "Deep Night", layers: [{ id: "owls" }] });
+      expect(byId("night")).toEqual({ id: "night", name: "Deep Night", location: "Forest", time: "night", group: "Forest", layers: [{ id: "owls", off: true }] });
+      expect(shape()).toEqual(["camp", "day:Forest", "night:Forest", "river:Forest", "storm", "town"]);
+    });
+
+    it("null clears it, and a scene that leaves from the middle of its group goes just below it", async () => {
+      await setScene({ id: "night", name: "Forest Night", group: null, layers: [{ id: "owls" }] });
+      expect(shape()).toEqual(["camp", "day:Forest", "river:Forest", "night", "storm", "town"]);
+      expect("group" in byId("night")).toBe(false);
+      expect(byId("night")).toMatchObject({ location: "Forest", time: "night" });
+    });
+
+    it("a name that is a group puts the scene last in it, in the group's spelling", async () => {
+      await setScene({ id: "camp", name: "Camp", group: " forest ", layers: [{ id: "fire" }] });
+      expect(shape()).toEqual(["day:Forest", "night:Forest", "river:Forest", "camp:Forest", "storm", "town"]);
+      expect(byId("camp").color).toBe("#a86c5e");
+    });
+
+    it("a name no scene has starts a group where the scene is", async () => {
+      await setScene({ id: "storm", name: "Storm", group: "Weather", layers: [{ id: "rain" }] });
+      expect(shape()).toEqual(["camp", "day:Forest", "night:Forest", "river:Forest", "storm:Weather", "town"]);
+    });
+
+    it("a new scene saved with a group joins it, and one saved with none goes last", async () => {
+      await setScene({ id: "dusk", name: "Forest Dusk", group: "Forest", layers: [] });
+      await setScene({ id: "cave", name: "Cave", layers: [] });
+      expect(shape()).toEqual(["camp", "day:Forest", "night:Forest", "river:Forest", "dusk:Forest", "storm", "town", "cave"]);
+    });
+
+    it("a save that leaves the group as it is moves nothing, a new spelling of it included", async () => {
+      await setScene({ id: "day", name: "Forest Day", group: "FOREST", layers: [{ id: "birds" }] });
+      expect(stored().map(s => s.id)).toEqual(["camp", "day", "night", "river", "storm", "town"]);
+    });
+
+    it("a name that isn't one changes nothing", async () => {
+      await setScene({ id: "night", name: "Forest Night", group: "   ", layers: [{ id: "owls" }] });
+      expect(shape()).toEqual(["camp", "day:Forest", "night:Forest", "river:Forest", "storm", "town"]);
+    });
+  });
+
+  it("a scene's group stays through every other scene write", async () => {
+    await updateScene("day");
+    await toggleLayer("birds");
+    await rememberLayer("water", false);
+    await moveLayer("owls", "river");
+    await adoptLayers("night", ["wind", "fire"]);
+    await toggleScene("river");
+    await changeTime(() => "night");
+    expect(shape()).toEqual(["camp", "day:Forest", "night:Forest", "river:Forest", "storm", "town"]);
+  });
+});
+
+describe("a world with no groups", () => {
+  // As saved before groups: no scene has the field.
+  const scenes = (): FakeScene[] => [
+    { id: "camp", name: "Camp", color: "#a86c5e", layers: [{ id: "fire", off: true }] },
+    { id: "day", name: "Forest Day", location: "Forest", time: "day", layers: [{ id: "birds" }, { id: "wind", at: ["tense"] }] },
+    { id: "night", name: "Forest Night", location: "Forest", time: "night", layers: [{ id: "owls" }] },
+    { id: "town", name: "Town", layers: [{ id: "tavern" }] },
+  ];
+  const ids = scenes().map(s => s.id);
+  /** Everything written to the playlist's flags by `run`, as the server was sent it. */
+  const writesOf = async (run: () => Promise<void>) => {
+    fake.playlist = ambientPlaylist(scenes(), ["birds"]);
+    const setFlag = vi.spyOn(fake.playlist, "setFlag");
+    const update = vi.spyOn(fake.playlist, "update");
+    await run();
+    return JSON.stringify({ flags: setFlag.mock.calls, updates: update.mock.calls });
+  };
+  /** What that write was before groups: the whole list, reordered, as the one "scenes" flag. */
+  const oldWrite = (next: FakeScene[], all: FakeScene[]) =>
+    JSON.stringify({ flags: next === all ? [] : [["music-deck", "scenes", next]], updates: [] });
+
+  beforeEach(() => {
+    fake.mix = { sceneVols: {} };
+  });
+
+  it("a move writes what it wrote before groups, for every scene and every gap", async () => {
+    for (const id of ids) {
+      for (const before of [...ids, null, "gone"]) {
+        const all = scenes();
+        const want = oldWrite(reorder(all, id, before), all);
+        expect(await writesOf(() => moveScene(id, before))).toBe(want);
+        // A drop in a gap of the list names no group. It writes the same.
+        expect(await writesOf(() => moveScene(id, before, null))).toBe(want);
+      }
+    }
+  });
+
+  it("a step writes what it wrote before groups, for every scene both ways", async () => {
+    for (const id of ids) {
+      for (const by of [-1, 1] as const) {
+        const all = scenes();
+        const before = stepBefore(all, id, by);
+        const want = oldWrite(before === undefined ? all : reorder(all, id, before), all);
+        expect(await writesOf(() => nudgeScene(id, by))).toBe(want);
+      }
+    }
+  });
+
+  it("the editor's save writes the scenes as it did, with no field added and the order kept", async () => {
+    const saved = await writesOf(() => setScene({ id: "day", name: "Forest Day", layers: [{ id: "birds" }, { id: "wind", at: ["tense"] }] }));
+    expect(saved).toBe(JSON.stringify({ flags: [["music-deck", "scenes", scenes()]], updates: [] }));
+    // A new scene still goes last.
+    await setScene({ id: "cave", name: "Cave", layers: [] });
+    expect(stored()).toEqual([...scenes(), { id: "cave", name: "Cave", layers: [] }]);
+  });
+
+  it("every other scene write leaves no group field behind", async () => {
+    fake.playlist = ambientPlaylist(scenes(), ["birds"], ["rain"]);
+    await updateScene("day");
+    await toggleLayer("owls");
+    await moveLayer("tavern", "camp");
+    await adoptLayers("town", ["rain"]);
+    await moveScene("town", "camp");
+    await nudgeScene("camp", 1);
+    await deleteScene("night");
+    expect(stored().some(s => "group" in s)).toBe(false);
+    expect(Object.keys(fake.playlist.flags)).toEqual(["scenes"]);
+  });
+
+  it("the group commands that name a group find none, and write nothing", async () => {
+    const none = JSON.stringify({ flags: [], updates: [] });
+    expect(await writesOf(() => moveGroup("Forest", null))).toBe(none);
+    expect(await writesOf(() => nudgeGroup("Forest", 1))).toBe(none);
+    expect(await writesOf(() => renameGroup("Forest", "Woods"))).toBe(none);
+    expect(await writesOf(() => ungroup("Forest"))).toBe(none);
+    expect(await writesOf(() => setSceneGroup("camp", null))).toBe(none);
   });
 });
 
