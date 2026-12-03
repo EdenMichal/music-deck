@@ -474,6 +474,8 @@ export function ambientContext() {
       return {
         id,
         name: scene.name,
+        // Valid by now (scenes.sceneFields), so the template can put it in a style attribute.
+        color: scene.color,
         active: isActive,
         level: pct(sceneVols[id] ?? 1),
         open: folds[id] ?? isActive,

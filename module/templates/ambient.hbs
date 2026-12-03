@@ -10,17 +10,19 @@
 {{/inline}}
 <section class="md-view md-ambient" data-channel="ambient" {{#if hidden}}hidden{{/if}}>
   {{#each scenes}}
-  <div class="md-scene-group {{#if active}}on{{/if}} {{#if open}}open{{/if}}" data-scene-id="{{id}}">
+  <div class="md-scene-group {{#if active}}on{{/if}} {{#if open}}open{{/if}} {{#if color}}has-color{{/if}}" data-scene-id="{{id}}"{{#if color}} style="--md-scene: {{color}}"{{/if}}>
     <div class="md-scene-head">
-      <button type="button" class="md-scene-fold" data-action="mdSceneFold" aria-expanded="{{#if open}}true{{else}}false{{/if}}"
-        data-tooltip="{{#if open}}Hide{{else}}Show{{/if}} its layers. Right-click to edit, add what's playing, or delete.">
+      <button type="button" class="md-scene-fold" data-action="mdSceneFold" aria-expanded="{{#if open}}true{{else}}false{{/if}}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+        data-tooltip="{{#if open}}Hide{{else}}Show{{/if}} its layers. Right-click to edit, add what's playing, move or delete.">
         <i class="fa-solid fa-chevron-right md-fold-icon" aria-hidden="true"></i>
+        {{#if color}}<span class="md-scene-dot" aria-hidden="true"></span>{{/if}}
         <span class="md-scene-name">{{name}}</span>
         <small class="md-scene-sum">{{summary}}</small>
       </button>
       <button type="button" class="md-scene-play {{#if active}}on{{/if}}" data-action="mdScene" data-tooltip="{{playTip}}"
         aria-pressed="{{#if active}}true{{else}}false{{/if}}" aria-label="{{playTip}}"><i class="fa-solid {{#if active}}fa-stop{{else}}fa-play{{/if}}" aria-hidden="true"></i></button>
       <button type="button" class="md-scene-edit" data-action="mdEditScene" data-tooltip="Edit {{name}}" aria-label="Edit scene {{name}}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+      <span class="md-scene-grip" draggable="true" aria-hidden="true" data-tooltip="Drag to move {{name}}. Alt+Up and Alt+Down move the scene that has focus."><i class="fa-solid fa-grip-vertical"></i></span>
     </div>
     <div class="md-scene-level" data-tooltip="{{name}}'s level: mix it against the other scenes playing. Multiplies with the Ambient level.">
       <span class="md-scene-level-name">Level</span>

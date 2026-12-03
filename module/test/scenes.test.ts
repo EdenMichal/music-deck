@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PluginMessageSchema } from "@music-deck/shared/protocol";
-import { adoptPlan, groupLayers, layersOn, migrationPlan, remember, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, comboPlan } from "../src/scenes";
+import { adoptPlan, dropBefore, groupLayers, layersOn, mergeFields, migrationPlan, placeText, remember, reorder, sceneFields, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, stepBefore, comboPlan } from "../src/scenes";
 
 /** Every layer's current volume. */
 const volumes = { fire: 0.5, crickets: 0.5, rain: 0.5, tavern: 0.5 };
@@ -230,6 +230,53 @@ describe("normalizeScene", () => {
     expect(normalizeScene({ id: "camp", name: "Night Camp", layers: ["fire", "crickets"] }))
       .toEqual({ id: "camp", name: "Night Camp", layers: [{ id: "fire" }, { id: "crickets" }] });
   });
+
+  it("reads a scene saved before colours existed as it was, with no colour", () => {
+    const old = { id: "camp", name: "Night Camp", layers: [{ id: "fire", off: true }, { id: "crickets", at: ["calm"] }] };
+    const read = normalizeScene(old);
+    expect(read).toStrictEqual({ id: "camp", name: "Night Camp", layers: [{ id: "fire", volume: undefined, off: true }, { id: "crickets", volume: undefined, at: ["calm"] }] });
+    expect("color" in read).toBe(false);
+  });
+
+  it("keeps a scene's colour through a save and a read", () => {
+    const scene = normalizeScene({ id: "forest", name: "Forest", color: "#a86c5e", layers: [{ id: "birds" }] });
+    expect(scene.color).toBe("#a86c5e");
+    expect(normalizeScene(JSON.parse(JSON.stringify(scene)))).toEqual(scene);
+  });
+
+  it("drops a colour that isn't # and six hex digits", () => {
+    for (const color of ["red", "#abc", "a86c5e", "#a86c5e80", "#a86c5g", " #a86c5e", "#a86c5e;background:url(x)", "", 11168862, null, ["#a86c5e"]]) {
+      expect("color" in normalizeScene({ id: "forest", name: "Forest", color, layers: [] })).toBe(false);
+    }
+  });
+
+  it("reads a colour in capitals in lower case", () => {
+    expect(normalizeScene({ id: "forest", name: "Forest", color: "#A86C5E", layers: [] }).color).toBe("#a86c5e");
+  });
+});
+
+describe("a scene's optional fields", () => {
+  it("reads only the valid ones", () => {
+    expect(sceneFields({ color: "#a86c5e", name: "Forest" })).toEqual({ color: "#a86c5e" });
+    expect(sceneFields({ color: "clay" })).toEqual({});
+    expect(sceneFields(undefined)).toEqual({});
+  });
+
+  it("a save that leaves a field out keeps what's stored", () => {
+    expect(mergeFields({ color: "#a86c5e" }, {})).toEqual({ color: "#a86c5e" });
+    expect(mergeFields({ color: "#a86c5e" }, { color: undefined })).toEqual({ color: "#a86c5e" });
+  });
+
+  it("null clears a field, and a new value replaces it", () => {
+    expect(mergeFields({ color: "#a86c5e" }, { color: null })).toEqual({});
+    expect(mergeFields({ color: "#a86c5e" }, { color: "#5C875D" })).toEqual({ color: "#5c875d" });
+    expect(mergeFields({}, { color: "#5c875d" })).toEqual({ color: "#5c875d" });
+  });
+
+  it("a value that isn't valid changes nothing", () => {
+    expect(mergeFields({ color: "#a86c5e" }, { color: "moss" })).toEqual({ color: "#a86c5e" });
+    expect(mergeFields({}, { color: "moss" })).toEqual({});
+  });
 });
 
 describe("nameFor", () => {
@@ -323,5 +370,76 @@ describe("levels as Foundry stores them", () => {
   it("a scene saved with an unrounded level doesn't re-send it when the layer already holds the rounded one", () => {
     expect(recallPlan([{ id: "a", volume: 0.2529822 }], ["a"], { a: 0.25 }).levels).toEqual([]);
     expect(recallPlan([{ id: "a", volume: 0.3 }], ["a"], { a: 0.25 }).levels).toEqual([{ id: "a", volume: 0.3 }]);
+  });
+});
+
+describe("reordering scenes", () => {
+  const scenes = ["forest", "cave", "town", "storm"].map(id => ({ id, name: id, layers: [] }));
+  const ids = (list: { id: string }[]) => list.map(s => s.id);
+
+  it("moves a scene to the front", () => {
+    expect(ids(reorder(scenes, "town", "forest"))).toEqual(["town", "forest", "cave", "storm"]);
+  });
+
+  it("moves a scene to the end", () => {
+    expect(ids(reorder(scenes, "forest", null))).toEqual(["cave", "town", "storm", "forest"]);
+  });
+
+  it("moves a scene between two others, from either side", () => {
+    expect(ids(reorder(scenes, "storm", "cave"))).toEqual(["forest", "storm", "cave", "town"]);
+    expect(ids(reorder(scenes, "forest", "storm"))).toEqual(["cave", "town", "forest", "storm"]);
+  });
+
+  it("keeps the scenes themselves, and leaves the list it was given alone", () => {
+    const next = reorder(scenes, "town", "forest");
+    expect(next[0]).toBe(scenes[2]);
+    expect(ids(scenes)).toEqual(["forest", "cave", "town", "storm"]);
+  });
+
+  it("does nothing for a scene that isn't there, or a place that isn't", () => {
+    expect(reorder(scenes, "gone", "forest")).toBe(scenes);
+    expect(reorder(scenes, "town", "gone")).toBe(scenes);
+  });
+
+  it("does nothing when the scene is already there", () => {
+    expect(reorder(scenes, "cave", "cave")).toBe(scenes);
+    expect(reorder(scenes, "cave", "town")).toBe(scenes);
+    expect(reorder(scenes, "storm", null)).toBe(scenes);
+  });
+
+  it("finds the place one step up or down", () => {
+    expect(stepBefore(scenes, "cave", -1)).toBe("forest");
+    expect(stepBefore(scenes, "cave", 1)).toBe("storm");
+    expect(stepBefore(scenes, "town", 1)).toBeNull();
+    expect(ids(reorder(scenes, "cave", stepBefore(scenes, "cave", 1)!))).toEqual(["forest", "town", "cave", "storm"]);
+  });
+
+  it("has no step up from the first, down from the last, or for a scene that isn't there", () => {
+    expect(stepBefore(scenes, "forest", -1)).toBeUndefined();
+    expect(stepBefore(scenes, "storm", 1)).toBeUndefined();
+    expect(stepBefore(scenes, "gone", 1)).toBeUndefined();
+  });
+
+  it("a drop into a gap names the scene it lands before, or the end", () => {
+    const order = ids(scenes);
+    expect(dropBefore(order, "town", 0)).toBe("forest");
+    expect(dropBefore(order, "forest", 2)).toBe("town");
+    expect(dropBefore(order, "forest", 4)).toBeNull();
+    // Past the last gap is the end too.
+    expect(dropBefore(order, "forest", 9)).toBeNull();
+  });
+
+  it("a drop into either gap beside the scene itself moves nothing", () => {
+    const order = ids(scenes);
+    expect(dropBefore(order, "cave", 1)).toBeUndefined();
+    expect(dropBefore(order, "cave", 2)).toBeUndefined();
+    expect(dropBefore(order, "storm", 4)).toBeUndefined();
+    expect(dropBefore(order, "gone", 0)).toBeUndefined();
+  });
+
+  it("says where a scene sits", () => {
+    const named = [{ id: "day", name: "Forest Day" }, { id: "night", name: "Forest Night" }, { id: "cave", name: "Cave" }];
+    expect(placeText(named, "night")).toBe("Forest Night, 2 of 3");
+    expect(placeText(named, "gone")).toBeNull();
   });
 });

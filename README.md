@@ -161,6 +161,7 @@ In a scene's configuration, under **Miscellaneous › Audio › Music Deck sound
 
 - Each layer has its level and a **×**. A layer you remove here goes when you press **Save**.
 - **＋ Add a sound** searches the other ambient layers and the Library as you type. Click a result or press Enter. A General layer moves into the scene (one that follows the folder gets copied), another scene's layer gets copied, and a Library file becomes a new layer when you press **Save**.
+- The swatches under the name set the scene's colour. See **Scene colours** below.
 - Right-clicking a scene's name also offers **Add the layers playing now**, and **Delete**, which deletes the scene and its layers.
 
 The first time the GM opens a world after this change, Music Deck converts its older scenes. A layer that two scenes shared becomes one layer per scene, at the level each scene had saved.
@@ -173,6 +174,26 @@ The first time the GM opens a world after this change, Music Deck converts its o
 2. Music Deck › **Sound Scene**, with the sound scene, such as "Night Camp". Use a **Scene Combo** instead to play several scenes, such as "Night Camp" with "Thunderstorm".
 
 You can add more steps, such as an **SFX Pad** or **Auto-fade**. One press then sets the lights and fades in the sound, and if Foundry isn't open, the lights still change. You can't hold a Multi Action, so a Sound Scene inside one acts as a press. Use a plain Sound Scene key to stack scenes. A Scene Combo works the same inside a Multi Action as on its own key. For several scenes, use one Scene Combo rather than two Sound Scenes, because the second Sound Scene would switch away from the first.
+
+#### Scene colours
+
+A colour helps you find a scene in a long list. Open the scene's editor and pick one of the eight swatches under its name, or **None**. Each swatch has a number and a name, such as "1, Clay", and the arrow keys move between them.
+
+In the Ambient tab the left of the scene's header takes a soft wash of the colour, with a dot before the name. The wash fades out before the layer count and the buttons. The green border still means the scene is playing.
+
+- **Eight colours.** Clay, Ochre, Sand, Moss, Slate, Heather, Quartz and Ash. They are earth and stone tones, duller than the deck, play mode and Tension colours on purpose, so you won't take a scene's colour for one of those.
+- **Per scene.** Forest Day and Forest Night can share a colour or differ. A new scene has none, and scenes you made before stay as they were.
+- **Stream Deck keys** don't show the colour in this version.
+- **Macros.** `setScene` keeps a scene's colour when you leave `color` out. Pass `color: null` to clear it.
+
+#### Scene order
+
+Scenes sit in the order you give them. Hover a scene's header, or tab into it, and a grip shows at its right end. Drag the grip and a line shows where the scene will land.
+
+- **With the keyboard.** Alt+Up and Alt+Down move the scene that has focus one place. Right-click a scene's name for **Move up** and **Move down**. Focus stays on the scene, and a screen reader hears its new place, such as "Forest Day, 2 of 5".
+- **One at a time.** Forest Day and Forest Night don't move as a pair. General stays last.
+- **The same order everywhere.** The scene lists in Stream Deck key settings and the map's sound scene list use it. The Ambient Dial and the Scene Mix Dial step through the playing scenes in it too, so a reorder mid-session changes the order they step in. A Scene Mix Dial with no scene picked sits on the first playing scene, so a reorder can move it to another one.
+- **No undo.** Any GM can reorder, and Undo doesn't cover it. Drag the scene back.
 
 ### Tension
 

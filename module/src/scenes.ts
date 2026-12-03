@@ -28,10 +28,49 @@ export interface SceneLayer {
   at?: TensionLevel[];
 }
 
-export interface SoundScene {
+/**
+ * A scene's optional fields. Each is stored only when it's set, and read back only when it's valid (sceneFields).
+ * A colour is the first; fields added later go here, in sceneFields and in FIELDS, and travel the same way.
+ */
+export interface SceneFields {
+  /** The scene's colour in the Ambient tab: `#` and six hex digits, lower case. */
+  color?: string;
+}
+
+export interface SoundScene extends SceneFields {
   id: string;
   name: string;
   layers: SceneLayer[];
+}
+
+/** What setScene takes: a scene whose optional fields may be left out (keep what's stored) or `null` (clear it). */
+export type SceneEdit = Omit<SoundScene, keyof SceneFields> & { [K in keyof SceneFields]?: SceneFields[K] | null };
+
+const FIELDS = ["color"] as const satisfies readonly (keyof SceneFields)[];
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/**
+ * A scene's optional fields from anything stored or passed in: each one only when it's valid. A colour is valid only
+ * as `#` and six hex digits. Everything that draws a scene reads it through here (scenesOf), which is what makes the
+ * colour safe inside a `style` attribute.
+ */
+export function sceneFields(raw: any): SceneFields {
+  const color = typeof raw?.color === "string" && HEX_COLOR.test(raw.color) ? raw.color.toLowerCase() : undefined;
+  return { ...(color ? { color } : {}) };
+}
+
+/**
+ * A scene's optional fields after a save. A field left out of `edit` keeps its stored value and `null` clears it, so
+ * a macro written before a field existed can't wipe it. A value that isn't valid changes nothing.
+ */
+export function mergeFields(stored: SceneFields, edit: { [K in keyof SceneFields]?: SceneFields[K] | null }): SceneFields {
+  const set = sceneFields(edit);
+  const next: SceneFields = { ...sceneFields(stored) };
+  for (const key of FIELDS) {
+    if (edit[key] === null) delete next[key];
+    else if (set[key] !== undefined) next[key] = set[key];
+  }
+  return next;
 }
 
 const FLAG = "scenes";
@@ -59,11 +98,12 @@ const stored = ({ id, off, at }: SceneLayer): SceneLayer => {
   return { id, ...(off ? { off: true } : {}), ...(levels ? { at: levels } : {}) };
 };
 
-/** Scenes saved before v2.14 listed layer ids only. */
+/** A scene as read. Scenes saved before v2.14 listed layer ids only; an optional field that isn't valid is dropped. */
 export function normalizeScene(raw: any): SoundScene {
   return {
     id: String(raw.id),
     name: String(raw.name ?? "Scene"),
+    ...sceneFields(raw),
     layers: (raw.layers ?? []).map((l: any) => {
       if (typeof l === "string") return { id: l };
       const at = normalizeAt(l.at);
@@ -106,6 +146,47 @@ export function groupLayers(scenes: readonly SoundScene[], layerIds: readonly st
     groups: scenes.map(scene => ({ id: scene.id, layers: layerIds.filter(id => owner.get(id) === scene.id) })),
     unsorted: layerIds.filter(id => !owner.has(id)),
   };
+}
+
+/**
+ * The scenes with `id` moved to sit just before `beforeId`, or to the end (`null`). Returns `scenes` itself when
+ * nothing moves: an id that isn't there, or a scene put where it already is.
+ */
+export function reorder<T extends { id: string }>(scenes: T[], id: string, beforeId: string | null): T[] {
+  const moved = scenes.find(s => s.id === id);
+  if (!moved || beforeId === id) return scenes;
+  const rest = scenes.filter(s => s.id !== id);
+  const at = beforeId === null ? rest.length : rest.findIndex(s => s.id === beforeId);
+  if (at < 0) return scenes;
+  const next = [...rest.slice(0, at), moved, ...rest.slice(at)];
+  return next.every((s, i) => s === scenes[i]) ? scenes : next;
+}
+
+/**
+ * What `reorder` takes to move a scene one place up (-1) or down (1): the id it goes before, or `null` for the end.
+ * Undefined when it can't move that way: it's first, last or gone.
+ */
+export function stepBefore(scenes: readonly { id: string }[], id: string, by: -1 | 1): string | null | undefined {
+  const at = scenes.findIndex(s => s.id === id);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= scenes.length) return undefined;
+  return by < 0 ? scenes[to].id : scenes[to + 1]?.id ?? null;
+}
+
+/**
+ * A scene dropped into gap `index` of the scenes `ids` (0 is above the first): the id it goes before, `null` for the
+ * end, or undefined when it's already there, so the drop moves nothing.
+ */
+export function dropBefore(ids: readonly string[], id: string, index: number): string | null | undefined {
+  const before = ids[index] ?? null;
+  const list = ids.map(sceneId => ({ id: sceneId }));
+  return reorder(list, id, before) === list ? undefined : before;
+}
+
+/** Where a scene sits, in words for a screen reader: "Forest Day, 2 of 5". Null when it's gone. */
+export function placeText(scenes: readonly { id: string; name: string }[], id: string): string | null {
+  const at = scenes.findIndex(s => s.id === id);
+  return at < 0 ? null : `${scenes[at].name}, ${at + 1} of ${scenes.length}`;
 }
 
 /**
@@ -435,7 +516,10 @@ export function activeScenes(): string[] {
   return p ? scenesPlaying(scenesOf(p), playingIds(p), heldOf(p)) : [];
 }
 
-/** Scenes keep only their layers' ids, `off` and `at`: a layer's level is its own volume. */
+/**
+ * Scenes keep only their layers' ids, `off` and `at`: a layer's level is its own volume. Each scene is copied whole,
+ * so its optional fields (SceneFields) go with it.
+ */
 async function writeScenes(scenes: SoundScene[]): Promise<void> {
   await ambient()?.setFlag(MODULE_ID, FLAG, scenes.map(s => ({ ...s, layers: s.layers.map(stored) })));
 }
@@ -507,9 +591,10 @@ export async function rememberLayer(layerId: string, on: boolean): Promise<void>
 
 /**
  * The scene editor's save: name, sounds in order and each one's level. A listed layer from elsewhere is moved in
- * or copied; the scene's own layers that aren't listed are deleted. Adds the scene if it's new.
+ * or copied; the scene's own layers that aren't listed are deleted. Adds the scene if it's new. An optional field
+ * (its colour) left out keeps what's stored, and `null` clears it (mergeFields).
  */
-export async function setScene(scene: SoundScene): Promise<void> {
+export async function setScene(scene: SceneEdit): Promise<void> {
   const p = ambient();
   if (!p) return;
   let all = scenesOf(p);
@@ -523,8 +608,12 @@ export async function setScene(scene: SoundScene): Promise<void> {
   if (dropped.length) await p.deleteEmbeddedDocuments("PlaylistSound", dropped);
   // Moving a layer in takes it out of whichever scene listed it before (an unsorted layer has none).
   // A layer you turned off in the scene stays off.
-  const wasOff = new Set((all.find(s => s.id === scene.id)?.layers ?? []).filter(l => l.off).map(l => l.id));
-  const next = { id: scene.id, name: scene.name.trim() || "Scene", layers: layers.map(({ id, at }) => stored({ id, off: wasOff.has(id), at })) };
+  const before = all.find(s => s.id === scene.id);
+  const wasOff = new Set((before?.layers ?? []).filter(l => l.off).map(l => l.id));
+  const next: SoundScene = {
+    id: scene.id, name: scene.name.trim() || "Scene", ...mergeFields(before ?? {}, scene),
+    layers: layers.map(({ id, at }) => stored({ id, off: wasOff.has(id), at })),
+  };
   const others = all.filter(s => s.id !== scene.id).map(s => ({ ...s, layers: s.layers.filter(l => !keep.has(l.id)) }));
   const order = all.map(s => s.id);
   await writeScenes([...others, next].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)));
@@ -558,6 +647,31 @@ export async function migrateScenes(): Promise<void> {
     ...s,
     layers: s.layers.map(l => stored({ ...l, id: copyId.get(`${s.id}:${l.id}`) ?? l.id })).filter(l => p.sounds.has(l.id)),
   })));
+}
+
+/**
+ * Move a scene to sit just before another, or to the end (`null`). The order is the Ambient tab's, and with it the
+ * order of the Stream Deck's scene lists, the map's sound scene list and the playing scenes the dials step through.
+ *
+ * Runs in turn with scene commands and layer toggles, and reads the scenes when its turn comes (see oneAtATime). A
+ * layer toggle writes this same list in that queue, so a reorder that didn't wait could put back a copy from before
+ * it and lose a layer's "off". Any GM may reorder, as any GM may edit a scene, and it isn't kept in the undo history.
+ */
+export function moveScene(id: string, beforeId: string | null): Promise<void> {
+  return oneAtATime(async () => {
+    const all = scenesOf();
+    const next = reorder(all, id, beforeId);
+    if (next !== all) await writeScenes(next);
+  });
+}
+
+/** Move a scene one place up (-1) or down (1), from where it is when this command's turn comes. */
+export function nudgeScene(id: string, by: -1 | 1): Promise<void> {
+  return oneAtATime(async () => {
+    const all = scenesOf();
+    const before = stepBefore(all, id, by);
+    if (before !== undefined) await writeScenes(reorder(all, id, before));
+  });
 }
 
 /**
