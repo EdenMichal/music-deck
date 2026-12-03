@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-/** The scene editor's location and time: what it writes into the dialog, and its warning. */
+/** The scene editor's location, time and group: what it writes into the dialog, what it saves, and its warning. */
 vi.mock("../src/channels", () => ({ playlistFor: () => undefined, queueOf: () => [] }));
 
-import { clashWarning, offeredLocations, placeHtml } from "../src/ui/scene-editor";
+import { clashWarning, groupHtml, offeredLocations, placeHtml, savedGroup } from "../src/ui/scene-editor";
 import type { SoundScene } from "../src/scenes";
 
 /** Foundry's own escapeHTML, as `common/utils/helpers.mjs` has it. */
@@ -97,5 +97,50 @@ describe("the warning when a location already has a scene at that time", () => {
     expect(clashWarning(all, undefined, "Forest", "")).toBe("");
     expect(clashWarning(all, undefined, "", "day")).toBe("");
     expect(clashWarning(all, undefined, "Harbour", "day")).toBe("");
+  });
+});
+
+describe("the scene editor's Group field", () => {
+  it("is one text field with the groups in use as chips to press", () => {
+    const html = groupHtml("Travel", ["Travel", "Town"]);
+    expect(html).toMatch(/<label class="md-ed-loc">Group <input name="group" type="text" maxlength="40" autocomplete="off"\s+value="Travel"/);
+    expect(html).toContain('<div class="md-ed-locs" role="group" aria-label="Groups in use"><button type="button" class="md-ed-locchip" data-group="Travel">Travel</button><button type="button" class="md-ed-locchip" data-group="Town">Town</button></div>');
+  });
+
+  it("is empty for a scene in no group, and has no chips in a world with no groups", () => {
+    const html = groupHtml(undefined, []);
+    expect(html).toMatch(/name="group"[^>]*\s+value=""/);
+    expect(html).not.toContain("md-ed-locchip");
+  });
+
+  it("opens no pop-up of the browser's: no select, no suggestion list, no autofill", () => {
+    const html = groupHtml("Travel", ["Travel", "Town"]);
+    expect(html).not.toMatch(/<select|<datalist|<option| list=/);
+    expect(html.match(/<[a-z]+/g)).toEqual(["<div", "<label", "<input", "<div", "<button", "<button"]);
+    expect(html).toMatch(/<input name="group"[^>]* autocomplete="off"/);
+  });
+
+  it("escapes a group's name in the field and on its chip, and keeps it out of the tooltip", () => {
+    const nasty = '"><img src=x onerror="alert(1)">';
+    const html = groupHtml(nasty, [nasty]);
+    expect(html).not.toContain("<img");
+    expect(html).toContain(`value="${escapeHTML(nasty)}"`);
+    expect(html).toContain(`data-group="${escapeHTML(nasty)}">${escapeHTML(nasty)}</button>`);
+    // The one tooltip is fixed words. Foundry reads data-tooltip as markup, so no name may go in it.
+    expect(html.match(/data-tooltip="[^"]*"/g)).toEqual(['data-tooltip="The group this scene sits in, in the Ambient tab\'s My groups. A new name starts a group. Empty takes it out of its group."']);
+  });
+
+  it("offers the groups that match what is typed, as the Location field does", () => {
+    expect(offeredLocations(["Travel", "Town", "Camp"], "t")).toEqual(["Travel", "Town"]);
+    expect(offeredLocations(["Travel", "Town", "Camp"], "travel")).toEqual([]);
+  });
+
+  it("saves a typed name trimmed, and an empty field as no group", () => {
+    expect(savedGroup("  Travel ")).toBe("Travel");
+    // null, not left out: the editor's save takes the scene out of its group.
+    expect(savedGroup("")).toBeNull();
+    expect(savedGroup("   ")).toBeNull();
+    expect(savedGroup(undefined)).toBeNull();
+    expect(savedGroup("x".repeat(60))).toBe("x".repeat(40));
   });
 });

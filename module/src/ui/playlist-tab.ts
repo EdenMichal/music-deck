@@ -26,8 +26,10 @@ import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, par
 import { BUILDER_HOOK, builderOpen, openBuilder } from "./builder";
 import { addToList, deckList, loadScoreOnto, menuLabel, noticeOf, removeFromList } from "./list-actions";
 import { BUILDER_ICON, renameDialog, saveDeckDialog, scoreActions } from "./score-actions";
-import { insertionIndex, isListId, type ListId, type TrackIn } from "../builder-plan";
+import { isListId, type ListId, type TrackIn } from "../builder-plan";
 import { editScene } from "./scene-editor";
+import { askPairName, askRename } from "./scene-group-dialogs";
+import { dropMove, dropTarget, groupKey, stepped, steppedGroup, type DropBlock, type DropMove, type DropTarget, type Dragged } from "../scene-groups";
 import { openTrackEditor } from "./track-editor";
 import { getSheet } from "../cue-sheets";
 import { mayTakeFocus } from "./focus";
@@ -35,12 +37,12 @@ import { partFix } from "./part-order";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
   GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
-  positionStatus, queueCurrent, seekFraction, seekState, stepSeek, type UiState, type View,
+  positionStatus, queueCurrent, saveSceneView, saveSectionFolds, savedSectionFolds, sectionFold, seekFraction, seekState, stepSeek, type SceneView, type UiState, type View,
 } from "./view-model";
 
 const T = (name: string) => `modules/${MODULE_ID}/templates/${name}.hbs`;
 const CLASSIC_SETTING = "classicView";
-/** What a dragged sound scene carries: its id. Its own type, so nothing else in Foundry takes the drop for its own. */
+/** What a dragged sound scene or scene group carries: its id or its key. Its own type, so nothing else in Foundry takes the drop for its own. */
 const SCENE_DRAG_MIME = "application/x-music-deck-scene";
 
 const MD_PARTS = {
@@ -157,6 +159,8 @@ export function createTabClass(Base: any) {
         mdScene: act((_app, t, e) => ((e as MouseEvent).shiftKey ? scenes.stackScene(sceneOf(t)) : scenes.toggleScene(sceneOf(t)))),
         mdSceneFold: act((app, t) => app.toggleScene(sceneOf(t))),
         mdGeneralFold: act(app => app.toggleGeneral()),
+        mdSceneView: act((app, t) => app.setSceneView(t.dataset.sceneView as SceneView)),
+        mdGroupFold: act((app, t) => app.toggleSection(t.closest<HTMLElement>(".md-group"))),
         mdSceneAdd: act((app, t) => { app.ui.ambientTarget = sceneOf(t); return app.showView("library"); }),
         mdSaveScene: act(() => editScene()),
         mdEditScene: act((_app, t) => editScene(sceneOf(t))),
@@ -184,10 +188,13 @@ export function createTabClass(Base: any) {
     #keyTimers = new Map<PlayDeck, ReturnType<typeof setTimeout>>();
     /** The deck whose bar had focus before a render, to give it back after. */
     #barFocus: PlayDeck | null = null;
-    /** The sound scene being dragged by its grip. */
-    #sceneDrag: string | null = null;
-    /** A scene that was just moved, and which of its header's buttons takes focus once the list is drawn again. */
-    #sceneFocus: { id: string; action: string; until: number } | null = null;
+    /** The sound scene or the group being dragged by its grip. */
+    #sceneDrag: Dragged | null = null;
+    /**
+     * A scene or a group that was just moved, and for a scene which of its header's buttons takes focus once the list
+     * is drawn again. A group is found by its key.
+     */
+    #sceneFocus: ({ scene: string; action: string } | { group: string }) & { until: number } | null = null;
 
     get deckView(): boolean {
       return game.user.isGM && !game.settings.get(MODULE_ID, CLASSIC_SETTING);
@@ -280,6 +287,7 @@ export function createTabClass(Base: any) {
           this.deckView && ("active" in (changed ?? {}) || changed?.flags?.[MODULE_ID]) && this.render({ parts: ["now"] }))],
       ];
       new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-scene-group[data-scene-id] .md-scene-head", sceneMenu(this), { jQuery: false, fixed: true });
+      new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-group[data-group] > .md-group-head", groupMenu(this), { jQuery: false, fixed: true });
       new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-lib-folder", battleMenu(), { jQuery: false, fixed: true });
     }
 
@@ -354,14 +362,24 @@ export function createTabClass(Base: any) {
         el.querySelector<HTMLElement>(`.md-deck[data-deck=${this.#barFocus}] .md-bar[tabindex]`)?.focus({ preventScroll: true });
       }
       this.#barFocus = null;
-      // A moved scene's header is drawn again in its new place; focus follows it there, unless it has gone elsewhere.
+      // A moved scene's or group's header is drawn again in its new place; focus follows it there, unless it has gone
+      // elsewhere.
       const moved = this.#sceneFocus;
       if (moved && Date.now() < moved.until) {
         const active = document.activeElement;
-        if (!active || active === document.body || active === el || !active.isConnected) {
-          el.querySelector<HTMLElement>(`.md-scene-group[data-scene-id="${CSS.escape(moved.id)}"] .md-scene-head [data-action="${moved.action}"]`)?.focus();
-        }
+        if (!active || active === document.body || active === el || !active.isConnected) this.movedHeader(el, moved)?.focus();
       } else this.#sceneFocus = null;
+    }
+
+    /** The button that takes focus for a scene or a group that was just moved. */
+    movedHeader(el: HTMLElement, moved: { scene: string; action: string } | { group: string }): HTMLElement | null {
+      const foldOf = (group: HTMLElement | null | undefined) => group?.querySelector<HTMLElement>(":scope > .md-group-head .md-group-fold") ?? null;
+      // A group's key is free text, so it is compared, never put in a selector.
+      if ("group" in moved) return foldOf([...el.querySelectorAll<HTMLElement>(".md-group[data-group]")].find(g => g.dataset.group === moved.group));
+      const scene = el.querySelector<HTMLElement>(`.md-scene-group[data-scene-id="${CSS.escape(moved.scene)}"]`);
+      // A scene that went into a folded group isn't showing: its group's header stands in for it.
+      const folded = scene?.closest<HTMLElement>(".md-group:not(.open)");
+      return folded ? foldOf(folded) : scene?.querySelector<HTMLElement>(`.md-scene-head [data-action="${moved.action}"]`) ?? null;
     }
 
     /** Fold or unfold a section. Volumes and Decks fold in place; the tab's list needs its parts re-rendered. */
@@ -392,6 +410,32 @@ export function createTabClass(Base: any) {
       group.querySelector(".md-scene-layers")?.toggleAttribute("hidden", !open);
       group.querySelector(".md-scene-fold")?.setAttribute("aria-expanded", String(open));
       saveSceneFolds({ ...savedSceneFolds(), [id]: open });
+    }
+
+    /** Open or close a group or a location in the Ambient tab, in place, and remember it on this browser. */
+    toggleSection(section: HTMLElement | null) {
+      if (!section?.dataset.fold) return;
+      const open = !section.classList.contains("open");
+      section.classList.toggle("open", open);
+      section.querySelector(":scope > .md-group-body")?.toggleAttribute("hidden", !open);
+      section.querySelector(":scope > .md-group-head .md-group-fold")?.setAttribute("aria-expanded", String(open));
+      saveSectionFolds({ ...savedSectionFolds(), [section.dataset.fold]: open });
+    }
+
+    /**
+     * List the scenes in My groups or By location, and remember it on this browser. The sidebar tab and the big
+     * mixer share the choice, so both are drawn again.
+     */
+    async setSceneView(view: SceneView) {
+      saveSceneView(view === "places" ? "places" : "groups");
+      const tab = ui.playlists ?? this;
+      for (const app of new Set([tab, tab.popout])) if (app !== this && app?.rendered && app.deckView) app.render({ parts: ["ambient"] });
+      await this.render({ parts: ["ambient"] });
+      // The switch was drawn again: focus stays on the view that was chosen.
+      const active = document.activeElement;
+      if (!active || active === document.body || active === this.element || !active.isConnected) {
+        (this.element as HTMLElement).querySelector<HTMLElement>(".md-sview button.on")?.focus({ preventScroll: true });
+      }
     }
 
     async showView(view: View) {
@@ -632,43 +676,79 @@ export function createTabClass(Base: any) {
     }
 
     /**
-     * Sound scenes in your own order. Drag a scene by its grip: a line shows the gap it will land in, and General
-     * stays last. Alt+Up and Alt+Down move the scene whose header has focus. The listeners sit on the Ambient part, so
-     * they are bound once each time it is drawn.
+     * Sound scenes in your own order and groups (My groups). Drag a scene or a group by its grip. A line shows the gap
+     * it will land in, a dashed outline round a scene's header that the two become a group, and a dashed outline
+     * round a group that the scene joins it. General stays last. Alt+Up and Alt+Down move the scene or the group whose
+     * header has focus. Where a drag lands is worked out in scene-groups.ts (dropTarget, dropMove) from the boxes
+     * read here. The listeners sit on the Ambient part, so they are bound once each time it is drawn.
+     *
+     * By location binds none of this: the scenes' locations decide that view's order.
      */
     bindSceneOrder(el: HTMLElement) {
       const view = el.querySelector<HTMLElement>(".md-ambient:not([data-md-order])");
       if (!view) return;
       view.dataset.mdOrder = "";
-      const groups = () => [...view.querySelectorAll<HTMLElement>(".md-scene-group[data-scene-id]")];
-      const clearLine = () => { for (const g of view.querySelectorAll(".drop-before, .drop-after")) g.classList.remove("drop-before", "drop-after"); };
-      /** The scene a drop at this height lands before (`null`: the end), or undefined when it wouldn't move. */
-      const target = (e: DragEvent): string | null | undefined => {
-        const all = groups();
-        const index = insertionIndex(e.clientY, all.map(g => { const b = g.getBoundingClientRect(); return b.top + b.height / 2; }));
-        return scenes.dropBefore(all.map(g => g.dataset.sceneId!), this.#sceneDrag!, index);
+      if (view.dataset.sceneView !== "groups") return;
+      const MARKS = ["drop-before", "drop-after", "drop-pair", "drop-join"];
+      const clearMarks = () => { for (const m of view.querySelectorAll(MARKS.map(c => `.${c}`).join(", "))) m.classList.remove(...MARKS); };
+      const span = (box: Element) => { const b = box.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; };
+      const scenesIn = (box: HTMLElement) => [...box.querySelectorAll<HTMLElement>(".md-scene-group[data-scene-id]")];
+      /** The list as it is drawn: each scene outside a group and each group, with the boxes a drop is read from. */
+      const drawn = () => {
+        const boxes = [...view.querySelectorAll<HTMLElement>(":scope > .md-scene-group[data-scene-id], :scope > .md-group[data-group]")];
+        const blocks = boxes.map((box): DropBlock => (box.dataset.group === undefined
+          ? { kind: "scene", id: box.dataset.sceneId!, box: span(box), head: span(box.querySelector(".md-scene-head")!) }
+          : {
+            kind: "group", key: box.dataset.group, open: box.classList.contains("open"), box: span(box), head: span(box.querySelector(".md-group-head")!),
+            scenes: scenesIn(box).map(scene => ({ id: scene.dataset.sceneId!, box: span(scene) })),
+          }));
+        return { boxes, blocks };
+      };
+      /** Where a drag at this height would land and what that sends, or null when it would change nothing. */
+      const landing = (e: DragEvent): { target: DropTarget; move: DropMove; boxes: HTMLElement[] } | null => {
+        const drag = this.#sceneDrag!;
+        const { boxes, blocks } = drawn();
+        const target = dropTarget(e.clientY, blocks, drag);
+        const move = target && dropMove(scenes.scenesOf(), blocks, drag, target);
+        return target && move ? { target, move, boxes } : null;
+      };
+      const mark = ({ target, boxes }: { target: DropTarget; boxes: HTMLElement[] }) => {
+        if (target.kind === "gap") {
+          if (target.index < boxes.length) boxes[target.index].classList.add("drop-before");
+          else boxes.at(-1)?.classList.add("drop-after");
+        } else if (target.kind === "pair") {
+          boxes.find(box => box.dataset.sceneId === target.with)?.classList.add("drop-pair");
+        } else {
+          const group = boxes.find(box => box.dataset.group === target.group);
+          group?.classList.add("drop-join");
+          // An open group also shows the gap the scene goes into. A folded one takes it as its last scene.
+          const inside = group?.classList.contains("open") ? scenesIn(group) : [];
+          if (target.before === null) inside.at(-1)?.classList.add("drop-after");
+          else inside.find(scene => scene.dataset.sceneId === target.before)?.classList.add("drop-before");
+        }
       };
       view.addEventListener("dragstart", e => {
-        const grip = (e.target as HTMLElement).closest?.<HTMLElement>(".md-scene-grip");
-        const group = grip?.closest<HTMLElement>(".md-scene-group[data-scene-id]");
-        if (!grip || !group || !e.dataTransfer) return;
+        const grip = (e.target as HTMLElement).closest?.<HTMLElement>(".md-scene-grip, .md-group-grip");
+        const box = grip?.classList.contains("md-group-grip")
+          ? grip.closest<HTMLElement>(".md-group[data-group]") : grip?.closest<HTMLElement>(".md-scene-group[data-scene-id]");
+        if (!grip || !box || !e.dataTransfer) return;
         ui.context?.close({ animate: false });
-        this.#sceneDrag = group.dataset.sceneId!;
-        e.dataTransfer.setData(SCENE_DRAG_MIME, this.#sceneDrag);
+        this.#sceneDrag = box.dataset.group !== undefined ? { group: box.dataset.group } : { scene: box.dataset.sceneId! };
+        e.dataTransfer.setData(SCENE_DRAG_MIME, box.dataset.group ?? box.dataset.sceneId!);
         e.dataTransfer.effectAllowed = "move";
         // Show the whole header under the pointer, not the grip alone.
-        const head = group.querySelector<HTMLElement>(".md-scene-head")!;
-        const box = head.getBoundingClientRect();
-        e.dataTransfer.setDragImage(head, e.clientX - box.left, e.clientY - box.top);
-        group.classList.add("dragging");
+        const head = box.querySelector<HTMLElement>(".md-group-head, .md-scene-head")!;
+        const rect = head.getBoundingClientRect();
+        e.dataTransfer.setDragImage(head, e.clientX - rect.left, e.clientY - rect.top);
+        box.classList.add("dragging");
         // Hold the tab's re-renders until the drag ends, as for a slider, so the scenes aren't replaced under it.
         this.#dragging = true;
         // The drag can end anywhere, so listen for it on the document. The tab's own one: Foundry can move a window
         // into a browser window of its own, and a drag there never reaches the main document.
-        group.ownerDocument.addEventListener("dragend", () => {
+        box.ownerDocument.addEventListener("dragend", () => {
           this.#sceneDrag = null;
-          group.classList.remove("dragging");
-          clearLine();
+          box.classList.remove("dragging");
+          clearMarks();
           this.endDrag();
         }, { once: true });
       });
@@ -676,35 +756,40 @@ export function createTabClass(Base: any) {
         if (!this.#sceneDrag || !e.dataTransfer?.types.includes(SCENE_DRAG_MIME)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
-        clearLine();
-        const before = target(e);
-        if (before === undefined) return;
-        const all = groups();
-        if (before === null) all.at(-1)?.classList.add("drop-after");
-        else all.find(g => g.dataset.sceneId === before)?.classList.add("drop-before");
+        clearMarks();
+        const land = landing(e);
+        if (land) mark(land);
       });
       view.addEventListener("dragleave", e => {
-        if (this.#sceneDrag && !view.contains(e.relatedTarget as Node | null)) clearLine();
+        if (this.#sceneDrag && !view.contains(e.relatedTarget as Node | null)) clearMarks();
       });
       view.addEventListener("drop", e => {
-        const id = this.#sceneDrag;
-        if (!id || !e.dataTransfer?.types.includes(SCENE_DRAG_MIME)) return;
+        if (!this.#sceneDrag || !e.dataTransfer?.types.includes(SCENE_DRAG_MIME)) return;
         e.preventDefault();
-        const before = target(e);
-        clearLine();
-        if (before === undefined) return;
-        guard(this.moveScene(id, () => scenes.moveScene(id, before), mayTakeFocus(document.activeElement) ? "mdSceneFold" : null));
+        const land = landing(e);
+        clearMarks();
+        if (land) guard(this.dropScene(land.move, mayTakeFocus(document.activeElement)));
       });
       view.addEventListener("keydown", e => {
         const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
         if (!by || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-        const from = (e.target as HTMLElement).closest?.<HTMLElement>(".md-scene-group[data-scene-id] .md-scene-head [data-action]");
+        const from = (e.target as HTMLElement).closest?.<HTMLElement>(".md-scene-group[data-scene-id] .md-scene-head [data-action], .md-group[data-group] > .md-group-head [data-action]");
         if (!from) return;
         // These keys are the scene's here. Foundry's keybindings listen on the window, so keep them from getting there.
         e.preventDefault();
         e.stopPropagation();
-        this.stepScene(sceneOf(from), by, from.dataset.action!);
+        const group = from.closest<HTMLElement>(".md-group-head")?.closest<HTMLElement>(".md-group[data-group]");
+        if (group) this.stepGroup(group.dataset.groupName!, by);
+        else this.stepScene(sceneOf(from), by, from.dataset.action!);
       });
+    }
+
+    /** What a drop does: move a scene, with the group it lands in, move a group, or ask for a name and pair two. */
+    async dropScene(move: DropMove, focus: boolean) {
+      if (move.do === "moveGroup") return this.moveGroup(move.group, () => scenes.moveGroup(move.group, move.before), focus);
+      if (move.do === "place") return this.moveScene(move.id, () => scenes.moveScene(move.id, move.before, move.group), focus ? "mdSceneFold" : null);
+      const name = await askPairName(move.id, move.with);
+      if (name !== null) await this.moveScene(move.id, () => scenes.groupScenes(move.id, move.with, name));
     }
 
     /**
@@ -712,15 +797,48 @@ export function createTabClass(Base: any) {
      * header that takes focus once the list is drawn again (`null`: leave focus where it is).
      */
     async moveScene(id: string, move: () => Promise<void>, focus: string | null = "mdSceneFold") {
-      if (focus) this.#sceneFocus = { id, action: focus, until: Date.now() + 2000 };
+      if (focus) this.#sceneFocus = { scene: id, action: focus, until: Date.now() + 2000 };
       await move();
       const place = scenes.placeText(scenes.scenesOf(), id);
       if (place) this.announce(place);
     }
 
-    /** Move a scene one place up or down. At the top or the bottom nothing moves, and its place is read out again. */
+    /** Move a scene one step up or down. Where it can't go further nothing moves, and its place is read out again. */
     stepScene(id: string, by: -1 | 1, focus = "mdSceneFold") {
       guard(this.moveScene(id, () => scenes.nudgeScene(id, by), focus));
+    }
+
+    /** Move a whole group, or rename it to `as`, then say where it sits now. Focus follows its header. */
+    async moveGroup(name: string, move: () => Promise<void>, focus = true, as = name) {
+      if (focus) this.#sceneFocus = { group: groupKey(as), until: Date.now() + 2000 };
+      await move();
+      const place = scenes.groupPlaceText(scenes.scenesOf(), as);
+      if (place) this.announce(place);
+    }
+
+    /** Move a group one step up or down, over its whole neighbour. */
+    stepGroup(name: string, by: -1 | 1) {
+      guard(this.moveGroup(name, () => scenes.nudgeGroup(name, by)));
+    }
+
+    /** Ask for a group's new name and give it. A folded group stays folded under its new name. */
+    async renameGroup(name: string) {
+      const to = await askRename(name);
+      if (to === null) return;
+      const folds = savedSectionFolds();
+      const was = folds[sectionFold("groups", groupKey(name))];
+      if (was !== undefined) saveSectionFolds({ ...folds, [sectionFold("groups", groupKey(to))]: was });
+      await this.moveGroup(name, () => scenes.renameGroup(name, to), true, to);
+    }
+
+    /** Take a group away and leave its scenes where they are. Focus goes to the first of them. */
+    async ungroup(name: string) {
+      const key = groupKey(name);
+      const members = scenes.scenesOf().filter(s => groupKey(s.group) === key);
+      if (!members.length) return;
+      this.#sceneFocus = { scene: members[0].id, action: "mdSceneFold", until: Date.now() + 2000 };
+      await scenes.ungroup(name);
+      this.announce(`${name} ungrouped. Its ${members.length === 1 ? "scene stays where it is" : `${members.length} scenes stay where they are`}.`);
     }
 
     /** Read `text` out through the tab's polite live region. Cleared first, so the same words are read again. */
@@ -1016,10 +1134,19 @@ function layerMenu(target: HTMLElement, items: any[]): void {
   items.push(editCuesItem());
 }
 
-/** Right-click on a sound scene's header. Move up and Move down show where there is somewhere to move to. */
-function sceneMenu(app: { stepScene(id: string, by: -1 | 1): void }) {
+/** The scenes can be reordered and grouped where this header is: in My groups, and not in By location. */
+const inOrder = (t: HTMLElement) => t.closest<HTMLElement>(".md-ambient")?.dataset.sceneView === "groups";
+
+/**
+ * Right-click on a sound scene's header. Move up and Move down show where there is somewhere to move to, and Remove
+ * from group on a scene that is in one. By location shows none of the three: the locations decide its order.
+ */
+function sceneMenu(app: { stepScene(id: string, by: -1 | 1): void; moveScene(id: string, move: () => Promise<void>): Promise<void> }) {
   const scene = (t: HTMLElement) => scenes.scenesOf().find(s => s.id === sceneOf(t));
-  const canStep = (t: HTMLElement, by: -1 | 1) => scenes.stepBefore(scenes.scenesOf(), sceneOf(t), by) !== undefined;
+  const canStep = (t: HTMLElement, by: -1 | 1) => {
+    const all = scenes.scenesOf();
+    return inOrder(t) && stepped(all, sceneOf(t), by) !== all;
+  };
   return [
     {
       label: "Edit…", icon: '<i class="fa-solid fa-pen"></i>',
@@ -1038,6 +1165,11 @@ function sceneMenu(app: { stepScene(id: string, by: -1 | 1): void }) {
       onClick: (_e: Event, t: HTMLElement) => app.stepScene(sceneOf(t), 1),
     },
     {
+      label: "Remove from group", icon: '<i class="fa-solid fa-arrow-right-from-bracket"></i>',
+      visible: (t: HTMLElement) => inOrder(t) && !!scene(t)?.group,
+      onClick: (_e: Event, t: HTMLElement) => { const id = sceneOf(t); guard(app.moveScene(id, () => scenes.setSceneGroup(id, null))); },
+    },
+    {
       label: "Delete", icon: '<i class="fa-solid fa-trash"></i>',
       onClick: async (_e: Event, t: HTMLElement) => {
         const s = scene(t);
@@ -1050,6 +1182,28 @@ function sceneMenu(app: { stepScene(id: string, by: -1 | 1): void }) {
         });
         if (ok) await scenes.deleteScene(s.id);
       },
+    },
+  ];
+}
+
+/** Right-click on a group's header, in My groups. Move up and Move down show where there is somewhere to move to. */
+function groupMenu(app: { renameGroup(name: string): Promise<void>; ungroup(name: string): Promise<void>; stepGroup(name: string, by: -1 | 1): void }) {
+  // The group's name is free text. It is read from the page as data and never written into a label.
+  const groupOf = (t: HTMLElement) => t.closest<HTMLElement>(".md-group[data-group]")!.dataset.groupName!;
+  const canStep = (t: HTMLElement, by: -1 | 1) => {
+    const all = scenes.scenesOf();
+    return steppedGroup(all, groupOf(t), by) !== all;
+  };
+  return [
+    { label: "Rename…", icon: '<i class="fa-solid fa-pen"></i>', onClick: (_e: Event, t: HTMLElement) => guard(app.renameGroup(groupOf(t))) },
+    { label: "Ungroup", icon: '<i class="fa-solid fa-object-ungroup"></i>', onClick: (_e: Event, t: HTMLElement) => guard(app.ungroup(groupOf(t))) },
+    {
+      label: "Move up", icon: '<i class="fa-solid fa-arrow-up"></i>', visible: (t: HTMLElement) => canStep(t, -1),
+      onClick: (_e: Event, t: HTMLElement) => app.stepGroup(groupOf(t), -1),
+    },
+    {
+      label: "Move down", icon: '<i class="fa-solid fa-arrow-down"></i>', visible: (t: HTMLElement) => canStep(t, 1),
+      onClick: (_e: Event, t: HTMLElement) => app.stepGroup(groupOf(t), 1),
     },
   ];
 }
