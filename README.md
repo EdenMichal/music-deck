@@ -137,6 +137,8 @@ While the Battle deck is in, the Stream Deck's **Music Dial** works it. Turn it 
 
 In a scene's configuration, under **Miscellaneous › Audio › Music Deck sound scene**, pick a sound scene. When you activate that scene for the players, the sound scene fades in as if you'd pressed its Sound Scene key. "None" leaves the sound alone.
 
+Under it is **Time of day follows this map's darkness**. Tick it and the map's darkness sets Music Deck's Time of day. See **Locations, day and night** below.
+
 ### Players
 
 - **Online play shows "Click to turn on sound."** Browsers won't play sound until you click in the page once. Until a player does, a banner asks for that click, and the GM's status line names them.
@@ -162,6 +164,7 @@ In a scene's configuration, under **Miscellaneous › Audio › Music Deck sound
 - Each layer has its level and a **×**. A layer you remove here goes when you press **Save**.
 - **＋ Add a sound** searches the other ambient layers and the Library as you type. Click a result or press Enter. A General layer moves into the scene (one that follows the folder gets copied), another scene's layer gets copied, and a Library file becomes a new layer when you press **Save**.
 - The swatches under the name set the scene's colour. See **Scene colours** below.
+- **Location** and the box beside it join the scene to a place and give it a time of day. See **Locations, day and night** below.
 - Right-clicking a scene's name also offers **Add the layers playing now**, and **Delete**, which deletes the scene and its layers.
 
 The first time the GM opens a world after this change, Music Deck converts its older scenes. A layer that two scenes shared becomes one layer per scene, at the level each scene had saved.
@@ -194,6 +197,39 @@ Scenes sit in the order you give them. Hover a scene's header, or tab into it, a
 - **One at a time.** Forest Day and Forest Night don't move as a pair. General stays last.
 - **The same order everywhere.** The scene lists in Stream Deck key settings and the map's sound scene list use it. The Ambient Dial and the Scene Mix Dial step through the playing scenes in it too, so a reorder mid-session changes the order they step in. A Scene Mix Dial with no scene picked sits on the first playing scene, so a reorder can move it to another one.
 - **No undo.** Any GM can reorder, and Undo doesn't cover it. Drag the scene back.
+
+#### Locations, day and night
+
+A place often needs two sound scenes, one for the day and one for the night. Give both the same **Location** and Music Deck treats them as one place. Change the **Time of day** and the one that's playing fades to the other.
+
+**Setting up Forest.** You make three scenes. Each is an ordinary sound scene with its own layers.
+
+1. **Forest Day.** Press **＋ New scene…** in the Ambient tab and name it "Forest Day". Type "Forest" in **Location**, and choose **Day** in the box beside it. Add the daytime sounds, such as birdsong and wind in the leaves. Press **Save**.
+2. **Forest Night.** Make a second scene and name it "Forest Night". Start typing in **Location** and pick "Forest" from the suggestions, so you type it once. Choose **Night**. Add owls and crickets, and save.
+3. **Forest River.** Some sounds run day and night, such as a river. Put those in a third scene. Give it the location "Forest" and leave the box at **Any time**. This scene never swaps.
+
+To play the forest by day, press ▶ on Forest Day, then Shift-click ▶ on Forest River to add it on top. A Scene Combo key that holds both does the same with one press. When night falls, press **Night** on the Time of day switch. Forest Day fades to Forest Night over 2 seconds, and the river runs on without a break.
+
+The third scene is there because a layer belongs to one scene. A river in both Forest Day and Forest Night is two copies of the file, and a swap fades one out and the other in. On a loop with a pattern you may hear it start again. In an Any time scene it never stops.
+
+- **The switch.** **Time of day** sits under Tension at the top of the tab, with a sun for Day and a moon for Night. It needs no map. A new world starts at Day, and a reload keeps the time.
+- **What swaps.** A scene swaps when it is on, its time is the other one, and its location has a scene for the new time. Stacked scenes, General layers and the tension level stay as they are. A scene with no location never swaps, and neither does an Any time scene.
+- **Pressing a scene plays that scene.** Press Forest Night by day and you hear Forest Night. The time stays at Day.
+- **A press on the switch always acts.** Say it is Day and you played Forest Night by hand. Press **Day** again and Forest Night fades to Forest Day.
+- **Each scene keeps its own level and mix.** Forest Day at 40% and Forest Night at 100% stay that way. A layer you turned off in Forest Night stays off there. A scene whose Level you had turned down to 0 comes back at full when a swap starts it, so a swap is never silent.
+- **A scene with nothing to play.** If Forest Night is empty, or every layer in it is off, Forest Day keeps playing at night.
+- **Tension.** The scene that comes in plays its layers for the level now. A waiting layer you turned on by hand stops when its scene swaps, and its tooltip says so.
+- **While the ambience is paused.** Change the time and the scenes waiting to come back swap there and then. The next tap on the Ambient Dial's strip, or ▶ on the tab's ambient line, brings back the new ones. With no change of time, it brings back exactly what you paused.
+- **Two Day scenes in one location.** The editor warns you and saves anyway. The first of the two in the list is the one that swaps in.
+- **Spelling.** Capitals and stray spaces don't matter. "Forest" and "forest" are one place, and each scene shows the name as you typed it.
+- **In the Ambient tab** a scene with a location shows it under its name, after a sun or a moon.
+- **Following a map.** In a map's configuration, under **Miscellaneous › Audio**, tick **Time of day follows this map's darkness**. It is off by default, because a dungeon is dark at noon. While that map is the active one, the time turns to Night when its darkness passes halfway, and back to Day when it drops below. Foundry's own Day and Night lighting buttons do that. The sound takes its usual 2 seconds, at the start of Foundry's longer fade.
+- **Activating a map that follows its darkness** sets the time from that darkness and plays its sound scene for that time. A dark map that names Forest Day plays Forest Night.
+- **Only the active map counts.** Darken a map you are only looking at and the table's sound stays as it is. A map whose darkness is locked doesn't change the time either.
+- **What ignores the time.** Decks A and B, scores, the Battle deck and General layers.
+- **Stream Deck.** There is no Time of day key yet, and the plugin needs no update. After a swap the Forest Night key lights and the Forest Day key goes dark. A Scene Combo key that holds Forest Day goes dark too, and a press on it plays the scenes it names, as before.
+- **Keyboard.** Configure Controls lists Time of day: Day, Time of day: Night and Time of day: flip between Day and Night, with no keys set.
+- **Macros.** `game.modules.get("music-deck").api.timeOfDay.set("night")` sets the time, and `set("flip")` flips it. `get()` reads it. The `musicDeck.timeOfDay` hook gets the new time and the one before, each time it changes. `setScene` keeps a scene's `location` and `time` when you leave them out. Pass `null` to clear one.
 
 ### Tension
 
