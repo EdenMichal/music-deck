@@ -799,18 +799,24 @@ export async function setScene(scene: SceneEdit): Promise<void> {
   const levels = layers.filter(l => l.volume !== undefined && Math.abs(p.sounds.get(l.id).volume - roundLevel(l.volume)) > LEVEL_EPSILON);
   if (levels.length) await p.updateEmbeddedDocuments("PlaylistSound", levels.map(l => ({ _id: l.id, volume: roundLevel(l.volume!) })));
   if (dropped.length) await p.deleteEmbeddedDocuments("PlaylistSound", dropped);
-  // Moving a layer in takes it out of whichever scene listed it before (an unsorted layer has none).
-  // A layer you turned off in the scene stays off.
-  const before = all.find(s => s.id === scene.id);
-  const wasOff = new Set((before?.layers ?? []).filter(l => l.off).map(l => l.id));
-  const next: SoundScene = {
-    id: scene.id, name: scene.name.trim() || "Scene", ...mergeFields(before ?? {}, scene),
-    layers: layers.map(({ id, at }) => stored({ id, off: wasOff.has(id), at })),
-  };
-  const others = all.filter(s => s.id !== scene.id).map(s => ({ ...s, layers: s.layers.filter(l => !keep.has(l.id)) }));
-  const order = all.map(s => s.id);
-  const list = [...others, next].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  await writeScenes(rejoined(list, scene.id, groupKey(before?.group)));
+  // The list itself is written in turn with the other scene commands, from the list as it is then, so a layer toggle
+  // or a group move that landed while the sounds were being changed isn't put back.
+  await oneAtATime(async () => {
+    let now = scenesOf(p);
+    if (!now.some(s => s.id === scene.id)) now = [...now, { id: scene.id, name: scene.name, layers: [] }];
+    // Moving a layer in takes it out of whichever scene listed it before (an unsorted layer has none).
+    // A layer you turned off in the scene stays off.
+    const before = now.find(s => s.id === scene.id);
+    const wasOff = new Set((before?.layers ?? []).filter(l => l.off).map(l => l.id));
+    const next: SoundScene = {
+      id: scene.id, name: scene.name.trim() || "Scene", ...mergeFields(before ?? {}, scene),
+      layers: layers.map(({ id, at }) => stored({ id, off: wasOff.has(id), at })),
+    };
+    const others = now.filter(s => s.id !== scene.id).map(s => ({ ...s, layers: s.layers.filter(l => !keep.has(l.id)) }));
+    const order = now.map(s => s.id);
+    const list = [...others, next].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    await writeScenes(rejoined(list, scene.id, groupKey(before?.group)));
+  });
 }
 
 /** Delete a scene and the layers it owns. */
@@ -820,7 +826,11 @@ export async function deleteScene(id: string): Promise<void> {
   if (!p || !scene) return;
   const own = scene.layers.map(l => l.id).filter(layerId => p.sounds.has(layerId));
   if (own.length) await p.deleteEmbeddedDocuments("PlaylistSound", own);
-  await writeScenes(scenesOf(p).filter(s => s.id !== id));
+  // In turn with the other scene commands, from the list as it is then.
+  await oneAtATime(async () => {
+    const now = scenesOf(p);
+    if (now.some(s => s.id === id)) await writeScenes(now.filter(s => s.id !== id));
+  });
 }
 
 /**

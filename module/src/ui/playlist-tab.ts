@@ -37,7 +37,7 @@ import { partFix } from "./part-order";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
   GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
-  positionStatus, queueCurrent, saveSceneView, saveSectionFolds, savedSectionFolds, sectionFold, seekFraction, seekState, stepSeek, type SceneView, type UiState, type View,
+  positionStatus, queueCurrent, forgetGroupFold, saveSceneView, saveSectionFolds, savedSectionFolds, sectionFold, seekFraction, seekState, stepSeek, type SceneView, type UiState, type View,
 } from "./view-model";
 
 const T = (name: string) => `modules/${MODULE_ID}/templates/${name}.hbs`;
@@ -789,7 +789,9 @@ export function createTabClass(Base: any) {
       if (move.do === "moveGroup") return this.moveGroup(move.group, () => scenes.moveGroup(move.group, move.before), focus);
       if (move.do === "place") return this.moveScene(move.id, () => scenes.moveScene(move.id, move.before, move.group), focus ? "mdSceneFold" : null);
       const name = await askPairName(move.id, move.with);
-      if (name !== null) await this.moveScene(move.id, () => scenes.groupScenes(move.id, move.with, name));
+      if (name === null) return;
+      if (!scenes.scenesOf().some(s => groupKey(s.group) === groupKey(name))) forgetGroupFold(name);
+      await this.moveScene(move.id, () => scenes.groupScenes(move.id, move.with, name));
     }
 
     /**
@@ -838,6 +840,7 @@ export function createTabClass(Base: any) {
       if (!members.length) return;
       this.#sceneFocus = { scene: members[0].id, action: "mdSceneFold", until: Date.now() + 2000 };
       await scenes.ungroup(name);
+      forgetGroupFold(name);
       this.announce(`${name} ungrouped. Its ${members.length === 1 ? "scene stays where it is" : `${members.length} scenes stay where they are`}.`);
     }
 

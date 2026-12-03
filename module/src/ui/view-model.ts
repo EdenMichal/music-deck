@@ -21,7 +21,7 @@ import { hearingSummary, playMode, playersHearing } from "../players";
 import { activeScene, activeScenes, groupLayers, scenesOf, tensionOf, timeOf, timePartner } from "../scenes";
 import { LEVELS, LEVEL_NAMES, playsAt, waitLabel, type TensionLevel, type TensionState } from "../tension-level";
 import { TIMES, TIME_NAMES, otherTime, type TimeOfDay } from "../time-of-day";
-import { arrangeGroups, arrangeLocations } from "../scene-groups";
+import { arrangeGroups, arrangeLocations, groupKey } from "../scene-groups";
 import { followsDarkness } from "../day-night";
 import { getSheet } from "../cue-sheets";
 import { pendingCue, playingCueOf } from "../cue-player";
@@ -512,6 +512,18 @@ export function savedSectionFolds(): Record<string, boolean> {
 }
 export function saveSectionFolds(folds: Record<string, boolean>): void {
   try { localStorage.setItem(SECTION_FOLDS_KEY, JSON.stringify(folds)); } catch { /* private window: just don't remember */ }
+}
+/**
+ * Forget how a group was folded. Called when a group goes away (ungroup) and when one is made under a name no scene
+ * has, so a new group that takes an old name opens, and the scenes you just put in it don't vanish under a folded
+ * header.
+ */
+export function forgetGroupFold(name: string): void {
+  const folds = savedSectionFolds();
+  const key = sectionFold("groups", groupKey(name));
+  if (!(key in folds)) return;
+  delete folds[key];
+  saveSectionFolds(folds);
 }
 
 /** The switch at the top of the Ambient tab: My groups and By location, the view that shows pressed. */

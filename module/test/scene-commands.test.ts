@@ -642,6 +642,20 @@ describe("scene groups", () => {
     expect(playingNow().sort()).toEqual(["birds", "owls", "tavern"]);
   });
 
+  it("an editor save and a delete wait their turn, so a group command sent with them isn't undone", async () => {
+    // Each saves or deletes sounds first, then writes the list. A group command that lands in that wait stays.
+    const forest = scenes()[1];
+    await Promise.all([
+      setScene({ ...forest, layers: [{ id: "birds", volume: 0.3 }] }),
+      nudgeGroup("Forest", -1),
+    ]);
+    expect(shape()).toEqual(["day:Forest", "night:Forest", "river:Forest", "camp", "storm", "town"]);
+    expect(byId("day").layers).toEqual([{ id: "birds" }]);
+    await Promise.all([deleteScene("town"), ungroup("Forest"), toggleLayer("rain")]);
+    expect(shape()).toEqual(["day", "night", "river", "camp", "storm"]);
+    expect(byId("storm").layers).toEqual([{ id: "rain", off: true }]);
+  });
+
   it("two steps of a group sent close together each move it one place", async () => {
     await Promise.all([nudgeGroup("Forest", 1), nudgeGroup("Forest", 1)]);
     expect(shape()).toEqual(["camp", "storm", "town", "day:Forest", "night:Forest", "river:Forest"]);

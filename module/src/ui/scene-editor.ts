@@ -29,7 +29,8 @@ import { followsFolder } from "../general";
 import { LEVELS, LEVEL_NAMES, normalizeAt, type TensionLevel } from "../tension-level";
 import { SCENE_COLORS } from "../scene-colors";
 import { TIMES, TIME_NAMES, clashOf, cleanLocation, isTime, locationKey, locationsOf, type TimeOfDay } from "../time-of-day";
-import { GROUP_MAX, cleanGroup, groupsOf } from "../scene-groups";
+import { GROUP_MAX, cleanGroup, groupKey, groupsOf } from "../scene-groups";
+import { forgetGroupFold } from "./view-model";
 
 const pct = (volume: number) => Math.round(volume * 100);
 const esc = (s: string) => foundry.utils.escapeHTML(s);
@@ -219,7 +220,10 @@ export async function editScene(id?: string): Promise<void> {
   // An empty location clears it, and the time with it. Any time clears the time.
   const location = cleanLocation(result.location) ?? null;
   const time = location && isTime(result.time) ? result.time : null;
-  await scenes.setScene({ id: existing?.id ?? foundry.utils.randomID(), name, color, location, time, group: savedGroup(result.group), layers: sceneLayers });
+  const group = savedGroup(result.group);
+  // A group made here under a name no scene has opens, whatever an old group of that name was.
+  if (group && !scenes.scenesOf().some(s => groupKey(s.group) === groupKey(group))) forgetGroupFold(group);
+  await scenes.setScene({ id: existing?.id ?? foundry.utils.randomID(), name, color, location, time, group, layers: sceneLayers });
 }
 
 /** What the Group field saves: the name as it's kept, or `null`, which takes the scene out of its group. */

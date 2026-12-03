@@ -22,7 +22,7 @@ vi.mock("../src/general", async original => ({
 
 import { groupNameHtml } from "../src/ui/scene-group-dialogs";
 import {
-  ambientContext, saveSceneView, saveSectionFolds, savedSceneView, savedSectionFolds, sceneViewSwitch, sectionFold, sectionHead, sectionSummary,
+  ambientContext, forgetGroupFold, saveSceneView, saveSectionFolds, savedSceneView, savedSectionFolds, sceneViewSwitch, sectionFold, sectionHead, sectionSummary,
 } from "../src/ui/view-model";
 
 /** Foundry's own escapeHTML, as `common/utils/helpers.mjs` has it. */
@@ -449,4 +449,25 @@ describe("the tab's own handlers, read from its source", () => {
     expect(moves).toContain("const place = scenes.groupPlaceText(scenes.scenesOf(), as);\n      if (place) this.announce(place);");
     expect(moves).toMatch(/this\.announce\(`\$\{name\} ungrouped\./);
   });
+
+describe("a group's fold after the group goes", () => {
+  it("is forgotten, so a new group under the old name opens with its scenes showing", () => {
+    browserStorage();
+    saveSectionFolds({ [sectionFold("groups", "new group")]: false, [sectionFold("places", "new group")]: false, [sectionFold("groups", "forest")]: false });
+    forgetGroupFold(" New  Group ");
+    expect(savedSectionFolds()).toEqual({ [sectionFold("places", "new group")]: false, [sectionFold("groups", "forest")]: false });
+    // Nothing kept for that name: nothing to forget, and nothing written.
+    forgetGroupFold("Harbour");
+    expect(savedSectionFolds()).toEqual({ [sectionFold("places", "new group")]: false, [sectionFold("groups", "forest")]: false });
+  });
+
+  it("is forgotten by the tab when a group is ungrouped or made under a name no scene has, and by the editor", () => {
+    const tab = readFileSync(new URL("../src/ui/playlist-tab.ts", import.meta.url), "utf8");
+    expect(tab).toMatch(/await scenes\.ungroup\(name\);\s*forgetGroupFold\(name\);/);
+    expect(tab).toMatch(/if \(!scenes\.scenesOf\(\)\.some\(s => groupKey\(s\.group\) === groupKey\(name\)\)\) forgetGroupFold\(name\);\s*await this\.moveScene\(move\.id, \(\) => scenes\.groupScenes/);
+    const editor = readFileSync(new URL("../src/ui/scene-editor.ts", import.meta.url), "utf8");
+    expect(editor).toMatch(/if \(group && !scenes\.scenesOf\(\)\.some\(s => groupKey\(s\.group\) === groupKey\(group\)\)\) forgetGroupFold\(group\);/);
+  });
+});
+
 });

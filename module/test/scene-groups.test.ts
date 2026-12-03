@@ -180,6 +180,24 @@ describe("placing a scene", () => {
     expect(placed(scenes, "town", null, null)).toBe(scenes);
   });
 
+  it("the only scene of a group, dropped into its own group, stays where it is, wherever the group sits", () => {
+    const scenes = [scene("camp"), scene("solo", "Solo"), scene("town"), scene("storm")];
+    expect(placed(scenes, "solo", null, "Solo")).toBe(scenes);
+    expect(placed(scenes, "solo", null, "solo")).toBe(scenes);
+    // A drop on its own group's header, the lower half of the scene or the strip under it sends nothing.
+    const blocks: DropBlock[] = [
+      { kind: "scene", id: "camp", box: { top: 0, bottom: 40 }, head: { top: 0, bottom: 30 } },
+      { kind: "group", key: "solo", open: true, box: { top: 50, bottom: 140 }, head: { top: 50, bottom: 80 }, scenes: [{ id: "solo", box: { top: 85, bottom: 120 } }] },
+      { kind: "scene", id: "town", box: { top: 150, bottom: 190 }, head: { top: 150, bottom: 180 } },
+      { kind: "scene", id: "storm", box: { top: 200, bottom: 240 }, head: { top: 200, bottom: 230 } },
+    ];
+    for (const y of [65, 110, 126, 132]) {
+      const target = dropTarget(y, blocks, { scene: "solo" });
+      expect(target?.kind).toBe("join");
+      expect(dropMove(scenes, blocks, { scene: "solo" }, target!)).toBeNull();
+    }
+  });
+
   it("the only scene of a group, held over its own group, keeps the name as it was typed", () => {
     const scenes = [scene("camp"), scene("day", "Old Forest")];
     expect(placed(scenes, "day", null, "old forest")).toBe(scenes);

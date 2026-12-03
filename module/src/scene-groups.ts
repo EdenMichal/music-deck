@@ -151,6 +151,8 @@ export function placed<T extends Grouped>(scenes: T[], id: string, beforeId: str
     // The group keeps the spelling its scenes have, the moved scene's own when it is the only one.
     name = members.length ? cleanGroup(members[0].group) : groupKey(moved.group) === key ? cleanGroup(moved.group) : cleanGroup(group);
     if (members.length && groupKey(rest[at]?.group) !== key) at = rest.indexOf(members.at(-1)!) + 1;
+    // The only scene of its group, dropped into that group: it is already there, so it stays where it is.
+    else if (!members.length && groupKey(moved.group) === key && beforeId === null) at = from;
   }
   return changed(scenes, gathered([...rest.slice(0, at), withGroup(moved, name), ...rest.slice(at)]));
 }
