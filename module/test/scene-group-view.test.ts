@@ -393,3 +393,60 @@ describe("the look of groups, locations and drops", () => {
     expect(css).toMatch(/\.md-deck-view \.md-group-sum \{[^}]*color: var\(--md-text-2\);[^}]*font-variant-numeric: tabular-nums;/);
   });
 });
+
+describe("the tab's own handlers, read from its source", () => {
+  // The tab is drawn by Foundry and can't be loaded here, so these read what it is written to do.
+  const tab = readFileSync(new URL("../src/ui/playlist-tab.ts", import.meta.url), "utf8");
+  const part = (from: string, to: string) => tab.slice(tab.indexOf(from), tab.indexOf(to, tab.indexOf(from)));
+
+  it("By location binds no drag and no Alt+Up or Alt+Down: the view is checked before any listener is added", () => {
+    const bind = part("    bindSceneOrder(el: HTMLElement) {", "    /** What a drop does");
+    const guard = bind.indexOf('if (view.dataset.sceneView !== "groups") return;');
+    expect(guard).toBeGreaterThan(0);
+    expect(guard).toBeLessThan(bind.indexOf("addEventListener"));
+    expect(bind.match(/view\.addEventListener\("(\w+)"/g)).toEqual(
+      ["dragstart", "dragover", "dragleave", "drop", "keydown"].map(type => `view.addEventListener("${type}"`));
+  });
+
+  it("By location hides Move up, Move down and Remove from group in a scene's menu", () => {
+    expect(tab).toContain('const inOrder = (t: HTMLElement) => t.closest<HTMLElement>(".md-ambient")?.dataset.sceneView === "groups";');
+    const menu = part("function sceneMenu(", "function groupMenu(");
+    expect(menu).toContain("return inOrder(t) && stepped(all, sceneOf(t), by) !== all;");
+    expect(menu).toContain('label: "Remove from group", icon: \'<i class="fa-solid fa-arrow-right-from-bracket"></i>\',\n      visible: (t: HTMLElement) => inOrder(t) && !!scene(t)?.group,');
+    // The rest of the menu stays: a scene can still be edited and deleted there.
+    for (const label of ["Edit…", "Delete"]) expect(menu).toContain(`label: "${label}"`);
+  });
+
+  it("a group's menu has Rename, Ungroup, Move up and Move down, on a group's header only", () => {
+    const menu = part("function groupMenu(", "/** Right-click on a Score");
+    expect([...menu.matchAll(/label: ("[^"]*")/g)].map(m => m[1])).toEqual(['"Rename…"', '"Ungroup"', '"Move up"', '"Move down"']);
+    // A location's header has data-place, not data-group, so the menu never opens on one.
+    expect(tab).toContain('".md-group[data-group] > .md-group-head", groupMenu(this)');
+  });
+
+  it("never writes a group's name into a menu label or a selector", () => {
+    const menu = part("function groupMenu(", "/** Right-click on a Score");
+    // Foundry draws a menu label as markup. Every label here is fixed words.
+    expect(menu).not.toMatch(/label: [^"]/);
+    expect(menu).toContain('t.closest<HTMLElement>(".md-group[data-group]")!.dataset.groupName!');
+    // Focus finds a moved group by comparing its key, not by a selector built from it.
+    expect(tab).toContain('[...el.querySelectorAll<HTMLElement>(".md-group[data-group]")].find(g => g.dataset.group === moved.group)');
+    expect(tab).not.toMatch(/data-group(-name)?=["']?\$\{/);
+  });
+
+  it("sends every drop and key through the queued commands", () => {
+    const moves = part("    async dropScene(", "    /** Read `text` out");
+    for (const command of ["moveGroup(move.group, move.before)", "moveScene(move.id, move.before, move.group)", "groupScenes(move.id, move.with, name)", "nudgeScene(id, by)", "nudgeGroup(name, by)", "renameGroup(name, to)", "ungroup(name)"]) {
+      expect(moves).toContain(`scenes.${command}`);
+    }
+    // The tab writes no scene list itself.
+    expect(tab).not.toMatch(/setFlag\([^)]*"scenes"/);
+  });
+
+  it("says where a moved scene or group sits now, through the live region", () => {
+    const moves = part("    async dropScene(", "    /** Read `text` out");
+    expect(moves).toContain("const place = scenes.placeText(scenes.scenesOf(), id);\n      if (place) this.announce(place);");
+    expect(moves).toContain("const place = scenes.groupPlaceText(scenes.scenesOf(), as);\n      if (place) this.announce(place);");
+    expect(moves).toMatch(/this\.announce\(`\$\{name\} ungrouped\./);
+  });
+});

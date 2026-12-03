@@ -188,6 +188,8 @@ describe("placing a scene", () => {
   it("puts a list whose groups were apart right as it moves", () => {
     const broken = [scene("day", "Forest"), scene("camp"), scene("night", "Forest"), scene("town")];
     expect(shape(placed(broken, "town", "camp"))).toEqual(["day:Forest", "night:Forest", "town", "camp"]);
+    // The gap is read from the list as it is drawn. Night is drawn right under Day, so above Night is inside Forest.
+    expect(shape(placed(broken, "town", "night"))).toEqual(["day:Forest", "town:Forest", "night:Forest", "camp"]);
   });
 
   it("with no groups anywhere is a plain reorder, for every scene and every gap", () => {
