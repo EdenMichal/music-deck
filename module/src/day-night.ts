@@ -11,7 +11,7 @@
  */
 import { MODULE_ID } from "./live-gain";
 import { TIME_HOOK, changeTime, timeOf } from "./scenes";
-import { crossed, isTime, otherTime, sideOf, type TimeOfDay } from "./time-of-day";
+import { DARKNESS_LINE, crossed, isTime, otherTime, sideOf, type TimeOfDay } from "./time-of-day";
 
 export { TIME_HOOK };
 
@@ -51,12 +51,22 @@ export const followsDarkness = (map: any): boolean => !!map?.getFlag?.(MODULE_ID
  * becomes the active one.
  */
 export function rememberSides(maps: Iterable<any>): void {
-  for (const map of maps) if (map?.id) sides.set(map.id, sideOf(darknessOf(map)));
+  for (const map of maps) if (map?.id) sides.set(map.id, sideNow(map));
+}
+
+/**
+ * The side a map is on, read from its darkness as it is. A map resting exactly on the line is on neither, and a
+ * crossing leaves it on the side it came from, so it is read as the side the table's time says.
+ */
+function sideNow(map: any): TimeOfDay {
+  const darkness = darknessOf(map);
+  if (darkness !== DARKNESS_LINE) return sideOf(darkness);
+  try { return timeOf(); } catch { return "day"; }
 }
 
 /** The side this client remembers for a map. One seen for the first time reads its darkness as it is now. */
 export function sideFor(map: any): TimeOfDay {
-  if (!sides.has(map.id)) sides.set(map.id, sideOf(darknessOf(map)));
+  if (!sides.has(map.id)) sides.set(map.id, sideNow(map));
   return sides.get(map.id)!;
 }
 
@@ -68,6 +78,8 @@ export function sideFor(map: any): TimeOfDay {
  * from the update, so nothing arrives here.
  */
 export function mapUpdated(map: any, changed: any): void {
+  // A copy of a map in a compendium can carry the same id as the map in the world. It is never the table's map.
+  if (map?.pack) return;
   const darkness = changed?.environment?.darknessLevel;
   if (typeof darkness !== "number") return;
   const to = crossed(sideFor(map), darkness);

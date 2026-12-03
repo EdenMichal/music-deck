@@ -251,14 +251,17 @@ export function levelPlan(
  * The Ambient Dial brings paused layers back (layers.ts). `resume`: the layers that were on; `resumeScenes`: the
  * scenes that were on, held ones included. Each of those scenes plays what it plays at the level now, its layers
  * turned off in it left off; the General layers that were on come back as they were. With nothing remembered, every
- * scene and General layer comes back. `held`: the scenes on with nothing of theirs at this level.
+ * scene and General layer comes back. `everything`: whether that last rule applies. It is for a world where nothing
+ * was ever paused, not for one where the last thing on went quiet with nothing to bring back (a swap to a held
+ * scene that you then turned off). `held`: the scenes on with nothing of theirs at this level.
  */
 export function resumePlan(
   scenes: readonly SoundScene[], resume: readonly string[], resumeScenes: readonly string[],
   volumes: Readonly<Record<string, number>>, level: TensionLevel,
+  everything: boolean = !(resume.length || resumeScenes.length),
 ): { start: string[]; held: string[] } {
   const owner = owners(scenes);
-  const layers = resume.length || resumeScenes.length ? resume.filter(id => id in volumes) : Object.keys(volumes);
+  const layers = everything ? Object.keys(volumes) : resume.filter(id => id in volumes);
   const on = scenes.filter(s => resumeScenes.includes(s.id) || layers.some(id => owner.get(id) === s.id)).map(s => s.id);
   const general = layers.filter(id => !owner.has(id));
   const seen = new Set<string>();
@@ -558,9 +561,13 @@ export const RESUME_SCENES_FLAG = "resumeScenes";
 
 /** What the Ambient Dial's tap brings back now, from what its pause (or the last scene to go quiet) remembered. */
 export function ambientResume(p: any = ambient()): { start: string[]; held: string[] } {
-  const resume: string[] = p?.getFlag(MODULE_ID, "resume") ?? [];
+  const noted = p?.getFlag(MODULE_ID, "resume");
+  const resume: string[] = Array.isArray(noted) ? noted : [];
   const scenes: string[] = p?.getFlag(MODULE_ID, RESUME_SCENES_FLAG) ?? [];
-  return resumePlan(scenesOf(p), resume, [...scenes, ...heldOf(p)], volumesOf(p), tensionOf(p).level);
+  const on = [...scenes, ...heldOf(p)];
+  // Everything comes back only when no pause was ever noted. An empty note means there is nothing to bring back.
+  const everything = !Array.isArray(noted) && !on.length;
+  return resumePlan(scenesOf(p), resume, on, volumesOf(p), tensionOf(p).level, everything);
 }
 
 /** The held scenes as they'll be after a command, as a flag to write with it; nothing when they don't change. */
@@ -637,8 +644,9 @@ export function recallAtTime(time: TimeOfDay, sceneId?: string | null): Promise<
     if (!named) await swapTo(p, time);
     else {
       const scene = timePartner(all, named, time, volumesOf(p)) ?? named;
-      // With nothing on, a paused list is still waiting for the Ambient Dial's tap: it swaps with the time.
-      const quiet = !playingIds(p).length && !heldOf(p).length;
+      // With nothing playing, a paused list is still waiting for the Ambient Dial's tap: it swaps with the time.
+      // A held scene doesn't change that. It is lit, but the layers you paused are still only noted.
+      const quiet = !playingIds(p).length;
       await recall(scene.id, { ...timeChange(p, time), ...(quiet ? pausedChange(p, all, time) : {}) });
     }
     timeChanged(time, before);
@@ -667,7 +675,9 @@ async function swapTo(p: any, time: TimeOfDay): Promise<void> {
   // A partner you'd turned all the way down comes back at full, so a swap is never silent.
   if (plan.starting.length) reviveScenes(plan.starting);
   // A swap is never a pause: when it leaves everything quiet (a held partner), there is nothing to bring back.
-  await apply(p, plan, { ...timeChange(p, time), ...heldChange(p, plan.held) }, { pause: false });
+  // With nothing playing and a scene held, the layers you paused are still only noted: they swap with the time too.
+  const paused = playing.length ? {} : pausedChange(p, all, time);
+  await apply(p, plan, { ...timeChange(p, time), ...heldChange(p, plan.held), ...paused }, { pause: false });
 }
 
 /** The paused scenes as they'll be after the time becomes `time`, as flags to write; nothing when none swaps. */

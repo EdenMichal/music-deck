@@ -696,6 +696,34 @@ describe("the time of day", () => {
       expect(activeScenes()).toEqual(["fd"]);
       expect(fake.playlist.flags.heldScenes).toEqual([]);
     });
+
+    it("turned off after the swap, the held partner leaves nothing for the Ambient Dial to bring back", async () => {
+      await toNight();
+      await toggleScene("fn");
+      expect(activeScenes()).toEqual([]);
+      // Nothing is noted. That is not the same as a world where nothing was ever paused, where every layer comes back.
+      await toggleAmbient();
+      expect(playingNow()).toEqual([]);
+    });
+
+    it("paused, flipped, brought back held and then turned off, a tap starts nothing either", async () => {
+      await toggleAmbient();
+      await toNight();
+      await toggleAmbient();
+      expect(playingNow()).toEqual([]);
+      expect(activeScenes()).toEqual(["fn"]);
+      await toggleScene("fn");
+      await toggleAmbient();
+      expect(playingNow()).not.toContain("birds");
+      expect(playingNow()).not.toContain("leaves");
+    });
+
+    it("in a world where nothing was ever paused, a tap still brings every layer back", async () => {
+      fake.playlist = ambientPlaylist(held(), []);
+      expect(fake.playlist.flags.resume).toBeUndefined();
+      await toggleAmbient();
+      expect(playingNow()).toEqual(["birds", "leaves"]);
+    });
   });
 
   describe("while the Ambient Dial has everything paused", () => {
@@ -729,6 +757,21 @@ describe("the time of day", () => {
       await toDay();
       await toggleAmbient();
       expect(playingNow()).toEqual(["birds", "leaves", "thunder"]);
+    });
+
+    it("with nothing playing but a scene held, a flip still swaps the layers you paused", async () => {
+      const all = scenes();
+      all.push({ id: "siege", name: "Siege", layers: [{ id: "drums", at: ["tense"] } as any] });
+      fake.playlist = ambientPlaylist(all, ["birds", "leaves"]);
+      // Siege waits for Tense, so it is held. Forest Day is then faded out alone, which notes its layers.
+      await stackScene("siege");
+      await stackScene("fd");
+      expect(playingNow()).toEqual([]);
+      expect(activeScenes()).toEqual(["siege"]);
+      await toNight();
+      await toggleAmbient();
+      expect(playingNow()).toEqual(["owls", "crickets"]);
+      expect(activeScenes()).toEqual(["fn", "siege"]);
     });
 
     it("a flip with no partner among the paused scenes writes only the time", async () => {
@@ -852,6 +895,29 @@ describe("the time of day, set by hand or by a map", () => {
       await settled();
       expect(timeOfDay()).toBe("night");
       expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores a copy of the map in a compendium, even with the active map's id", async () => {
+      const map = table.active = fakeMap(0);
+      rememberSides([map]);
+      const copy = { ...fakeMap(0), id: map.id, pack: "world.maps" };
+      darken(copy as any, 1);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+      // The world's own map still crosses from the side it was on.
+      darken(map, 1);
+      await settled();
+      expect(timeOfDay()).toBe("night");
+    });
+
+    it("a map first seen resting exactly on the line is on the side the table's time says", async () => {
+      await setTime("night");
+      const map = table.active = fakeMap(0.5);
+      rememberSides([map]);
+      expect(sideFor(map)).toBe("night");
+      darken(map, 0.2);
+      await settled();
+      expect(timeOfDay()).toBe("day");
     });
 
     it("a map seen for the first time reads its darkness as it is", async () => {

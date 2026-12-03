@@ -80,7 +80,7 @@ function swatchesHtml(color?: string): string {
 export function placeHtml(location: string | undefined, time: TimeOfDay | undefined, suggestions: readonly string[], listId: string): string {
   const option = (value: string, label: string) => `<option value="${esc(value)}"${value === (time ?? "") ? " selected" : ""}>${esc(label)}</option>`;
   return `<div class="md-ed-place">
-      <label class="md-ed-loc">Location <input name="location" type="text" maxlength="40" autocomplete="off" list="${esc(listId)}"
+      <label class="md-ed-loc">Location <input name="location" type="text" maxlength="40" list="${esc(listId)}"
         value="${esc(location ?? "")}" placeholder="e.g. Forest"></label>
       <datalist id="${esc(listId)}">${suggestions.map(s => `<option value="${esc(s)}"></option>`).join("")}</datalist>
       <select name="time" class="md-ed-time" aria-label="Time of day"${location ? "" : " disabled"}
