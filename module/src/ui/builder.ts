@@ -1011,6 +1011,8 @@ function listContext(id: ListId) {
     label,
     deck: deck ?? (isScoreList(id) ? "score" : "combat"),
     tense: meta.queue === "tense" && deck !== "battle",
+    // The Battle deck's list is stored with the Calm queue's id, and it isn't a Calm list.
+    calm: meta.queue === "calm" && deck !== "battle",
     icon: listIcon(id),
     missing: !listExists(id),
     count,

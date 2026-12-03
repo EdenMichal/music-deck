@@ -13,7 +13,7 @@
   {{#unless popout}}<div class="md-q-tools">
     <button type="button" class="md-link" data-action="mdBuilderAt" data-list="{{listId}}" aria-controls="music-deck-builder" data-tooltip="Fill this queue in the Builder: drag from the Library, reorder, move between lists"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Edit in Builder</button>
   </div>{{/unless}}
-  <ol class="md-queue {{#if tenseList}}md-queue-tense{{/if}}" data-deck="{{deck}}" data-queue="{{list}}">
+  <ol class="md-queue {{#if tenseList}}md-queue-tense{{else}}md-queue-calm{{/if}}" data-deck="{{deck}}" data-queue="{{list}}">
     {{#each rows}}{{> md-queue-row}}
     {{else}}
     {{#if tenseList}}<li class="md-empty">Deck {{deck}}'s Tense queue is empty, so the deck plays its Calm queue at every level. Fill it to change the music when the tension is Tense.</li>

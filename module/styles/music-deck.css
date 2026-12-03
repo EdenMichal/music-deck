@@ -38,7 +38,9 @@
   --md-table: #ec8db6;
   --md-online: #45c9cf;
   --md-danger: #f5625f;
-  /* Tension: Tense has its own colour; Battle has its own token, red like the danger colour; Calm stays neutral. */
+  /* Tension: each level has its own colour. Calm is a pale cyan, lighter than Online's teal and Deck A's blue;
+     Tense is gold; Battle has its own token, red like the danger colour. */
+  --md-calm: #7fe7f0;
   --md-tense: #f0c75e;
   --md-battle: #f5625f;
   --md-a-wash: color-mix(in srgb, var(--md-a) 28%, transparent);
@@ -83,6 +85,7 @@
     --md-table: light-dark(#992f63, #ec8db6);
     --md-online: light-dark(#0a626b, #45c9cf);
     --md-danger: light-dark(#a3222e, #f5625f);
+    --md-calm: light-dark(#004d66, #7fe7f0);
     --md-tense: light-dark(#6b5600, #f0c75e);
     --md-battle: light-dark(#9e2b1f, #f5625f);
     --md-battle-fill: light-dark(color-mix(in srgb, #9e2b1f 10%, var(--color-light-1)), #f5625f);
@@ -501,34 +504,38 @@
 .md-scene-editor .md-ed-results li.md-ed-none:hover { background: none; }
 
 /* Tension (Calm, Tense, Battle): a three-part switch under the status line. The current one is filled, and each
-   keeps its icon and word, so the level never rests on colour alone. Ink on the Tense and Battle fills is over 5:1. */
+   keeps its icon and word, so the level never rests on colour alone. Ink on the Calm, Tense and Battle fills is over 5:1. */
 .md-deck-view .md-tension { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
 .md-deck-view .md-tension-label { flex: none; margin-right: 2px; color: var(--md-muted); font-size: var(--md-fs-label); font-weight: 600; letter-spacing: .02em; }
 .md-deck-view .md-tension-btn { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: auto; min-height: 26px; padding: 2px 6px; border: 1px solid var(--md-edge); border-radius: 6px; background: transparent; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .md-deck-view .md-tension-btn span { overflow: hidden; text-overflow: ellipsis; }
 .md-deck-view .md-tension-btn i { font-size: 11px; }
+.md-deck-view .md-tension-btn.calm i { color: var(--md-calm); }
 .md-deck-view .md-tension-btn.tense i { color: var(--md-tense); }
 .md-deck-view .md-tension-btn.battle i { color: var(--md-battle); }
 .md-deck-view .md-tension-btn:hover { background: var(--md-line); color: var(--md-text); }
 .md-deck-view .md-tension-btn:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; }
 .md-deck-view .md-tension-btn.on { color: var(--md-ink); border-color: transparent; font-weight: 700; }
 .md-deck-view .md-tension-btn.on i { color: inherit; }
-.md-deck-view .md-tension-btn.calm.on { background: var(--md-text-2); }
+.md-deck-view .md-tension-btn.calm.on { background: var(--md-calm); }
 .md-deck-view .md-tension-btn.tense.on { background: var(--md-tense); }
 .md-deck-view .md-tension-btn.battle.on { background: var(--md-battle-fill); color: var(--md-battle-fill-ink); border-color: var(--md-battle-fill-edge); box-shadow: inset 0 0 0 1px var(--md-battle-fill-edge); }
 
 /* Two queues per deck. The deck card's "Tense" tag sits by the track's name: icon and word on the Tense fill, never
-   colour alone. The Music tab's queue switch marks the queue the deck plays from now with "now", and the Tense
-   queue's pressed state takes the Tense colour as a top rule. */
+   colour alone. The Music tab's queue switch marks the queue the deck plays from now with "now", and each queue's
+   pressed state takes its level's colour as a top rule. The queue's list has the same colour as a side rule. */
 .md-deck-view .md-tense-tag { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 16px; color: var(--md-ink); background: var(--md-tense); }
 .md-deck-view .md-tense-tag i { font-size: 9px; }
 /* The queue switch: a queue's name stays on one line. The button with the "now" chip takes the width it needs. */
 .md-deck-view .md-qswitch button { gap: 5px; font-size: var(--md-fs-meta); white-space: nowrap; }
+.md-deck-view .md-qswitch .md-q-calm i { color: var(--md-calm); }
+.md-deck-view .md-qswitch .md-q-calm.on { box-shadow: inset 0 2px 0 var(--md-calm); }
 .md-deck-view .md-qswitch .md-q-tense i { color: var(--md-tense); }
 .md-deck-view .md-qswitch .md-q-tense.on { box-shadow: inset 0 2px 0 var(--md-tense); }
 .md-deck-view .md-q-count { color: var(--md-muted); font-variant-numeric: tabular-nums; }
 .md-deck-view .md-q-now { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border-radius: 4px; font-size: var(--md-fs-label); font-weight: 700; line-height: 15px; color: var(--md-text); box-shadow: inset 0 0 0 1px var(--md-muted); }
 .md-deck-view .md-q-now i { font-size: 8px; }
+.md-deck-view .md-queue-calm { box-shadow: inset 2px 0 0 var(--md-calm); }
 .md-deck-view .md-queue-tense { box-shadow: inset 2px 0 0 var(--md-tense); }
 /* The way into the Builder, over the queue. */
 .md-deck-view .md-q-tools { display: flex; justify-content: flex-end; margin: 2px 0 -2px; }
@@ -559,6 +566,7 @@
 .md-scene-editor .md-ed-at { display: inline-flex; gap: 2px; }
 .md-scene-editor .md-ed-lv { width: 22px; height: 22px; min-height: 0; padding: 0; line-height: 1; border: 1px solid var(--md-edge); border-radius: 4px; background: transparent; color: var(--md-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
 .md-scene-editor .md-ed-lv[aria-pressed=true] { background: var(--md-text-2); border-color: transparent; color: var(--md-ink); }
+.md-scene-editor .md-ed-lv.calm[aria-pressed=true] { background: var(--md-calm); }
 .md-scene-editor .md-ed-lv.tense[aria-pressed=true] { background: var(--md-tense); }
 .md-scene-editor .md-ed-lv.battle[aria-pressed=true] { background: var(--md-battle-fill); color: var(--md-battle-fill-ink); border-color: var(--md-battle-fill-edge); }
 .md-scene-editor .md-ed-lv:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; }
@@ -729,6 +737,7 @@
 #music-deck-builder .md-b-note { flex: 1 1 140px; display: flex; align-items: center; gap: 5px; margin: 0; font-size: var(--md-fs-meta); color: var(--md-text-2); }
 #music-deck-builder .md-b-note i { color: var(--md-muted); font-size: 11px; }
 #music-deck-builder .md-b-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--md-line); border-radius: 8px; }
+#music-deck-builder .md-b-list.is-calm { box-shadow: inset 2px 0 0 var(--md-calm); }
 #music-deck-builder .md-b-list.is-tense { box-shadow: inset 2px 0 0 var(--md-tense); }
 #music-deck-builder .md-b-list.is-target { border-color: var(--md-accent-line); border-style: dashed; }
 /* A list's heading: its name stays whole where it can, and the count and chips go below it when the list is narrow. */
@@ -736,6 +745,7 @@
 #music-deck-builder .md-b-list-label { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; flex: 1 1 0; min-width: 0; }
 #music-deck-builder .md-b-list-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--md-fs-meta); font-weight: 600; color: var(--md-text); }
 #music-deck-builder .md-b-list-name i { width: 14px; text-align: center; color: var(--md-text-2); font-size: 11px; }
+#music-deck-builder .md-b-list.is-calm .md-b-list-name i { color: var(--md-calm); }
 #music-deck-builder .md-b-list.is-tense .md-b-list-name i { color: var(--md-tense); }
 #music-deck-builder .md-b-list[data-list=battle] .md-b-list-name i { color: var(--md-battle); }
 #music-deck-builder .md-b-list-head .md-q-count { font-size: var(--md-fs-meta); }
