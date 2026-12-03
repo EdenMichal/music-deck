@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { DeckState } from "../../shared/protocol";
 import type { DeckCue } from "../../shared/protocol";
@@ -353,10 +354,11 @@ describe("Tension key (protocol 12)", () => {
 
   it("draws the tab's own icons, 30 px high and centred above the title", () => {
     const svg = (level: "calm" | "tense" | "battle") => decodeURIComponent(tensionKeyImage(level, false));
-    // The icons' first commands: the feather's quill tip, the eye's top lid, the khanda's top point.
-    expect(svg("calm")).toContain(`d="M352 0c41 0 80.3`);
-    expect(svg("tense")).toContain(`d="M288 32c-80.8 0`);
-    expect(svg("battle")).toContain(`d="M240.7 8c8.9-7.4`);
+    // Each path, whole, is the free icon set's 7.2.0 solid feather, eye and khanda: their SHA-256.
+    const pathHash = (level: "calm" | "tense" | "battle") => createHash("sha256").update(svg(level).match(/ d="([^"]+)"/)![1]).digest("hex");
+    expect(pathHash("calm")).toBe("26e5339b373d1f33c483326c1f620098bef1337a893b91a447e2a0c04f76d2d1");
+    expect(pathHash("tense")).toBe("bdd0df02726276ce877dab34fc1b8afbe76d757c665ab5afb3ce5e12cbaab241");
+    expect(pathHash("battle")).toBe("8238f6e1be7af29d3d10bb4a0a973bb45cf890073e2be0e7738641f0f5834cbc");
     for (const [level, width] of [["calm", 512], ["tense", 576], ["battle", 512]] as const) {
       const [, x, y, k] = svg(level).match(/translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/)!.map(Number);
       expect(512 * k).toBeCloseTo(30, 2);

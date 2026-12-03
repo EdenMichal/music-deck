@@ -209,11 +209,11 @@ A place often needs two sound scenes, one for the day and one for the night. Giv
 2. **Forest Night.** Make a second scene and name it "Forest Night". Under **Location** the locations you already use show as chips. Press "Forest", so you type it once. Choose **Night**. Add owls and crickets, and save.
 3. **Forest River.** Some sounds run day and night, such as a river. Put those in a third scene. Give it the location "Forest" and leave the time at **Any time**. This scene never swaps.
 
-To play the forest by day, press ▶ on Forest Day, then Shift-click ▶ on Forest River to add it on top. A Scene Combo key that holds both does the same with one press. When night falls, press **Night** on the Time of day switch. Forest Day fades to Forest Night over 2 seconds, and the river runs on without a break.
+To play the forest by day, press ▶ on Forest Day, then Shift-click ▶ on Forest River to add it on top. A Scene Combo key that holds both does the same with one press. When night falls, press **Night** on the Time switch. Forest Day fades to Forest Night over 2 seconds, and the river runs on without a break.
 
 The third scene is there because a layer belongs to one scene. A river in both Forest Day and Forest Night is two copies of the file, and a swap fades one out and the other in. On a loop with a pattern you may hear it start again. In an Any time scene it never stops.
 
-- **The switch.** **Time of day** sits under Tension at the top of the tab, with a sun for Day and a moon for Night. It needs no map. A new world starts at Day, and a reload keeps the time.
+- **The switch.** The **Time** row sits under Tension at the top of the tab, with a sun for Day and a moon for Night. It needs no map. A new world starts at Day, and a reload keeps the time.
 - **What swaps.** A scene swaps when it is on, its time is the other one, and its location has a scene for the new time. Stacked scenes, General layers and the tension level stay as they are. A scene with no location never swaps, and neither does an Any time scene.
 - **Pressing a scene plays that scene.** Press Forest Night by day and you hear Forest Night. The time stays at Day.
 - **A press on the switch always acts.** Say it is Day and you played Forest Night by hand. Press **Day** again and Forest Night fades to Forest Day.
