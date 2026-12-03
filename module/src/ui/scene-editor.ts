@@ -10,6 +10,10 @@
  * stored as nothing; at least one stays on.
  *
  * The scene's colour is one of the scene colours (scene-colors.ts) or none: a radio group of numbered swatches.
+ *
+ * Its location and time of day join it to the other scenes of one place (time-of-day.ts). The location field suggests
+ * the locations already in use, and the choice of Any time, Day or Night waits for a location. A location is free
+ * text: everything here that shows one escapes it.
  */
 import { playlistFor, queueOf } from "../channels";
 import { addToChannel } from "../layers";
@@ -20,6 +24,7 @@ import { MODULE_ID } from "../live-gain";
 import { followsFolder } from "../general";
 import { LEVELS, LEVEL_NAMES, normalizeAt, type TensionLevel } from "../tension-level";
 import { SCENE_COLORS } from "../scene-colors";
+import { TIMES, TIME_NAMES, clashOf, cleanLocation, isTime, locationsOf, type TimeOfDay } from "../time-of-day";
 
 const pct = (volume: number) => Math.round(volume * 100);
 const esc = (s: string) => foundry.utils.escapeHTML(s);
@@ -68,6 +73,33 @@ function swatchesHtml(color?: string): string {
       SCENE_COLORS.map((c, i) => swatch(c.hex, `${i + 1}, ${c.name}`, String(i + 1), "", c.name)).join("")}${own}</span></div>`;
 }
 
+/**
+ * The Location field, with the locations already in use as its suggestions, and the choice of Any time, Day or
+ * Night, which is off until a location is typed. The warning under them is filled in by wirePlace.
+ */
+export function placeHtml(location: string | undefined, time: TimeOfDay | undefined, suggestions: readonly string[], listId: string): string {
+  const option = (value: string, label: string) => `<option value="${esc(value)}"${value === (time ?? "") ? " selected" : ""}>${esc(label)}</option>`;
+  return `<div class="md-ed-place">
+      <label class="md-ed-loc">Location <input name="location" type="text" maxlength="40" autocomplete="off" list="${esc(listId)}"
+        value="${esc(location ?? "")}" placeholder="e.g. Forest"></label>
+      <datalist id="${esc(listId)}">${suggestions.map(s => `<option value="${esc(s)}"></option>`).join("")}</datalist>
+      <select name="time" class="md-ed-time" aria-label="Time of day"${location ? "" : " disabled"}
+        data-tooltip="Day and Night scenes at one location swap when the Time of day changes. Any time never swaps.">${
+        option("", "Any time")}${TIMES.map(t => option(t, TIME_NAMES[t])).join("")}</select>
+    </div>
+    <p class="md-ed-warn" role="status" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <span></span></p>`;
+}
+
+/**
+ * The editor's warning when the location already has a scene at that time. It doesn't stop the save: the first of
+ * the two in the list is the one that swaps in. "" when the place is free. Plain text, for `textContent`.
+ */
+export function clashWarning(all: readonly scenes.SoundScene[], sceneId: string | undefined, location: string, time: string): string {
+  const clash = clashOf(all, sceneId, location, time);
+  if (!clash || !isTime(time)) return "";
+  return `${cleanLocation(location)} already has a ${TIME_NAMES[time]} scene, ${clash.name}. The first of the two in the list is the one that swaps in.`;
+}
+
 /** Open the editor for a scene, or for a new one when `id` is undefined. */
 export async function editScene(id?: string): Promise<void> {
   const p = playlistFor("ambient");
@@ -90,9 +122,11 @@ export async function editScene(id?: string): Promise<void> {
     content: `<label class="md-ed-name">Name <input name="name" type="text" maxlength="40" autocomplete="off" autofocus
         value="${esc(existing?.name ?? "")}" placeholder="e.g. Night Camp"></label>
       ${swatchesHtml(existing?.color)}
+      ${placeHtml(existing?.location, existing?.time, locationsOf(scenes.scenesOf(p)), `md-ed-locations-${foundry.utils.randomID()}`)}
       <p class="md-ed-hint">Playing this scene fades these layers in and every other layer out.
         Removing a layer here deletes it. A layer you add from another scene is copied, so that scene keeps its own.
-        C, T and B are the tension levels a layer plays at: Calm, Tense and Battle.</p>
+        C, T and B are the tension levels a layer plays at: Calm, Tense and Battle.
+        Scenes with the same location are one place. Its Day scene and its Night scene swap when the Time of day changes.</p>
       <ul class="md-ed-list">${start.map(rowHtml).join("")}</ul>
       <p class="md-ed-empty" ${start.length ? "hidden" : ""}>No sounds yet. A scene with none means quiet.</p>
       <div class="md-ed-add">
@@ -109,6 +143,9 @@ export async function editScene(id?: string): Promise<void> {
           name: String(new FormData(form).get("name") ?? ""),
           // The checked swatch: a colour, or "" for None.
           color: form.querySelector<HTMLElement>(".md-ed-sw[aria-checked=true]")?.dataset.color,
+          // Read from the fields themselves: a choice that is off isn't in the form's data.
+          location: form.querySelector<HTMLInputElement>("input[name=location]")?.value ?? "",
+          time: form.querySelector<HTMLSelectElement>("select[name=time]")?.value ?? "",
           rows: [...form.querySelectorAll<HTMLElement>(".md-ed-row")].map(row => ({
             id: row.dataset.id,
             path: row.dataset.path,
@@ -134,7 +171,31 @@ export async function editScene(id?: string): Promise<void> {
   const name = result.name.trim() || scenes.nameFor((result.rows as Row[]).map(r => r.name));
   // None clears the colour. With no swatch checked (it can't happen), the colour is left as it is.
   const color: string | null | undefined = result.color === undefined ? undefined : result.color || null;
-  await scenes.setScene({ id: existing?.id ?? foundry.utils.randomID(), name, color, layers: sceneLayers });
+  // An empty location clears it, and the time with it. Any time clears the time.
+  const location = cleanLocation(result.location) ?? null;
+  const time = location && isTime(result.time) ? result.time : null;
+  await scenes.setScene({ id: existing?.id ?? foundry.utils.randomID(), name, color, location, time, layers: sceneLayers });
+}
+
+/**
+ * The location and the time: the choice is off until a location is typed, and a warning shows when the location
+ * already has a scene at that time.
+ */
+function wirePlace(root: HTMLElement, sceneId?: string): void {
+  const location = root.querySelector<HTMLInputElement>("input[name=location]");
+  const time = root.querySelector<HTMLSelectElement>("select[name=time]");
+  const warn = root.querySelector<HTMLElement>(".md-ed-warn");
+  if (!location || !time || !warn) return;
+  const all = scenes.scenesOf();
+  const refresh = () => {
+    time.disabled = !cleanLocation(location.value);
+    const text = time.disabled ? "" : clashWarning(all, sceneId, location.value, time.value);
+    warn.querySelector("span")!.textContent = text;
+    warn.hidden = !text;
+  };
+  location.addEventListener("input", refresh);
+  time.addEventListener("change", refresh);
+  refresh();
 }
 
 /** The colour swatches behave as radio buttons: a click or an arrow key checks one, and focus goes with it. */
@@ -162,9 +223,10 @@ function wireSwatches(group: HTMLElement): void {
   });
 }
 
-/** Sliders, × remove, the colour swatches, and the "Add a sound" search. */
+/** Sliders, × remove, the colour swatches, the location and time, and the "Add a sound" search. */
 function wire(root: HTMLElement, layers: any[], sceneId?: string): void {
   wireSwatches(root.querySelector<HTMLElement>(".md-ed-swatches")!);
+  wirePlace(root, sceneId);
   const list = root.querySelector<HTMLElement>(".md-ed-list")!;
   const empty = root.querySelector<HTMLElement>(".md-ed-empty")!;
   const search = root.querySelector<HTMLInputElement>(".md-ed-search")!;

@@ -19,6 +19,8 @@ import { HEARING_HOOK, setPlayMode, type PlayMode } from "../players";
 import * as scenes from "../scenes";
 import { setTension } from "../tension";
 import type { TensionLevel } from "../tension-level";
+import { setTime } from "../day-night";
+import type { TimeOfDay } from "../time-of-day";
 import { HISTORY_HOOK } from "../history";
 import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, partialsLoaded, undoOrRedoStep } from "./shared";
 import { BUILDER_HOOK, builderOpen, openBuilder } from "./builder";
@@ -113,6 +115,7 @@ export function createTabClass(Base: any) {
         mdBuilderAt: act((_app, t) => { const list = t.dataset.list; openBuilder(isListId(list) ? { list } : {}); }),
         mdPanic: act(() => mixer.togglePanic()),
         mdTension: act((_app, t) => setTension(t.dataset.level as TensionLevel)),
+        mdTime: act((_app, t) => setTime(t.dataset.time as TimeOfDay)),
         mdFade: act(() => mixer.autofade()),
         mdMute: act(() => mixer.toggleMute()),
         mdDeckPlay: act((_app, t) => deckPlay(deckOf(t))),

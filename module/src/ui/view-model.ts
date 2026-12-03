@@ -18,8 +18,9 @@ import { findNode, searchUnder, trail, type LibFolder, type LibSource, type LibT
 import { getMix } from "../live-gain";
 import { fadeSeconds } from "../mixer";
 import { hearingSummary, playMode, playersHearing } from "../players";
-import { activeScene, activeScenes, groupLayers, scenesOf, tensionOf } from "../scenes";
+import { activeScene, activeScenes, groupLayers, scenesOf, tensionOf, timeOf, timePartner } from "../scenes";
 import { LEVELS, LEVEL_NAMES, playsAt, waitLabel, type TensionLevel, type TensionState } from "../tension-level";
+import { TIMES, TIME_NAMES, otherTime, type TimeOfDay } from "../time-of-day";
 import { getSheet } from "../cue-sheets";
 import { pendingCue, playingCueOf } from "../cue-player";
 import { colorOf } from "./editor-model";
@@ -241,16 +242,52 @@ export function tensionSwitch(state: TensionState) {
   });
 }
 
+const TIME_ICONS: Record<TimeOfDay, string> = { day: "fa-sun", night: "fa-moon" };
+
+/**
+ * The tab's Time of day switch, under Tension: Day and Night, each with its icon and word, the current one pressed.
+ * A press always acts, so the current one's tooltip says what pressing it again does.
+ */
+export function timeSwitch(now: TimeOfDay) {
+  return TIMES.map(time => {
+    const name = TIME_NAMES[time];
+    const other = TIME_NAMES[otherTime(time)];
+    const tip = time === now ? `Time of day is ${name}. Press again to swap a ${other} scene you started by hand`
+      : `${name}: each playing scene that has a ${name} scene at its location fades to it`;
+    return { id: time, name, icon: TIME_ICONS[time], on: time === now, tip };
+  });
+}
+
+/**
+ * A located scene's label in the Ambient tab: its location, and a sun or a moon with the word for a screen reader.
+ * "Any time" has no icon. `partner` is the name of the scene it swaps with, when it has one. Null for a scene with
+ * no location. The location and the names are free text: the template must escape them, the tooltip included.
+ */
+export function placeTag(location: string | undefined, time: TimeOfDay | undefined, partner?: string) {
+  if (!location) return null;
+  if (!time) return { location, icon: null, word: "Any time", tip: `${location}, any time. This scene never swaps.` };
+  const word = TIME_NAMES[time];
+  const other = TIME_NAMES[otherTime(time)];
+  return {
+    location, icon: TIME_ICONS[time], word,
+    tip: partner ? `${location}, ${word}. It fades to ${partner} when the time of day turns to ${other}.`
+      : `${location}, ${word}. It has no ${other} scene with layers to swap with.`,
+  };
+}
+
 /**
  * A scene layer's tag while it waits for another tension level: the levels it plays at. Null when it plays at this
- * level, or is turned off in its scene (the crossed-out look says that).
+ * level, or is turned off in its scene (the crossed-out look says that). `swaps`: its scene has a partner for the
+ * other time of day, so a layer turned on by hand also stops when the scene swaps.
  */
-export function waitTag(at: readonly TensionLevel[] | undefined, level: TensionLevel, off: boolean, on: boolean): { label: string; tip: string } | null {
+export function waitTag(
+  at: readonly TensionLevel[] | undefined, level: TensionLevel, off: boolean, on: boolean, swaps = false,
+): { label: string; tip: string } | null {
   if (off || playsAt(at, level) || !at) return null;
   const label = waitLabel(at);
   return {
     label,
-    tip: on ? `Plays at ${label}. Turned on by hand: it goes back to waiting at the next tension change.`
+    tip: on ? `Plays at ${label}. Turned on by hand: it goes back to waiting at the next tension change${swaps ? ", or when its scene swaps" : ""}.`
       : `Plays at ${label}. It comes in when the tension is ${label.replace(", ", " or ")}.`,
   };
 }
@@ -294,6 +331,7 @@ export function nowContext() {
           tip: "Online play: everyone hears Foundry on their own device. Click for Table play." },
     link: linkChip(),
     tension: tensionSwitch(tensionOf(ambient)),
+    timeOfDay: timeSwitch(timeOf(ambient)),
   };
 }
 
@@ -460,15 +498,18 @@ export function ambientContext() {
   const all = scenesOf(p);
   const { groups, unsorted } = groupLayers(all, sounds.map((s: any) => s.id));
   const { level } = tensionOf(p);
-  const layer = (id: string, off = false, at?: TensionLevel[]) => {
+  const volumes: Record<string, number> = Object.fromEntries(sounds.map((s: any) => [s.id, s.volume]));
+  const layer = (id: string, off = false, at?: TensionLevel[], swaps = false) => {
     const s = byId.get(id);
-    return { id, name: s.name, on: s.playing, off, level: pct(s.volume), wait: waitTag(at, level, off, !!s.playing) };
+    return { id, name: s.name, on: s.playing, off, level: pct(s.volume), wait: waitTag(at, level, off, !!s.playing, swaps) };
   };
   return {
     scenes: groups.map(({ id, layers }) => {
       const scene = all.find(s => s.id === id)!;
       const own = new Map(scene.layers.map(l => [l.id, l]));
-      const rows = layers.map(id => layer(id, !!own.get(id)?.off, own.get(id)?.at));
+      // The scene that takes over when the time of day turns to the other one, if it has one.
+      const partner = scene.time ? timePartner(all, scene, otherTime(scene.time), volumes) : undefined;
+      const rows = layers.map(id => layer(id, !!own.get(id)?.off, own.get(id)?.at, !!partner));
       const on = rows.filter(r => r.on).length;
       const isActive = playing.includes(id);
       return {
@@ -476,6 +517,8 @@ export function ambientContext() {
         name: scene.name,
         // Valid by now (scenes.sceneFields), so the template can put it in a style attribute.
         color: scene.color,
+        // Free text: the template escapes it, and its tooltip is plain text.
+        place: placeTag(scene.location, scene.time, partner?.name),
         active: isActive,
         level: pct(sceneVols[id] ?? 1),
         open: folds[id] ?? isActive,
