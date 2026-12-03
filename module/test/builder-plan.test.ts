@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BUILDER_DEFAULT_WIDTH, BUILDER_MIN_WIDTH, EMPTY_REFUSAL, builderButtonPlan, dockShows, LIST_IDS, LIST_META, PLAYING_REFUSAL, SCORE_REFUSAL, capital, clampWidth, deckDropPlan,
+  BUILDER_DEFAULT_WIDTH, BUILDER_MIN_WIDTH, EMPTY_REFUSAL, builderButtonPlan, dockShows, LIST_IDS, LIST_META, listLevel, PLAYING_REFUSAL, SCORE_REFUSAL, capital, clampWidth, deckDropPlan,
   dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex, isListId, isScoreList, listLabel, openScoreOf, readBuilderState, reorderTo, soundOrder,
   stepIndex, type DragPayload, type ListId,
 } from "../src/builder-plan";
@@ -21,6 +21,11 @@ describe("lists", () => {
       expect(LIST_META[id].empty).toBeTruthy();
     }
     expect(LIST_META["B:tense"]).toMatchObject({ deck: "B", queue: "tense", group: "B" });
+    // A list's tint follows its queue. The Battle deck's list is stored as a Calm queue and must not be tinted Calm.
+    expect(LIST_IDS.map(id => [id, listLevel(id)])).toEqual([
+      ["A:calm", "calm"], ["A:tense", "tense"], ["B:calm", "calm"], ["B:tense", "tense"],
+      ["score:calm", "calm"], ["score:tense", "tense"], ["battle", null], ["combat", null],
+    ]);
     expect(LIST_META.combat.deck).toBeUndefined();
     expect(LIST_META["score:tense"]).toMatchObject({ group: "score", queue: "tense" });
     expect(LIST_META["score:tense"].deck).toBeUndefined();

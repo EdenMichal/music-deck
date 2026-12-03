@@ -434,7 +434,7 @@ const LEVEL_GLYPHS: Record<TensionLevel, (c: string, lit: boolean) => string> = 
  * and the glyph filled. The glyph and the title's word carry the level too, never the colour alone.
  */
 export function tensionKeyImage(level: TensionLevel, lit: boolean): string {
-  const l = level in LEVEL_COLORS ? level : "calm";
+  const l = Object.hasOwn(LEVEL_COLORS, level) ? level : "calm";
   const c = LEVEL_COLORS[l];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 72 72">`
     + `<rect width="72" height="72" fill="#1f2026"/>`
