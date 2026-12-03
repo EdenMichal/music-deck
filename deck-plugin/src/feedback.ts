@@ -23,6 +23,9 @@ export const COLOR = {
   ambient: "#7cc79a",
   sfx: "#e0a65a",
   danger: "#e0625e",
+  /** The tab's Calm cyan and Tense gold. Battle is drawn in `danger`, the red the keys already have. */
+  calm: "#7fe7f0",
+  tense: "#f0c75e",
 } as const;
 
 type Feedback = Record<string, any>;
@@ -409,25 +412,79 @@ export function trackItems(library: readonly LibraryTrack[]): { label: string; c
 type TensionLevel = DeckState["tension"];
 
 export type TensionKeySettings = {
-  /** The level it sets, or "step": Calm and Tense flip, and from Battle it goes back to the level before. */
+  /** The level it sets, or "step" (the flip key): Calm and Tense flip, and from Battle it goes back to the level before. */
   level?: TensionLevel | "step";
 };
 
 const LEVEL_NAMES: Record<TensionLevel, string> = { calm: "Calm", tense: "Tense", battle: "Battle" };
+const LEVEL_COLORS: Record<TensionLevel, string> = { calm: COLOR.calm, tense: COLOR.tense, battle: COLOR.danger };
+
+/**
+ * Each level's glyph, drawn for a 72 px key with the title under it: a feather, an eye, crossed blades. Our own
+ * strokes, in the key art's weight. Lit, the feather and the eye are filled and the blades are heavier.
+ */
+const LEVEL_GLYPHS: Record<TensionLevel, (c: string, lit: boolean) => string> = {
+  calm: (c, lit) => `<path d="M26 46C23 33 32 23 50 22C49 40 39 49 26 46Z" fill="${lit ? c : "none"}"/><path d="M21 51L40 32" ${lit ? 'stroke="#1f2026"' : ""}/><path d="M21 51L27 45"/>`,
+  tense: (c, lit) => `<path d="M15 36C23 24 49 24 57 36C49 48 23 48 15 36Z" fill="${lit ? c : "none"}"/><circle cx="36" cy="36" r="5" fill="${lit ? "#1f2026" : c}" stroke="none"/>`,
+  battle: (_c, lit) => `<g stroke-width="${lit ? 4.5 : 3}"><path d="M23 22L49 48M49 22L23 48"/><path d="M39 49L50 38M33 49L22 38"/></g>`,
+};
+
+/**
+ * A Tension key's image in its level's colour, as a data URL: the level's glyph in outline, and lit a frame, a wash
+ * and the glyph filled. The glyph and the title's word carry the level too, never the colour alone.
+ */
+export function tensionKeyImage(level: TensionLevel, lit: boolean): string {
+  const l = level in LEVEL_COLORS ? level : "calm";
+  const c = LEVEL_COLORS[l];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 72 72">`
+    + `<rect width="72" height="72" fill="#1f2026"/>`
+    + (lit ? `<rect x="3" y="3" width="66" height="66" rx="8" fill="${c}" fill-opacity=".18" stroke="${c}" stroke-width="3"/>` : "")
+    + `<g transform="translate(0,-8)" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${LEVEL_GLYPHS[l](c, lit)}</g></svg>`;
+  return `data:image/svg+xml;charset=utf8,${encodeURIComponent(svg)}`;
+}
 
 /** What a Tension key sends: its level, or a step. */
 export const tensionKeyLevel = (settings: TensionKeySettings): TensionLevel | "step" =>
   settings.level && (settings.level === "step" || settings.level in LEVEL_NAMES) ? settings.level : "step";
 
 /**
- * A Tension key: the level's name, lit while it's the table's level. A Step key shows the level now, and lights
- * while the table is above Calm.
+ * A Tension key: the level's name, lit while it's the table's level. A flip key shows the level now, and its state
+ * is lit above Calm (its image is the same in both states: tensionKeyImages). During a battle a flip key says what
+ * a press does, "End battle", so it isn't taken for the Battle key, which does nothing then.
  */
 export function tensionKeyFace(view: LinkView, settings: TensionKeySettings): KeyFace {
   const level = tensionKeyLevel(settings);
   const now = view.status === "online" ? view.state?.tension : undefined;
-  if (level === "step") return now ? { title: LEVEL_NAMES[now], lit: now !== "calm", blink: false } : offlineFace("Tension");
+  if (level === "step") {
+    if (!now) return offlineFace("Tension");
+    return { title: now === "battle" ? "End\nbattle" : LEVEL_NAMES[now], lit: now !== "calm", blink: false };
+  }
   return { title: LEVEL_NAMES[level], lit: now === level, blink: false };
+}
+
+/**
+ * The level a Tension key draws, and whether it's drawn lit. A level key draws its own level, lit while it's the
+ * table's. A flip key draws the level now, always lit: what it shows is always on. Null for a flip key with no
+ * level to show (Foundry is away): it falls back to the manifest's images.
+ */
+export function tensionKeyShown(view: LinkView, settings: TensionKeySettings): { level: TensionLevel; lit: boolean } | null {
+  const level = tensionKeyLevel(settings);
+  const now = view.status === "online" ? view.state?.tension : undefined;
+  if (level === "step") return now ? { level: now, lit: true } : null;
+  return { level, lit: now === level };
+}
+
+/**
+ * The images for a Tension key's two states (0 unlit, 1 lit), and a key that changes only when they do. A level
+ * key has its level unlit and lit. A flip key has the lit image on both, as its state is 0 at Calm. Null: the
+ * manifest's images.
+ */
+export function tensionKeyImages(view: LinkView, settings: TensionKeySettings): { key: string; off: string; on: string } | null {
+  const shown = tensionKeyShown(view, settings);
+  if (!shown) return null;
+  const flip = tensionKeyLevel(settings) === "step";
+  const on = tensionKeyImage(shown.level, true);
+  return { key: `${flip ? "now" : "set"}:${shown.level}`, off: flip ? on : tensionKeyImage(shown.level, false), on };
 }
 
 // ── Score keys (protocol 12) ─────────────────────────────────────────────────

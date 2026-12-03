@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DeckState } from "../../shared/protocol";
 import type { DeckCue } from "../../shared/protocol";
 import {
-  COLOR, ambientFeedback, comboKeyFace, comboSceneIds, balance, nextAmbientTarget, nextSceneOn, sceneMixFeedback, sceneMixTarget, cueKeyFace, cueKeyImage, fadeTarget, findKeyCue, keyLines, musicFeedback, nextPhaseFace, sfxFeedback, scoreKeyFace, scoreKeyTarget, scoreTargetDeck, tensionKeyFace, tensionKeyLevel, trackItems, trackKeyFace,
+  COLOR, ambientFeedback, comboKeyFace, comboSceneIds, balance, nextAmbientTarget, nextSceneOn, sceneMixFeedback, sceneMixTarget, cueKeyFace, cueKeyImage, fadeTarget, findKeyCue, keyLines, musicFeedback, nextPhaseFace, sfxFeedback, scoreKeyFace, scoreKeyTarget, scoreTargetDeck, tensionKeyFace, tensionKeyImage, tensionKeyImages, tensionKeyLevel, tensionKeyShown, trackItems, trackKeyFace,
 } from "../src/feedback";
 
 const state = (over: Partial<DeckState> = {}): DeckState => ({
@@ -331,9 +331,45 @@ describe("Tension key (protocol 12)", () => {
     expect(tensionKeyFace(online({ tension: "calm" }), { level: "battle" })).toEqual({ title: "Battle", lit: false, blink: false });
   });
 
-  it("a Step key shows the level now and lights above Calm", () => {
+  it("a flip key shows the level now, and says it ends a battle", () => {
     expect(tensionKeyFace(online({ tension: "calm" }), { level: "step" })).toMatchObject({ title: "Calm", lit: false });
-    expect(tensionKeyFace(online({ tension: "battle" }), {})).toMatchObject({ title: "Battle", lit: true });
+    expect(tensionKeyFace(online({ tension: "tense" }), {})).toMatchObject({ title: "Tense", lit: true });
+    expect(tensionKeyFace(online({ tension: "battle" }), {})).toMatchObject({ title: "End\nbattle", lit: true });
+    expect(tensionKeyFace(online({ tension: "battle" }), { level: "battle" })).toMatchObject({ title: "Battle", lit: true });
+  });
+
+  it("draws each level in its own colour, with a frame when lit", () => {
+    const svg = (level: "calm" | "tense" | "battle", lit: boolean) => decodeURIComponent(tensionKeyImage(level, lit));
+    expect(svg("calm", false)).toContain(`stroke="${COLOR.calm}"`);
+    expect(svg("tense", false)).toContain(`stroke="${COLOR.tense}"`);
+    expect(svg("battle", false)).toContain(`stroke="${COLOR.danger}"`);
+    expect(svg("calm", true)).toContain(`fill="${COLOR.calm}" fill-opacity=".18"`);
+    expect(svg("calm", false)).not.toContain("fill-opacity");
+    expect(new Set([svg("calm", true), svg("tense", true), svg("battle", true), svg("calm", false), svg("tense", false), svg("battle", false)]).size).toBe(6);
+    expect(svg("loud" as any, false)).toBe(svg("calm", false));
+  });
+
+  it("a level key draws its level, lit while it's the table's", () => {
+    expect(tensionKeyShown(online({ tension: "calm" }), { level: "battle" })).toEqual({ level: "battle", lit: false });
+    expect(tensionKeyShown(online({ tension: "battle" }), { level: "battle" })).toEqual({ level: "battle", lit: true });
+    expect(tensionKeyShown({ status: "offline", code: null, state: null }, { level: "calm" })).toEqual({ level: "calm", lit: false });
+    const images = tensionKeyImages(online({ tension: "calm" }), { level: "battle" })!;
+    expect(images).toEqual({ key: "set:battle", off: tensionKeyImage("battle", false), on: tensionKeyImage("battle", true) });
+  });
+
+  it("a flip key draws the level now, lit in both states", () => {
+    expect(tensionKeyShown(online({ tension: "calm" }), {})).toEqual({ level: "calm", lit: true });
+    expect(tensionKeyShown(online({ tension: "battle" }), { level: "step" })).toEqual({ level: "battle", lit: true });
+    const calm = tensionKeyImages(online({ tension: "calm" }), {})!;
+    expect(calm).toEqual({ key: "now:calm", off: tensionKeyImage("calm", true), on: tensionKeyImage("calm", true) });
+    expect(tensionKeyImages(online({ tension: "tense" }), {})!.key).toBe("now:tense");
+    // A Calm key and a flip key at Calm are different faces: the Calm key has an unlit state.
+    expect(tensionKeyImages(online({ tension: "calm" }), { level: "calm" })!.key).toBe("set:calm");
+  });
+
+  it("a flip key falls back to the manifest's images while Foundry is away", () => {
+    expect(tensionKeyShown({ status: "offline", code: null, state: null }, {})).toBeNull();
+    expect(tensionKeyImages({ status: "offline", code: null, state: null }, { level: "step" })).toBeNull();
   });
 
   it("keeps its name and goes dark while Foundry is away", () => {
