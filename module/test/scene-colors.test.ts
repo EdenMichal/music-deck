@@ -11,6 +11,7 @@ import { contrast, distance, mix } from "./color-math";
 const NIGHT = "#0b0a13"; // the sidebar in the dark theme (Foundry's --color-cool-5)
 const PARCHMENT = "#dad8cd"; // the sidebar in the light theme
 const LAMP_TEXT = { dark: "#efe6d8", light: "#222222" }; // the scene's name
+const READOUT_TEXT = { dark: "#e7d1b1", light: "#333333" }; // a located scene's label, and its sun or moon
 const INK_DARK = "#0b0a13"; // a swatch's number in the scene editor
 const DARKEST_GREY = "#111111"; // Foundry's --color-dark-1
 
@@ -20,6 +21,8 @@ const GAP = 8;
 const DOT = 3;
 /** The scene's name over the wash, and a swatch's number on its swatch (WCAG AA text). */
 const TEXT = 4.5;
+/** The Time of day switch's pressed fill: Seam, which is Lamp Text at this much over the sidebar. */
+const SEAM = 0.18;
 /** The wash at its strongest, at the header's left edge. */
 const WASH = 0.2;
 /** The light theme's mark: this much of the colour, the rest Foundry's darkest grey. */
@@ -104,6 +107,12 @@ describe("the scene colours", () => {
     expectAll(each(hex => contrast(LAMP_TEXT.light, washed.light(hex))), TEXT);
   });
 
+  it("leave a located scene's label and its sun or moon readable over the wash, in both themes", () => {
+    // The label is text (4.5:1). Its icon is drawn in the same colour, so it clears a graphic's 3:1 with it.
+    expectAll(each(hex => contrast(READOUT_TEXT.dark, washed.dark(hex))), TEXT);
+    expectAll(each(hex => contrast(READOUT_TEXT.light, washed.light(hex))), TEXT);
+  });
+
   it("take a swatch's number in Ink Dark", () => {
     expectAll(each(hex => contrast(INK_DARK, hex)), TEXT);
   });
@@ -123,6 +132,8 @@ describe("the scene colours", () => {
       dotLight: tightest(hex => least([contrast(mark(hex), PARCHMENT), contrast(mark(hex), washed.light(hex))])),
       nameDark: tightest(hex => contrast(LAMP_TEXT.dark, washed.dark(hex))),
       nameLight: tightest(hex => contrast(LAMP_TEXT.light, washed.light(hex))),
+      labelDark: tightest(hex => contrast(READOUT_TEXT.dark, washed.dark(hex))),
+      labelLight: tightest(hex => contrast(READOUT_TEXT.light, washed.light(hex))),
       number: tightest(hex => contrast(INK_DARK, hex)),
     }).toEqual({
       gapDark: "Slate 8.3", // from Calm Cyan
@@ -133,6 +144,8 @@ describe("the scene colours", () => {
       dotLight: "Sand 3.1", // under the wash; 3.9 on plain parchment
       nameDark: "Sand 10.3",
       nameLight: "Clay 8.1",
+      labelDark: "Sand 8.6",
+      labelLight: "Clay 6.4",
       number: "Clay 4.7",
     });
   });
@@ -141,6 +154,47 @@ describe("the scene colours", () => {
     // Cue colours 1 and 2 sit almost on Online Teal and Table Rose, which is why scenes have a palette of their own.
     expect(distance("#4cc3cf", "#45c9cf")).toBeLessThan(GAP);
     expect(distance("#e57ab7", "#ec8db6")).toBeLessThan(GAP);
+  });
+});
+
+describe("a located scene's label, and the Time of day switch", () => {
+  const css = readFileSync(new URL("../styles/music-deck.css", import.meta.url), "utf8");
+  /** Every rule whose selector names one of these classes. */
+  const rulesFor = (...classes: string[]) => css.split("\n").filter(line => classes.some(c => line.includes(c)) && line.includes("{"));
+  /** The colours that already mean something, and any colour written out by hand. */
+  const HUE = /--md-(a|b|amb|sfx|table|online|danger|calm|tense|battle|accent|scene)\b|#[0-9a-f]{3,8}\b|rgb|hsl/i;
+
+  it("draw the label and its sun or moon in Readout Text", () => {
+    expect(css).toContain(".md-deck-view .md-scene-loc { min-width: 0; display: flex; align-items: center; gap: 4px; color: var(--md-text-2);");
+    // The icon has no colour of its own: it takes the label's.
+    expect(rulesFor(".md-scene-loc i").join("\n")).not.toContain("color");
+  });
+
+  it("read on the plain header at 4.5:1 or better, in both themes", () => {
+    expect(contrast(READOUT_TEXT.dark, NIGHT)).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(READOUT_TEXT.light, PARCHMENT)).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  it("use no hue: not a new one, and none that already means something", () => {
+    const rules = rulesFor(".md-scene-loc", ".md-scene-id", ".md-time");
+    expect(rules.length).toBeGreaterThanOrEqual(7);
+    expect(rules.filter(rule => HUE.test(rule))).toEqual([]);
+  });
+
+  it("give the pressed half of the switch the neutral look: a Seam fill and Lamp Text", () => {
+    expect(css).toContain(".md-deck-view .md-time-btn.on, .md-deck-view .md-time-btn.on:hover { background: var(--md-line); border-color: transparent; color: var(--md-text); }");
+    expect(css).toContain("--md-line: color-mix(in srgb, var(--color-text-primary) 18%, transparent);");
+  });
+
+  it("read the pressed sun or moon and its word at 4.5:1 or better, and the other half too", () => {
+    const pressed = { dark: mix(LAMP_TEXT.dark, NIGHT, SEAM), light: mix(LAMP_TEXT.light, PARCHMENT, SEAM) };
+    expect({
+      pressedDark: contrast(LAMP_TEXT.dark, pressed.dark).toFixed(1),
+      pressedLight: contrast(LAMP_TEXT.light, pressed.light).toFixed(1),
+      restDark: contrast(READOUT_TEXT.dark, NIGHT).toFixed(1),
+      restLight: contrast(READOUT_TEXT.light, PARCHMENT).toFixed(1),
+    }).toEqual({ pressedDark: "10.3", pressedLight: "7.9", restDark: "13.3", restLight: "8.8" });
+    for (const theme of ["dark", "light"] as const) expect(contrast(LAMP_TEXT[theme], pressed[theme])).toBeGreaterThanOrEqual(TEXT);
   });
 });
 

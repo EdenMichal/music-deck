@@ -16,7 +16,10 @@
         data-tooltip="{{#if open}}Hide{{else}}Show{{/if}} its layers. Right-click to edit, add what's playing, move or delete.">
         <i class="fa-solid fa-chevron-right md-fold-icon" aria-hidden="true"></i>
         {{#if color}}<span class="md-scene-dot" aria-hidden="true"></span>{{/if}}
-        <span class="md-scene-name">{{name}}</span>
+        {{#if place}}<span class="md-scene-id">
+          <span class="md-scene-name">{{name}}</span>
+          <span class="md-scene-loc" data-tooltip-text="{{place.tip}}">{{#if place.icon}}<i class="fa-solid {{place.icon}}" aria-hidden="true"></i>{{/if}}<span class="md-sr">{{place.word}}, </span><span class="md-scene-loc-name">{{place.location}}</span></span>
+        </span>{{else}}<span class="md-scene-name">{{name}}</span>{{/if}}
         <small class="md-scene-sum">{{summary}}</small>
       </button>
       <button type="button" class="md-scene-play {{#if active}}on{{/if}}" data-action="mdScene" data-tooltip="{{playTip}}"

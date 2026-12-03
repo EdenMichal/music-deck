@@ -19,6 +19,8 @@ import { HEARING_HOOK, setPlayMode, type PlayMode } from "../players";
 import * as scenes from "../scenes";
 import { setTension } from "../tension";
 import type { TensionLevel } from "../tension-level";
+import { setTime, toggleFollow } from "../day-night";
+import type { TimeOfDay } from "../time-of-day";
 import { HISTORY_HOOK } from "../history";
 import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, partialsLoaded, undoOrRedoStep } from "./shared";
 import { BUILDER_HOOK, builderOpen, openBuilder } from "./builder";
@@ -113,6 +115,8 @@ export function createTabClass(Base: any) {
         mdBuilderAt: act((_app, t) => { const list = t.dataset.list; openBuilder(isListId(list) ? { list } : {}); }),
         mdPanic: act(() => mixer.togglePanic()),
         mdTension: act((_app, t) => setTension(t.dataset.level as TensionLevel)),
+        mdTime: act((_app, t) => setTime(t.dataset.time as TimeOfDay)),
+        mdFollowMap: act(() => toggleFollow()),
         mdFade: act(() => mixer.autofade()),
         mdMute: act(() => mixer.toggleMute()),
         mdDeckPlay: act((_app, t) => deckPlay(deckOf(t))),
@@ -271,6 +275,9 @@ export function createTabClass(Base: any) {
         [CUE_PLAYING_HOOK, Hooks.on(CUE_PLAYING_HOOK, () => this.deckView && this.render({ parts: ["now"] }))],
         ["musicDeck.cueSheets", Hooks.on("musicDeck.cueSheets", () => this.deckView && this.render({ parts: ["now", "music", "libraryList"] }))],
         [SCORES_HOOK, Hooks.on(SCORES_HOOK, () => this.deckView && this.render({ parts: ["music"] }))],
+        // The Follow map button reads the active map: another map became it, or its box was ticked or cleared.
+        ["updateScene", Hooks.on("updateScene", (_map: any, changed: any) =>
+          this.deckView && ("active" in (changed ?? {}) || changed?.flags?.[MODULE_ID]) && this.render({ parts: ["now"] }))],
       ];
       new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-scene-group[data-scene-id] .md-scene-head", sceneMenu(this), { jQuery: false, fixed: true });
       new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-lib-folder", battleMenu(), { jQuery: false, fixed: true });

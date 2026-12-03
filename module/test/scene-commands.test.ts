@@ -31,8 +31,13 @@ vi.mock("../src/live-gain", () => ({
   setMix: (change: any) => Object.assign(fake.mix, change),
 }));
 
+import { mapUpdated, rememberSides, setTime, sideFor, timeOfDay, toggleFollow } from "../src/day-night";
 import { toggleAmbient, toggleLayer } from "../src/layers";
-import { adoptLayers, moveLayer, moveScene, nudgeScene, playCombo, recallScene, rememberLayer, scenesOf, setScene, stackScene, toggleScene, updateScene } from "../src/scenes";
+import { recallFor, registerSceneSound } from "../src/scene-sound";
+import {
+  TIME_HOOK, activeScenes, adoptLayers, changeTension, changeTime, moveLayer, moveScene, nudgeScene, playCombo, recallAtTime, recallScene,
+  rememberLayer, scenesOf, setScene, stackScene, timeOf, toggleScene, updateScene,
+} from "../src/scenes";
 
 /** A layer as Foundry holds it: `flags` are the module's own (a layer that follows the General folder has one). */
 function fakeSound(id: string, playing = false, volume = 0.5, flags: Record<string, unknown> = {}): FakeSound {
@@ -44,7 +49,7 @@ function fakeSound(id: string, playing = false, volume = 0.5, flags: Record<stri
   return sound;
 }
 
-type FakeScene = { id: string; name: string; layers: { id: string; off?: boolean }[]; [field: string]: unknown };
+type FakeScene = { id: string; name: string; layers: { id: string; off?: boolean; at?: string[] }[]; [field: string]: unknown };
 
 /** `general`: layers no scene owns. */
 function ambientPlaylist(scenes: FakeScene[], playing: string[], general: string[] = []) {
@@ -453,5 +458,812 @@ describe("moving a scene", () => {
     await Promise.all([moveScene("town", "camp"), toggleScene("town")]);
     expect(order()).toEqual(["town", "camp", "storm"]);
     expect(playingNow()).toEqual(["tavern"]);
+  });
+});
+
+describe("a scene's location and time", () => {
+  const scenes = (): FakeScene[] => [
+    { id: "fd", name: "Forest Day", color: "#5c875d", location: "Forest", time: "day", layers: [{ id: "birds" }, { id: "leaves" }] },
+    { id: "fn", name: "Forest Night", location: "Forest", time: "night", layers: [{ id: "owls" }] },
+    { id: "storm", name: "Storm", layers: [{ id: "rain" }] },
+  ];
+  const places = () => stored().map(s => [s.location, s.time]);
+
+  beforeEach(() => {
+    // Wind is a General layer.
+    fake.playlist = ambientPlaylist(scenes(), ["birds", "rain"], ["wind"]);
+    fake.mix = { sceneVols: {} };
+    fake.made = 0;
+  });
+
+  it("the editor's save sets them, on a scene that's new too", async () => {
+    await setScene({ id: "storm", name: "Storm", location: " Coast ", time: "night", layers: [{ id: "rain" }] });
+    await setScene({ id: "cave", name: "Cave", location: "Cave", layers: [] });
+    expect(places()).toEqual([["Forest", "day"], ["Forest", "night"], ["Coast", "night"], ["Cave", undefined]]);
+  });
+
+  it("a save that leaves them out keeps them, as a macro written before them would", async () => {
+    await setScene({ id: "fd", name: "Deep Forest", layers: [{ id: "birds" }] });
+    expect(stored()[0]).toEqual({ id: "fd", name: "Deep Forest", color: "#5c875d", location: "Forest", time: "day", layers: [{ id: "birds" }] });
+  });
+
+  it("null on the time makes it Any time, and null on the location clears both", async () => {
+    await setScene({ id: "fd", name: "Forest Day", time: null, layers: [{ id: "birds" }] });
+    expect(stored()[0]).toEqual({ id: "fd", name: "Forest Day", color: "#5c875d", location: "Forest", layers: [{ id: "birds" }] });
+    await setScene({ id: "fn", name: "Forest Night", location: null, layers: [{ id: "owls" }] });
+    expect(stored()[1]).toEqual({ id: "fn", name: "Forest Night", layers: [{ id: "owls" }] });
+  });
+
+  it("a time with no location is dropped on save", async () => {
+    await setScene({ id: "storm", name: "Storm", time: "night", layers: [{ id: "rain" }] });
+    expect(stored()[2]).toEqual({ id: "storm", name: "Storm", layers: [{ id: "rain" }] });
+  });
+
+  it("stay through every other scene write", async () => {
+    await updateScene("fd");
+    await toggleLayer("birds");
+    await rememberLayer("owls", false);
+    await moveLayer("leaves", "fn");
+    await adoptLayers("storm", ["wind", "owls"]);
+    await moveScene("fn", "fd");
+    expect(stored().map(s => [s.id, s.location, s.time])).toEqual([["fn", "Forest", "night"], ["fd", "Forest", "day"], ["storm", undefined, undefined]]);
+    expect(stored()[1].color).toBe("#5c875d");
+  });
+});
+
+describe("the time of day", () => {
+  // Forest has a Day scene, a Night scene and a river for any time. Storm has no location. Thunder is General.
+  const scenes = (): FakeScene[] => [
+    { id: "fd", name: "Forest Day", location: "Forest", time: "day", layers: [{ id: "birds" }, { id: "leaves" }] },
+    { id: "fn", name: "Forest Night", location: "forest", time: "night", layers: [{ id: "owls" }, { id: "crickets" }] },
+    { id: "fr", name: "Forest River", location: "Forest", layers: [{ id: "water" }] },
+    { id: "storm", name: "Storm", layers: [{ id: "rain" }] },
+  ];
+  const hooks = { callAll: vi.fn() };
+  const toNight = () => changeTime(() => "night");
+  const toDay = () => changeTime(() => "day");
+
+  beforeEach(() => {
+    fake.playlist = ambientPlaylist(scenes(), ["birds", "leaves", "thunder"], ["thunder"]);
+    fake.mix = { sceneVols: {} };
+    hooks.callAll.mockClear();
+    (globalThis as any).Hooks = hooks;
+  });
+
+  it("is Day until it's first set, and is kept on the Ambient playlist", async () => {
+    expect(timeOf()).toBe("day");
+    await toNight();
+    expect(fake.playlist.flags.time).toBe("night");
+    expect(timeOf()).toBe("night");
+  });
+
+  it("Night fades Forest Day to Forest Night in one update, and leaves General playing", async () => {
+    const update = vi.spyOn(fake.playlist, "update");
+    await toNight();
+    expect(playingNow()).toEqual(["owls", "crickets", "thunder"]);
+    expect(activeScenes()).toEqual(["fn"]);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][0]).toMatchObject({ playing: true, "flags.music-deck.time": "night" });
+  });
+
+  it("leaves stacked scenes and an Any time scene at the same location playing", async () => {
+    await stackScene("fr");
+    await stackScene("storm");
+    await toNight();
+    expect(playingNow()).toEqual(["owls", "crickets", "water", "rain", "thunder"]);
+    await toDay();
+    expect(playingNow()).toEqual(["birds", "leaves", "water", "rain", "thunder"]);
+  });
+
+  it("pressing a scene plays the scene it names and never changes the time", async () => {
+    await recallScene("fn");
+    await toggleScene("fd");
+    await stackScene("fn");
+    expect(playingNow()).toEqual(["birds", "leaves", "owls", "crickets", "thunder"]);
+    expect(timeOf()).toBe("day");
+    expect("time" in fake.playlist.flags).toBe(false);
+    expect(hooks.callAll).not.toHaveBeenCalled();
+  });
+
+  it("asked for again at the time the table is already at, still swaps a scene started by hand", async () => {
+    await recallScene("fn");
+    expect(playingNow()).toEqual(["owls", "crickets", "thunder"]);
+    await toDay();
+    expect(playingNow()).toEqual(["birds", "leaves", "thunder"]);
+    // The time didn't change, so it isn't written again and nobody is told.
+    expect("time" in fake.playlist.flags).toBe(false);
+    expect(hooks.callAll).not.toHaveBeenCalled();
+  });
+
+  it("tells the hook the time and the one before, only when the time changes", async () => {
+    await toNight();
+    expect(hooks.callAll.mock.calls).toEqual([[TIME_HOOK, "night", "day"]]);
+    await toNight();
+    expect(hooks.callAll).toHaveBeenCalledTimes(1);
+    await changeTime(now => (now === "night" ? "day" : "night"));
+    expect(hooks.callAll.mock.calls[1]).toEqual(["musicDeck.timeOfDay", "day", "night"]);
+  });
+
+  it("the same time again, with nothing to swap, sends nothing", async () => {
+    const update = vi.spyOn(fake.playlist, "update");
+    await toDay();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("with no location and no time on any scene, a flip changes no sound", async () => {
+    const old: FakeScene[] = [
+      { id: "camp", name: "Camp", layers: [{ id: "fire" }, { id: "drums", at: ["tense"] }] },
+      { id: "town", name: "Town", layers: [{ id: "tavern" }] },
+      { id: "siege", name: "Siege", layers: [{ id: "horns", at: ["tense"] }] },
+    ];
+    fake.playlist = ambientPlaylist(old, ["fire", "tavern", "wind"], ["wind"]);
+    await stackScene("siege");
+    const before = JSON.stringify({ ...fake.playlist.flags, playing: fake.playlist.playing, sounds: fake.playlist.sounds });
+    const update = vi.spyOn(fake.playlist, "update");
+    await toNight();
+    await toDay();
+    await changeTime(now => (now === "night" ? "day" : "night"));
+    // Each flip wrote the time and nothing else: no layer, no held scene, no pause note.
+    expect(update.mock.calls.map(([change]) => change)).toEqual([
+      { "flags.music-deck.time": "night" }, { "flags.music-deck.time": "day" }, { "flags.music-deck.time": "night" },
+    ]);
+    expect(playingNow()).toEqual(["fire", "tavern", "wind"]);
+    expect(activeScenes()).toEqual(["camp", "town", "siege"]);
+    expect(JSON.stringify({ ...fake.playlist.flags, time: undefined, playing: fake.playlist.playing, sounds: fake.playlist.sounds })).toBe(before);
+    // And paused: the tap brings back exactly what was on.
+    await toggleAmbient();
+    await toDay();
+    await toggleAmbient();
+    expect(playingNow()).toEqual(["fire", "tavern", "wind"]);
+    expect(activeScenes()).toEqual(["camp", "town", "siege"]);
+  });
+
+  it("waits its turn with other scene commands sent close together", async () => {
+    // Each plans from what the one before left: Night swaps Forest Day, the storm stacks on top, then Day swaps back.
+    await Promise.all([toNight(), stackScene("storm"), toDay()]);
+    expect(playingNow()).toEqual(["birds", "leaves", "rain", "thunder"]);
+    expect(timeOf()).toBe("day");
+    // A scene key pressed with a flip is seen by it: Forest Night comes in by hand, and Day sends it to Forest Day.
+    await toNight();
+    await Promise.all([recallScene("fn"), toDay()]);
+    expect(playingNow()).toEqual(["birds", "leaves", "thunder"]);
+  });
+
+  it("a layer toggle sent with it waits for it", async () => {
+    await Promise.all([toNight(), toggleLayer("owls")]);
+    expect(playingNow()).toEqual(["crickets", "thunder"]);
+    expect(stored()[1].layers).toEqual([{ id: "owls", off: true }, { id: "crickets" }]);
+  });
+
+  it("each scene keeps its own level, and a partner you'd turned all the way down comes back at full", async () => {
+    fake.mix = { sceneVols: { fd: 0.4, fn: 0 } };
+    await toNight();
+    expect(fake.mix.sceneVols).toEqual({ fd: 0.4, fn: 1 });
+    fake.mix = { sceneVols: { fd: 0.4, fn: 0.7 } };
+    await toDay();
+    await toNight();
+    expect(fake.mix.sceneVols).toEqual({ fd: 0.4, fn: 0.7 });
+  });
+
+  it("a partner that is empty, or has every layer off, is no partner: the scene keeps playing", async () => {
+    const all = scenes();
+    all[1].layers = [{ id: "owls", off: true }, { id: "crickets", off: true }];
+    fake.playlist = ambientPlaylist(all, ["birds", "leaves"]);
+    await toNight();
+    expect(playingNow()).toEqual(["birds", "leaves"]);
+    expect(timeOf()).toBe("night");
+    all[1].layers = [];
+    fake.playlist = ambientPlaylist(all, ["birds", "leaves"]);
+    await toNight();
+    expect(playingNow()).toEqual(["birds", "leaves"]);
+  });
+
+  describe("with a partner that has nothing at the tension level", () => {
+    // Forest Night plays only at Tense, so at Calm it comes in held: lit and silent.
+    const held = (): FakeScene[] => [
+      { id: "fd", name: "Forest Day", location: "Forest", time: "day", layers: [{ id: "birds" }, { id: "leaves" }] },
+      { id: "fn", name: "Forest Night", location: "Forest", time: "night", layers: [{ id: "owls", at: ["tense"] }] },
+    ];
+
+    beforeEach(() => {
+      fake.playlist = ambientPlaylist(held(), ["birds", "leaves"]);
+    });
+
+    it("the swap goes quiet with the partner held, and leaves no pause note", async () => {
+      // An older pause is still noted.
+      fake.playlist.flags.resume = ["birds"];
+      fake.playlist.flags.resumeScenes = ["fd"];
+      await toNight();
+      expect(playingNow()).toEqual([]);
+      expect(fake.playlist.playing).toBe(false);
+      expect(activeScenes()).toEqual(["fn"]);
+      expect(fake.playlist.flags.resume).toEqual([]);
+      expect(fake.playlist.flags.resumeScenes).toEqual([]);
+      // A tap on the Ambient Dial has nothing of Forest Day's to bring back.
+      await toggleAmbient();
+      expect(playingNow()).toEqual([]);
+      expect(activeScenes()).toEqual(["fn"]);
+    });
+
+    it("the held partner comes in when the tension reaches its level, and swaps back off the held list", async () => {
+      await toNight();
+      await changeTension(() => ({ level: "tense", back: null }));
+      expect(playingNow()).toEqual(["owls"]);
+      await changeTension(() => ({ level: "calm", back: null }));
+      expect(activeScenes()).toEqual(["fn"]);
+      await toDay();
+      expect(playingNow()).toEqual(["birds", "leaves"]);
+      expect(activeScenes()).toEqual(["fd"]);
+      expect(fake.playlist.flags.heldScenes).toEqual([]);
+    });
+
+    it("turned off after the swap, the held partner leaves nothing for the Ambient Dial to bring back", async () => {
+      await toNight();
+      await toggleScene("fn");
+      expect(activeScenes()).toEqual([]);
+      // Nothing is noted. That is not the same as a world where nothing was ever paused, where every layer comes back.
+      await toggleAmbient();
+      expect(playingNow()).toEqual([]);
+    });
+
+    it("paused, flipped, brought back held and then turned off, a tap starts nothing either", async () => {
+      await toggleAmbient();
+      await toNight();
+      await toggleAmbient();
+      expect(playingNow()).toEqual([]);
+      expect(activeScenes()).toEqual(["fn"]);
+      await toggleScene("fn");
+      await toggleAmbient();
+      expect(playingNow()).not.toContain("birds");
+      expect(playingNow()).not.toContain("leaves");
+    });
+
+    it("in a world where nothing was ever paused, a tap still brings every layer back", async () => {
+      fake.playlist = ambientPlaylist(held(), []);
+      expect(fake.playlist.flags.resume).toBeUndefined();
+      await toggleAmbient();
+      expect(playingNow()).toEqual(["birds", "leaves"]);
+    });
+  });
+
+  describe("while the Ambient Dial has everything paused", () => {
+    it("a flip swaps the paused list there and then, and the tap brings back the partners", async () => {
+      await stackScene("storm");
+      await toggleAmbient();
+      expect(playingNow()).toEqual([]);
+      const update = vi.spyOn(fake.playlist, "update");
+      await toNight();
+      // Nothing starts: only the time and the paused list are written.
+      expect(playingNow()).toEqual([]);
+      expect(update.mock.calls.map(([change]) => change)).toEqual([{
+        "flags.music-deck.time": "night", "flags.music-deck.resume": ["rain", "thunder"], "flags.music-deck.resumeScenes": ["fn", "storm"],
+      }]);
+      await toggleAmbient();
+      expect(playingNow()).toEqual(["owls", "crickets", "rain", "thunder"]);
+      expect(activeScenes()).toEqual(["fn", "storm"]);
+    });
+
+    it("a plain resume brings back exactly what was paused, a Night scene tried out by day included", async () => {
+      await recallScene("fn");
+      await toggleAmbient();
+      await toggleAmbient();
+      expect(playingNow()).toEqual(["owls", "crickets", "thunder"]);
+      expect(timeOf()).toBe("day");
+    });
+
+    it("Day asked for again still swaps the paused Night scene", async () => {
+      await recallScene("fn");
+      await toggleAmbient();
+      await toDay();
+      await toggleAmbient();
+      expect(playingNow()).toEqual(["birds", "leaves", "thunder"]);
+    });
+
+    it("with nothing playing but a scene held, a flip still swaps the layers you paused", async () => {
+      const all = scenes();
+      all.push({ id: "siege", name: "Siege", layers: [{ id: "drums", at: ["tense"] } as any] });
+      fake.playlist = ambientPlaylist(all, ["birds", "leaves"]);
+      // Siege waits for Tense, so it is held. Forest Day is then faded out alone, which notes its layers.
+      await stackScene("siege");
+      await stackScene("fd");
+      expect(playingNow()).toEqual([]);
+      expect(activeScenes()).toEqual(["siege"]);
+      await toNight();
+      await toggleAmbient();
+      expect(playingNow()).toEqual(["owls", "crickets"]);
+      expect(activeScenes()).toEqual(["fn", "siege"]);
+    });
+
+    it("a flip with no partner among the paused scenes writes only the time", async () => {
+      await recallScene("storm");
+      await toggleAmbient();
+      const update = vi.spyOn(fake.playlist, "update");
+      await toNight();
+      expect(update.mock.calls.map(([change]) => change)).toEqual([{ "flags.music-deck.time": "night" }]);
+      await toggleAmbient();
+      expect(playingNow()).toEqual(["rain", "thunder"]);
+    });
+
+    it("a paused partner you'd turned all the way down comes back at full on the tap", async () => {
+      await toggleAmbient();
+      fake.mix = { sceneVols: { fn: 0 } };
+      await toNight();
+      await toggleAmbient();
+      expect(fake.mix.sceneVols.fn).toBe(1);
+    });
+  });
+});
+
+/** A Foundry map as the watcher reads it. `flags` are the module's own: its sound scene, and whether it follows its darkness. */
+let maps = 0;
+function fakeMap(darkness: number, flags: Record<string, unknown> = { followDarkness: true }) {
+  const map = {
+    id: `map${++maps}`, environment: { darknessLevel: darkness }, flags,
+    getFlag: (_scope: string, key: string) => map.flags[key],
+    // As Foundry does it: the map is changed, then the watcher hears of the change.
+    setFlag: async (scope: string, key: string, value: unknown) => {
+      map.flags[key] = value;
+      mapUpdated(map, { flags: { [scope]: { [key]: value } } });
+    },
+  };
+  return map;
+}
+/** Foundry changes the map, then tells it: the darkness is already the new one when the watcher hears of it. */
+function darken(map: ReturnType<typeof fakeMap>, darkness: number, more: Record<string, unknown> = {}) {
+  map.environment.darknessLevel = darkness;
+  mapUpdated(map, { environment: { darknessLevel: darkness }, ...more });
+}
+/** Every command sent so far has had its turn. */
+const settled = () => stackScene("nobody");
+
+describe("the time of day, set by hand or by a map", () => {
+  const scenes = (): FakeScene[] => [
+    { id: "fd", name: "Forest Day", location: "Forest", time: "day", layers: [{ id: "birds" }] },
+    { id: "fn", name: "Forest Night", location: "Forest", time: "night", layers: [{ id: "owls" }] },
+    { id: "cave", name: "Cave", layers: [{ id: "drips" }] },
+  ];
+  const hooks = { callAll: vi.fn() };
+  const table = { activeGM: true, active: null as ReturnType<typeof fakeMap> | null };
+
+  beforeEach(() => {
+    fake.playlist = ambientPlaylist(scenes(), ["birds"]);
+    fake.mix = { sceneVols: {} };
+    hooks.callAll.mockClear();
+    table.activeGM = true;
+    table.active = null;
+    (globalThis as any).Hooks = hooks;
+    (globalThis as any).game = { users: { get activeGM() { return { isSelf: table.activeGM }; } }, scenes: { get active() { return table.active; } } };
+  });
+
+  describe("the switch, a keybinding or a macro", () => {
+    it("sets the time, flips it, and reads it back", async () => {
+      await setTime("night");
+      expect(timeOfDay()).toBe("night");
+      expect(playingNow()).toEqual(["owls"]);
+      await setTime("flip");
+      expect(timeOfDay()).toBe("day");
+      expect(playingNow()).toEqual(["birds"]);
+      await setTime("flip");
+      expect(timeOfDay()).toBe("night");
+    });
+
+    it("acts only on the active GM's client", async () => {
+      table.activeGM = false;
+      const update = vi.spyOn(fake.playlist, "update");
+      await setTime("night");
+      await setTime("flip");
+      expect(update).not.toHaveBeenCalled();
+      expect(timeOfDay()).toBe("day");
+    });
+
+    it("ignores anything that isn't Day, Night or flip", async () => {
+      const update = vi.spyOn(fake.playlist, "update");
+      await setTime("dusk" as any);
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it("always acts: Day pressed at Day swaps a Night scene started by hand", async () => {
+      await recallScene("fn");
+      await setTime("day");
+      expect(playingNow()).toEqual(["birds"]);
+      expect(hooks.callAll).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the darkness watcher", () => {
+    it("turns to Night when the active map's darkness crosses 0.5, and back to Day", async () => {
+      const map = table.active = fakeMap(0);
+      rememberSides([map]);
+      darken(map, 1);
+      await settled();
+      expect(timeOfDay()).toBe("night");
+      expect(playingNow()).toEqual(["owls"]);
+      expect(hooks.callAll.mock.calls).toEqual([[TIME_HOOK, "night", "day"]]);
+      darken(map, 0.2);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+      expect(playingNow()).toEqual(["birds"]);
+    });
+
+    it("acts only on a crossing, so small steps can't undo a press on the switch", async () => {
+      const map = table.active = fakeMap(0.6);
+      rememberSides([map]);
+      // The map is dark and the GM presses Day by hand.
+      await setTime("day");
+      const update = vi.spyOn(fake.playlist, "update");
+      for (const d of [0.7, 0.8, 0.9, 1, 0.75, 0.5]) darken(map, d);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(timeOfDay()).toBe("day");
+      // Passing the line does act, once.
+      for (const d of [0.45, 0.3, 0.1]) darken(map, d);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      darken(map, 0.55);
+      await settled();
+      expect(timeOfDay()).toBe("night");
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores a copy of the map in a compendium, even with the active map's id", async () => {
+      const map = table.active = fakeMap(0);
+      rememberSides([map]);
+      const copy = { ...fakeMap(0), id: map.id, pack: "world.maps" };
+      darken(copy as any, 1);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+      // The world's own map still crosses from the side it was on.
+      darken(map, 1);
+      await settled();
+      expect(timeOfDay()).toBe("night");
+    });
+
+    it("a map first seen resting exactly on the line is on the side the table's time says", async () => {
+      await setTime("night");
+      const map = table.active = fakeMap(0.5);
+      rememberSides([map]);
+      expect(sideFor(map)).toBe("night");
+      darken(map, 0.2);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+    });
+
+    it("a map seen for the first time reads its darkness as it is", async () => {
+      const map = table.active = fakeMap(0.9);
+      expect(sideFor(map)).toBe("night");
+      darken(map, 1);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+      darken(map, 0);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+      expect(sideFor(map)).toBe("day");
+    });
+
+    it("ignores a map that isn't the active one, even the one you're looking at", async () => {
+      const active = table.active = fakeMap(0);
+      const viewed = fakeMap(0);
+      rememberSides([active, viewed]);
+      const update = vi.spyOn(fake.playlist, "update");
+      darken(viewed, 1);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(timeOfDay()).toBe("day");
+      // It still noted the side, so that map's next small step is no crossing once it's active.
+      table.active = viewed;
+      darken(viewed, 0.8);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it("ignores a map that hasn't opted in, and with no map active", async () => {
+      const map = table.active = fakeMap(0, {});
+      rememberSides([map]);
+      const update = vi.spyOn(fake.playlist, "update");
+      darken(map, 1);
+      table.active = null;
+      const stray = fakeMap(0);
+      rememberSides([stray]);
+      darken(stray, 1);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      // Ticking the box afterwards doesn't turn a darkness that already crossed into a crossing.
+      table.active = map;
+      map.flags.followDarkness = true;
+      darken(map, 0.9);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it("acts only on the active GM's client, and every client notes the side", async () => {
+      const map = table.active = fakeMap(0);
+      rememberSides([map]);
+      table.activeGM = false;
+      const update = vi.spyOn(fake.playlist, "update");
+      darken(map, 1);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(sideFor(map)).toBe("night");
+    });
+
+    it("ignores an update with no darkness in it, as one to a map whose darkness is locked", async () => {
+      const map = table.active = fakeMap(0);
+      rememberSides([map]);
+      const update = vi.spyOn(fake.playlist, "update");
+      mapUpdated(map, { name: "Forest" });
+      mapUpdated(map, { environment: { darknessLock: true } });
+      mapUpdated(map, {});
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(sideFor(map)).toBe("day");
+    });
+
+    it("skips an update that carries the active flag, and still notes the side", async () => {
+      const map = table.active = fakeMap(0);
+      rememberSides([map]);
+      const update = vi.spyOn(fake.playlist, "update");
+      darken(map, 1, { active: true });
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(sideFor(map)).toBe("night");
+    });
+
+    it("always acts on a crossing: Night at Night swaps a Day scene started by hand", async () => {
+      const map = table.active = fakeMap(0);
+      rememberSides([map]);
+      await setTime("night");
+      await recallScene("fd");
+      darken(map, 1);
+      await settled();
+      expect(playingNow()).toEqual(["owls"]);
+    });
+  });
+
+  describe("opting a map in", () => {
+    /** The box is ticked or cleared, in the map's configuration or with the tab's Follow map button. */
+    const tick = (map: ReturnType<typeof fakeMap>, on = true) => map.setFlag("music-deck", "followDarkness", on);
+
+    it("turns to Night at once on an active map that is already dark, with no crossing", async () => {
+      const map = table.active = fakeMap(1, {});
+      rememberSides([map]);
+      await tick(map);
+      await settled();
+      expect(timeOfDay()).toBe("night");
+      expect(playingNow()).toEqual(["owls"]);
+      expect(hooks.callAll.mock.calls).toEqual([[TIME_HOOK, "night", "day"]]);
+    });
+
+    it("turns back to Day on a light map when the table was at Night", async () => {
+      const map = table.active = fakeMap(0.2, {});
+      rememberSides([map]);
+      await setTime("night");
+      await tick(map);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+      expect(playingNow()).toEqual(["birds"]);
+    });
+
+    it("writes nothing when the time already matches the map, so a Night scene started by hand plays on", async () => {
+      const map = table.active = fakeMap(0, {});
+      rememberSides([map]);
+      await recallScene("fn");
+      const update = vi.spyOn(fake.playlist, "update");
+      await tick(map);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(playingNow()).toEqual(["owls"]);
+    });
+
+    it("changes nothing when the box is cleared", async () => {
+      const map = table.active = fakeMap(1);
+      rememberSides([map]);
+      const update = vi.spyOn(fake.playlist, "update");
+      await tick(map, false);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(timeOfDay()).toBe("day");
+    });
+
+    it("changes nothing on a map that isn't the active one, or on another GM's client", async () => {
+      const active = table.active = fakeMap(0, {});
+      const viewed = fakeMap(1, {});
+      rememberSides([active, viewed]);
+      await tick(viewed);
+      table.activeGM = false;
+      active.environment.darknessLevel = 1;
+      rememberSides([active]);
+      await tick(active);
+      await settled();
+      expect(timeOfDay()).toBe("day");
+    });
+
+    it("still follows a crossing that arrives in the same update as the tick", async () => {
+      const map = table.active = fakeMap(0, {});
+      rememberSides([map]);
+      map.flags.followDarkness = true;
+      darken(map, 1, { flags: { "music-deck": { followDarkness: true } } });
+      await settled();
+      expect(timeOfDay()).toBe("night");
+      expect(hooks.callAll).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("the Follow map button", () => {
+    it("ticks the box on the active map, which sets the time, and clears it on the next press", async () => {
+      const map = table.active = fakeMap(1, {});
+      rememberSides([map]);
+      await toggleFollow();
+      await settled();
+      expect(map.flags.followDarkness).toBe(true);
+      expect(timeOfDay()).toBe("night");
+      await toggleFollow();
+      await settled();
+      expect(map.flags.followDarkness).toBe(false);
+      expect(timeOfDay()).toBe("night");
+    });
+
+    it("does nothing with no active map, or on another GM's client", async () => {
+      await toggleFollow();
+      const map = table.active = fakeMap(1, {});
+      table.activeGM = false;
+      await toggleFollow();
+      expect(map.flags.followDarkness).toBeUndefined();
+    });
+  });
+
+  describe("activating a map", () => {
+    it("that follows its darkness writes the time and recalls the scene for it, in one update", async () => {
+      // The map names Forest Day and it is dark: Forest Night plays, and Forest Day never starts.
+      fake.playlist = ambientPlaylist(scenes(), ["drips"]);
+      const map = table.active = fakeMap(0.8, { followDarkness: true, soundScene: "fd" });
+      const update = vi.spyOn(fake.playlist, "update");
+      recallFor(map);
+      await settled();
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(update.mock.calls[0][0]).toEqual({
+        playing: true, "flags.music-deck.time": "night",
+        sounds: [{ _id: "owls", playing: true }, { _id: "drips", playing: false }],
+      });
+      expect(playingNow()).toEqual(["owls"]);
+      expect(timeOfDay()).toBe("night");
+      expect(hooks.callAll.mock.calls).toEqual([[TIME_HOOK, "night", "day"]]);
+    });
+
+    it("that names the scene already for its time plays that one", async () => {
+      await setTime("night");
+      const map = table.active = fakeMap(0, { followDarkness: true, soundScene: "fd" });
+      recallFor(map);
+      await settled();
+      expect(playingNow()).toEqual(["birds"]);
+      expect(timeOfDay()).toBe("day");
+    });
+
+    it("that names a scene with no partner for its time plays the scene it names", async () => {
+      const map = table.active = fakeMap(1, { followDarkness: true, soundScene: "cave" });
+      recallFor(map);
+      await settled();
+      expect(playingNow()).toEqual(["drips"]);
+      expect(timeOfDay()).toBe("night");
+      const all = scenes();
+      all[1].layers = [];
+      fake.playlist = ambientPlaylist(all, []);
+      recallFor(fakeMap(1, { followDarkness: true, soundScene: "fd" }));
+      await settled();
+      expect(playingNow()).toEqual(["birds"]);
+    });
+
+    it("that follows its darkness and names no scene sets the time, and the playing scenes swap", async () => {
+      const map = table.active = fakeMap(1);
+      recallFor(map);
+      await settled();
+      expect(timeOfDay()).toBe("night");
+      expect(playingNow()).toEqual(["owls"]);
+      // A sound scene since deleted counts as none.
+      recallFor(fakeMap(0, { followDarkness: true, soundScene: "gone" }));
+      await settled();
+      expect(playingNow()).toEqual(["birds"]);
+    });
+
+    it("that hasn't opted in plays the scene it names and leaves the time alone, as before", async () => {
+      await setTime("night");
+      const update = vi.spyOn(fake.playlist, "update");
+      recallFor(fakeMap(0, { soundScene: "fd" }));
+      await settled();
+      expect(playingNow()).toEqual(["birds"]);
+      expect(timeOfDay()).toBe("night");
+      expect(update).toHaveBeenCalledTimes(1);
+      // With no sound scene either, nothing is sent.
+      recallFor(fakeMap(0, {}));
+      await settled();
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it("does nothing on a client that isn't the active GM's, but notes the map's side", async () => {
+      table.activeGM = false;
+      const map = table.active = fakeMap(0.9, { followDarkness: true, soundScene: "fd" });
+      const update = vi.spyOn(fake.playlist, "update");
+      recallFor(map);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+      expect(sideFor(map)).toBe("night");
+    });
+
+    it("is handled once: the darkness that came with it isn't a crossing afterwards", async () => {
+      const map = table.active = fakeMap(0, { followDarkness: true, soundScene: "fd" });
+      rememberSides([map]);
+      // The map is activated in the same update that darkens it.
+      darken(map, 1, { active: true });
+      recallFor(map);
+      await settled();
+      expect(timeOfDay()).toBe("night");
+      const update = vi.spyOn(fake.playlist, "update");
+      darken(map, 0.9);
+      await settled();
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it("waits its turn with a scene key pressed as the map activates", async () => {
+      const map = table.active = fakeMap(1, { followDarkness: true, soundScene: "fd" });
+      await Promise.all([stackScene("cave"), (recallFor(map), settled())]);
+      expect(playingNow()).toEqual(["owls"]);
+    });
+
+    it("while the ambience is paused, the paused list swaps with the time", async () => {
+      // Forest Night comes in held at Calm, so nothing plays and the pause is still waiting for the tap.
+      const all = scenes();
+      all[1].layers = [{ id: "owls", at: ["tense"] }];
+      fake.playlist = ambientPlaylist(all, ["birds"]);
+      await toggleAmbient();
+      await recallAtTime("night", "fd");
+      expect(fake.playlist.flags.resumeScenes).toEqual(["fn"]);
+      expect(fake.playlist.flags.resume).toEqual([]);
+      await toggleAmbient();
+      expect(playingNow()).toEqual([]);
+      expect(activeScenes()).toEqual(["fn"]);
+    });
+  });
+
+  describe("the map's own document class", () => {
+    it("runs Foundry's own update and activation first, and never throws into them", () => {
+      const calls: string[] = [];
+      class BaseScene {
+        id = "broken";
+        get environment(): { darknessLevel: number } { throw new Error("no environment"); }
+        getFlag(): unknown { throw new Error("no flags"); }
+        _onUpdate() { calls.push("update"); }
+        _onActivate() { calls.push("activate"); }
+      }
+      (globalThis as any).CONFIG = { Scene: { documentClass: BaseScene } };
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      registerSceneSound();
+      const map = new (globalThis as any).CONFIG.Scene.documentClass();
+      expect(map).toBeInstanceOf(BaseScene);
+      expect(() => map._onUpdate({ environment: { darknessLevel: 1 } }, {}, "gm")).not.toThrow();
+      expect(() => map._onActivate(true, {})).not.toThrow();
+      expect(() => map._onActivate(false, {})).not.toThrow();
+      expect(calls).toEqual(["update", "activate", "activate"]);
+      expect(error).toHaveBeenCalledTimes(2);
+      error.mockRestore();
+    });
+
+    it("hears a darkness change through Scene#_onUpdate, whichever map this client is viewing", async () => {
+      class BaseScene {
+        id = "seen";
+        environment = { darknessLevel: 0 };
+        flags: Record<string, unknown> = { followDarkness: true };
+        getFlag(_scope: string, key: string) { return this.flags[key]; }
+        _onUpdate(changed: any) { this.environment.darknessLevel = changed.environment?.darknessLevel ?? this.environment.darknessLevel; }
+        _onActivate() {}
+      }
+      (globalThis as any).CONFIG = { Scene: { documentClass: BaseScene } };
+      registerSceneSound();
+      const map = new (globalThis as any).CONFIG.Scene.documentClass();
+      table.active = map;
+      rememberSides([map]);
+      map._onUpdate({ environment: { darknessLevel: 1 } }, { animateDarkness: 10000 }, "gm");
+      await settled();
+      expect(timeOfDay()).toBe("night");
+      expect(playingNow()).toEqual(["owls"]);
+    });
   });
 });
