@@ -656,8 +656,9 @@ export function createTabClass(Base: any) {
         group.classList.add("dragging");
         // Hold the tab's re-renders until the drag ends, as for a slider, so the scenes aren't replaced under it.
         this.#dragging = true;
-        // The drag can end anywhere, so listen for it on the document.
-        document.addEventListener("dragend", () => {
+        // The drag can end anywhere, so listen for it on the document. The tab's own one: Foundry can move a window
+        // into a browser window of its own, and a drag there never reaches the main document.
+        group.ownerDocument.addEventListener("dragend", () => {
           this.#sceneDrag = null;
           group.classList.remove("dragging");
           clearLine();
