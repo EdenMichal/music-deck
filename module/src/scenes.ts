@@ -13,6 +13,7 @@ import { createSounds, playlistFor, queueOf } from "./channels";
 import { layerOwners, revivedSceneVols } from "./crossfader";
 import { MODULE_ID, getMix, setMix } from "./live-gain";
 import { normalizeAt, playsAt, readTension, type TensionLevel, type TensionState } from "./tension-level";
+import { cleanLocation, isTime, partnerOf, readTime, type TimeOfDay } from "./time-of-day";
 
 export interface SceneLayer {
   /** Ambient layer (PlaylistSound) id. */
@@ -30,11 +31,15 @@ export interface SceneLayer {
 
 /**
  * A scene's optional fields. Each is stored only when it's set, and read back only when it's valid (sceneFields).
- * A colour is the first; fields added later go here, in sceneFields and in FIELDS, and travel the same way.
+ * A field added later goes here and in VALID, and travels the same way.
  */
 export interface SceneFields {
   /** The scene's colour in the Ambient tab: `#` and six hex digits, lower case. */
   color?: string;
+  /** The place it belongs to, as typed. Scenes whose locations match loosely are one place (time-of-day.ts). */
+  location?: string;
+  /** Its time of day at that location. None is "Any time": the scene never swaps. Kept only with a location. */
+  time?: TimeOfDay;
 }
 
 export interface SoundScene extends SceneFields {
@@ -46,31 +51,42 @@ export interface SoundScene extends SceneFields {
 /** What setScene takes: a scene whose optional fields may be left out (keep what's stored) or `null` (clear it). */
 export type SceneEdit = Omit<SoundScene, keyof SceneFields> & { [K in keyof SceneFields]?: SceneFields[K] | null };
 
-const FIELDS = ["color"] as const satisfies readonly (keyof SceneFields)[];
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** Each optional field's value when it's valid, and undefined when it isn't. */
+const VALID: { [K in keyof SceneFields]-?: (value: unknown) => SceneFields[K] | undefined } = {
+  color: value => (typeof value === "string" && HEX_COLOR.test(value) ? value.toLowerCase() : undefined),
+  location: cleanLocation,
+  time: value => (isTime(value) ? value : undefined),
+};
+const FIELDS = Object.keys(VALID) as (keyof SceneFields)[];
+
+/** The fields that are set, in one order. A time means nothing without a location, so it goes when that does. */
+function settled({ color, location, time }: SceneFields): SceneFields {
+  return { ...(color ? { color } : {}), ...(location ? { location } : {}), ...(location && time ? { time } : {}) };
+}
 
 /**
  * A scene's optional fields from anything stored or passed in: each one only when it's valid. A colour is valid only
  * as `#` and six hex digits. Everything that draws a scene reads it through here (scenesOf), which is what makes the
- * colour safe inside a `style` attribute.
+ * colour safe inside a `style` attribute. A location is free text: whatever shows it must escape it.
  */
 export function sceneFields(raw: any): SceneFields {
-  const color = typeof raw?.color === "string" && HEX_COLOR.test(raw.color) ? raw.color.toLowerCase() : undefined;
-  return { ...(color ? { color } : {}) };
+  return settled({ color: VALID.color(raw?.color), location: VALID.location(raw?.location), time: VALID.time(raw?.time) });
 }
 
 /**
  * A scene's optional fields after a save. A field left out of `edit` keeps its stored value and `null` clears it, so
- * a macro written before a field existed can't wipe it. A value that isn't valid changes nothing.
+ * a macro written before a field existed can't wipe it. A value that isn't valid changes nothing. A time left
+ * without a location is dropped.
  */
 export function mergeFields(stored: SceneFields, edit: { [K in keyof SceneFields]?: SceneFields[K] | null }): SceneFields {
-  const set = sceneFields(edit);
-  const next: SceneFields = { ...sceneFields(stored) };
+  const next: Record<string, unknown> = { ...sceneFields(stored) };
   for (const key of FIELDS) {
     if (edit[key] === null) delete next[key];
-    else if (set[key] !== undefined) next[key] = set[key];
+    else if (VALID[key](edit[key]) !== undefined) next[key] = VALID[key](edit[key]);
   }
-  return next;
+  return settled(next);
 }
 
 const FLAG = "scenes";
@@ -83,6 +99,10 @@ const TENSION = "tension";
 export const HELD_FLAG = "heldScenes";
 /** Called with (level, previous) on the active GM's client after the tension level changes. */
 export const TENSION_HOOK = "musicDeck.tension";
+/** The table's time of day, "day" or "night", beside the scenes (time-of-day.ts). */
+const TIME = "time";
+/** Called with (time, previous) on the active GM's client after the time of day changes. */
+export const TIME_HOOK = "musicDeck.timeOfDay";
 /** Flag on a General layer that follows the General folder (general.ts), so syncing can add and remove it. */
 export const GENERAL_FLAG = "general";
 export const SCENE_FADE_MS = 2000;
@@ -246,6 +266,80 @@ export function resumePlan(
   return {
     start: [...own, ...general].filter(id => !seen.has(id) && !!seen.add(id)),
     held: heldScenes(scenes, on, volumes, level),
+  };
+}
+
+/** Whether a scene has anything to play: a layer of its own that still exists and isn't turned off in it. */
+const canPlay = (volumes: Readonly<Record<string, number>>) => (scene: SoundScene): boolean =>
+  scene.layers.some(l => !l.off && l.id in volumes);
+
+/**
+ * The scene that takes over from `scene` when the time of day becomes `time`: the first other scene at its location
+ * marked `time` that has something to play (time-of-day.ts partnerOf). One that is empty, or has every layer turned
+ * off, is no partner, or the place would go quiet and flipping back would bring nothing.
+ */
+export function timePartner(
+  scenes: readonly SoundScene[], scene: SoundScene, time: TimeOfDay, volumes: Readonly<Record<string, number>>,
+): SoundScene | undefined {
+  return partnerOf(scenes, scene, time, canPlay(volumes));
+}
+
+/**
+ * The time of day became `time`, or was asked for again: each scene that's on (playing or held), whose time is the
+ * other one and that has a partner, fades to that partner. A scene already at `time`, one with no time and one with
+ * no partner stay as they are, and so do General and the tension `level`.
+ *
+ * The scene that leaves stops whole, a layer of its turned on by hand included, and comes off the held list. Its
+ * partner comes in with what it plays at `level`: none of its layers there, and it is held. A partner that's already
+ * on is left as it plays. `swaps`: who left for whom, in the scenes' order. `starting`: the partners that weren't on.
+ */
+export function timePlan(
+  scenes: readonly SoundScene[], playing: readonly string[], volumes: Readonly<Record<string, number>>, time: TimeOfDay,
+  level?: TensionLevel, held: readonly string[] = [],
+) {
+  const on = scenesPlaying(scenes, playing, held);
+  const owner = owners(scenes);
+  const swaps = scenes
+    .filter(s => on.includes(s.id))
+    .map(s => ({ from: s.id, to: timePartner(scenes, s, time, volumes)?.id }))
+    .filter((swap): swap is { from: string; to: string } => !!swap.to);
+  const leaving = new Set(swaps.map(swap => swap.from));
+  const starting = [...new Set(swaps.map(swap => swap.to))].filter(id => !on.includes(id));
+  const seen = new Set<string>();
+  const target = scenes.filter(s => starting.includes(s.id)).flatMap(s => layersOn(s, level)).filter(l => !seen.has(l.id) && !!seen.add(l.id));
+  return {
+    start: recallPlan(target, [], volumes, level).start,
+    stop: playing.filter(id => leaving.has(owner.get(id)!)),
+    levels: [] as { id: string; volume: number }[],
+    held: [...held.filter(id => !leaving.has(id)), ...(level ? heldScenes(scenes, starting, volumes, level) : [])],
+    swaps,
+    starting,
+  };
+}
+
+/**
+ * The time of day became `time` while the ambience is paused: what the Ambient Dial's tap will bring back swaps
+ * there and then. `resume` and `resumeScenes` are the pause as it was noted (see resumePlan). A paused scene whose
+ * time is the other one and that has a partner gives way to it: its own layers leave `resume`, and the partner joins
+ * `resumeScenes`, to come back with what it plays at the level by then. Null when nothing swaps, so a pause with no
+ * flip brings back exactly what was paused.
+ */
+export function pausedTimePlan(
+  scenes: readonly SoundScene[], resume: readonly string[], resumeScenes: readonly string[],
+  volumes: Readonly<Record<string, number>>, time: TimeOfDay,
+): { resume: string[]; resumeScenes: string[] } | null {
+  const owner = owners(scenes);
+  const paused = scenes.filter(s => resumeScenes.includes(s.id) || resume.some(id => id in volumes && owner.get(id) === s.id));
+  const swaps = paused
+    .map(s => ({ from: s.id, to: timePartner(scenes, s, time, volumes)?.id }))
+    .filter((swap): swap is { from: string; to: string } => !!swap.to);
+  if (!swaps.length) return null;
+  const leaving = new Set(swaps.map(swap => swap.from));
+  const arriving = swaps.map(swap => swap.to);
+  const order = scenes.map(s => s.id);
+  return {
+    resume: resume.filter(id => !leaving.has(owner.get(id)!)),
+    resumeScenes: [...new Set([...resumeScenes.filter(id => !leaving.has(id)), ...arriving])].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
   };
 }
 
@@ -444,6 +538,11 @@ export function tensionOf(p: any = ambient()): TensionState {
   return readTension(p?.getFlag(MODULE_ID, TENSION));
 }
 
+/** The table's time of day: Day until it's first set. */
+export function timeOf(p: any = ambient()): TimeOfDay {
+  return readTime(p?.getFlag(MODULE_ID, TIME));
+}
+
 /** The scenes on with nothing at the current level (HELD_FLAG), leaving out any since deleted. */
 export function heldOf(p: any = ambient()): string[] {
   const ids = new Set(scenesOf(p).map(s => s.id));
@@ -497,6 +596,60 @@ export function changeTension(next: (now: TensionState) => TensionState): Promis
     await apply(p, plan, { ...flag, ...heldChange(p, plan.held) });
     (globalThis as any).Hooks?.callAll(TENSION_HOOK, after.level, before.level);
   });
+}
+
+/**
+ * Set the time of day: the stored time and every swap it brings (timePlan), in one update, so the scenes fade
+ * together with the Ambient playlist's fade. `next` gets the time as it is when this command's turn comes (see
+ * oneAtATime).
+ *
+ * It always acts, even when the table is already at that time: a Night scene started by hand during the day still
+ * swaps when Day is asked for again. Fires TIME_HOOK only when the time itself changed. Pressing a scene never comes
+ * here: a scene plays the scene it names, whatever the time.
+ */
+export function changeTime(next: (now: TimeOfDay) => TimeOfDay): Promise<void> {
+  return oneAtATime(async () => {
+    const p = ambient();
+    if (!p) return;
+    const before = timeOf(p);
+    const after = next(before);
+    if (!isTime(after)) return;
+    await swapTo(p, after);
+    timeChanged(after, before);
+  });
+}
+
+/** The time flag as it will be after a command, to write with it; nothing when it doesn't change. */
+const timeChange = (p: any, time: TimeOfDay): Record<string, unknown> => (timeOf(p) === time ? {} : { [TIME]: time });
+
+function timeChanged(after: TimeOfDay, before: TimeOfDay): void {
+  if (after !== before) (globalThis as any).Hooks?.callAll(TIME_HOOK, after, before);
+}
+
+/** Write the time of day and swap the scenes that are on for it, or the paused ones when nothing is on. */
+async function swapTo(p: any, time: TimeOfDay): Promise<void> {
+  const all = scenesOf(p);
+  const playing = playingIds(p);
+  const held = heldOf(p);
+  if (!playing.length && !held.length) {
+    // Nothing is on: what the Ambient Dial's tap would bring back swaps instead.
+    const flags = { ...timeChange(p, time), ...pausedChange(p, all, time) };
+    if (Object.keys(flags).length) await p.update(flagged(flags));
+    return;
+  }
+  const plan = timePlan(all, playing, volumesOf(p), time, tensionOf(p).level, held);
+  // A partner you'd turned all the way down comes back at full, so a swap is never silent.
+  if (plan.starting.length) reviveScenes(plan.starting);
+  // A swap is never a pause: when it leaves everything quiet (a held partner), there is nothing to bring back.
+  await apply(p, plan, { ...timeChange(p, time), ...heldChange(p, plan.held) }, { pause: false });
+}
+
+/** The paused scenes as they'll be after the time becomes `time`, as flags to write; nothing when none swaps. */
+function pausedChange(p: any, all: readonly SoundScene[], time: TimeOfDay): Record<string, unknown> {
+  const resume: string[] = p.getFlag(MODULE_ID, "resume") ?? [];
+  const resumeScenes: string[] = p.getFlag(MODULE_ID, RESUME_SCENES_FLAG) ?? [];
+  const next = pausedTimePlan(all, resume, resumeScenes, volumesOf(p), time);
+  return next ? { resume: next.resume, [RESUME_SCENES_FLAG]: next.resumeScenes } : {};
 }
 
 /** The scene that owns a layer, if any. */
@@ -800,17 +953,21 @@ export function reviveScenesOf(layerIds: readonly string[], p: any = ambient()):
   if (starting.size) reviveScenes([...starting]);
 }
 
+/** The module's flags as keys of an update to the Ambient playlist. */
+const flagged = (flags: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(flags).map(([key, value]) => [`flags.${MODULE_ID}.${key}`, value]));
+
 /**
  * Start, stop and re-level ambient layers in one update, so Foundry fades them together on every client. `flags`:
- * the module's flags to write with it (the held scenes, the tension level).
+ * the module's flags to write with it (the held scenes, the tension level, the time of day). `pause: false`: going
+ * quiet isn't a pause, so nothing is noted to bring back (a swap to a held scene).
  */
 async function apply(
   p: any, { start, stop, levels }: { start: string[]; stop: string[]; levels: { id: string; volume: number }[] },
-  flags: Record<string, unknown> = {},
+  flags: Record<string, unknown> = {}, { pause = true }: { pause?: boolean } = {},
 ): Promise<void> {
-  const flagged = Object.fromEntries(Object.entries(flags).map(([key, value]) => [`flags.${MODULE_ID}.${key}`, value]));
   if (!start.length && !stop.length && !levels.length) {
-    if (Object.keys(flagged).length) await p.update(flagged);
+    if (Object.keys(flags).length) await p.update(flagged(flags));
     return;
   }
   const playing = playingIds(p);
@@ -825,8 +982,8 @@ async function apply(
   await p.update({
     playing: on > 0,
     // Going quiet remembers what was on, so a tap on the Ambient Dial brings it back.
-    ...(on === 0 ? { [`flags.${MODULE_ID}.resume`]: playing, [`flags.${MODULE_ID}.${RESUME_SCENES_FLAG}`]: [] } : {}),
-    ...flagged,
+    ...(on === 0 ? { [`flags.${MODULE_ID}.resume`]: pause ? playing : [], [`flags.${MODULE_ID}.${RESUME_SCENES_FLAG}`]: [] } : {}),
+    ...flagged(flags),
     sounds,
   });
 }

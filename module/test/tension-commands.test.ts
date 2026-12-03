@@ -16,12 +16,12 @@ vi.mock("../src/live-gain", () => ({
 }));
 
 import { toggleAmbient, toggleLayer } from "../src/layers";
-import { activeScenes, changeTension, recallScene, scenesOf, stackScene, tensionOf } from "../src/scenes";
+import { activeScenes, changeTension, changeTime, recallScene, scenesOf, stackScene, tensionOf } from "../src/scenes";
 import { battleBegins, battleEnds, type TensionLevel } from "../src/tension-level";
 
 type Layer = { id: string; at?: TensionLevel[]; off?: boolean };
 
-function ambientPlaylist(scenes: { id: string; name: string; layers: Layer[] }[], playing: string[], general: string[] = []) {
+function ambientPlaylist(scenes: { id: string; name: string; layers: Layer[]; location?: string; time?: string }[], playing: string[], general: string[] = []) {
   const all: FakeSound[] = [...scenes.flatMap(s => s.layers).map(({ id }) => id), ...general].map(id => ({ id, playing: playing.includes(id), volume: 0.5 }));
   const sounds = Object.assign(all, { has: (id: string) => all.some(s => s.id === id), get: (id: string) => all.find(s => s.id === id) });
   const p = {
@@ -182,5 +182,44 @@ describe("the Ambient Dial's pause and the level", () => {
     await toggleAmbient();
     expect(playingNow()).toEqual([]);
     expect(activeScenes()).toEqual(["siege"]);
+  });
+});
+
+describe("the tension level after the time of day swaps a scene", () => {
+  // Forest Day: birds at Calm, wind at Tense. Forest Night: owls at Calm, wolves at Tense, crickets at both.
+  const scenes = () => [
+    { id: "fd", name: "Forest Day", location: "Forest", time: "day", layers: [{ id: "birds", at: ["calm"] }, { id: "wind", at: ["tense"] }] as Layer[] },
+    { id: "fn", name: "Forest Night", location: "Forest", time: "night", layers: [{ id: "owls", at: ["calm"] }, { id: "wolves", at: ["tense"] }, { id: "crickets", at: ["calm", "tense"] }] as Layer[] },
+  ];
+
+  beforeEach(() => {
+    fake.playlist = ambientPlaylist(scenes(), ["birds", "thunder"], ["thunder"]);
+    fake.mix = { sceneVols: {} };
+  });
+
+  it("the partner comes in at the level now, and the next tension change acts on it", async () => {
+    await changeTime(() => "night");
+    expect(playingNow().sort()).toEqual(["crickets", "owls", "thunder"]);
+    await setLevel("tense");
+    // Forest Day has left: its wind doesn't come in.
+    expect(playingNow().sort()).toEqual(["crickets", "thunder", "wolves"]);
+    expect(activeScenes()).toEqual(["fn"]);
+  });
+
+  it("a swap at Tense brings the partner's Tense layers, and leaves the level alone", async () => {
+    await setLevel("tense");
+    expect(playingNow().sort()).toEqual(["thunder", "wind"]);
+    await changeTime(() => "night");
+    expect(playingNow().sort()).toEqual(["crickets", "thunder", "wolves"]);
+    expect(tensionOf()).toEqual({ level: "tense", back: null });
+  });
+
+  it("a layer turned on by hand in the scene that leaves stops with it", async () => {
+    await toggleLayer("wind");
+    expect(playingNow().sort()).toEqual(["birds", "thunder", "wind"]);
+    await changeTime(() => "night");
+    expect(playingNow().sort()).toEqual(["crickets", "owls", "thunder"]);
+    // Its scene never remembered the hand-played layer.
+    expect(scenesOf()[0].layers[1]).toEqual({ id: "wind", at: ["tense"] });
   });
 });

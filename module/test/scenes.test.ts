@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PluginMessageSchema } from "@music-deck/shared/protocol";
-import { adoptPlan, dropBefore, groupLayers, layersOn, mergeFields, migrationPlan, placeText, remember, reorder, sceneFields, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, stepBefore, comboPlan } from "../src/scenes";
+import { adoptPlan, dropBefore, groupLayers, layersOn, mergeFields, migrationPlan, pausedTimePlan, placeText, remember, reorder, resumePlan, sceneFields, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, stepBefore, comboPlan, timePartner, timePlan, type SoundScene } from "../src/scenes";
 
 /** Every layer's current volume. */
 const volumes = { fire: 0.5, crickets: 0.5, rain: 0.5, tavern: 0.5 };
@@ -276,6 +276,187 @@ describe("a scene's optional fields", () => {
   it("a value that isn't valid changes nothing", () => {
     expect(mergeFields({ color: "#a86c5e" }, { color: "moss" })).toEqual({ color: "#a86c5e" });
     expect(mergeFields({}, { color: "moss" })).toEqual({});
+  });
+});
+
+describe("a scene's location and time", () => {
+  it("come through a save and a read", () => {
+    const scene = normalizeScene({ id: "fd", name: "Forest Day", color: "#5c875d", location: "Forest", time: "day", layers: [{ id: "birds" }] });
+    expect(scene).toMatchObject({ color: "#5c875d", location: "Forest", time: "day" });
+    expect(normalizeScene(JSON.parse(JSON.stringify(scene)))).toEqual(scene);
+  });
+
+  it("read a scene saved before they existed as it was, with neither", () => {
+    const read = normalizeScene({ id: "camp", name: "Night Camp", layers: [{ id: "fire" }] });
+    expect("location" in read).toBe(false);
+    expect("time" in read).toBe(false);
+  });
+
+  it("keep the location as typed, without the spaces round it", () => {
+    expect(sceneFields({ location: "  Old  Forest " })).toEqual({ location: "Old  Forest" });
+    expect(sceneFields({ location: "<b>Forest</b>" })).toEqual({ location: "<b>Forest</b>" });
+  });
+
+  it("drop a location that is empty or isn't text, and a time that isn't Day or Night", () => {
+    for (const location of ["", "   ", 7, null, ["Forest"], { name: "Forest" }]) expect(sceneFields({ location, time: "day" })).toEqual({});
+    for (const time of ["dusk", "Day", "", 1, null, ["day"]]) expect(sceneFields({ location: "Forest", time })).toEqual({ location: "Forest" });
+  });
+
+  it("drop a time that has no location", () => {
+    expect(sceneFields({ time: "night" })).toEqual({});
+    expect("time" in normalizeScene({ id: "x", name: "X", time: "night", layers: [] })).toBe(false);
+  });
+
+  it("a save that leaves them out keeps them, as a macro written before them would", () => {
+    const stored = { color: "#a86c5e", location: "Forest", time: "night" as const };
+    expect(mergeFields(stored, {})).toEqual(stored);
+    expect(mergeFields(stored, { color: null })).toEqual({ location: "Forest", time: "night" });
+  });
+
+  it("a save can set the time alone, beside the stored location", () => {
+    expect(mergeFields({ location: "Forest" }, { time: "night" })).toEqual({ location: "Forest", time: "night" });
+    expect(mergeFields({ location: "Forest", time: "night" }, { time: "day" })).toEqual({ location: "Forest", time: "day" });
+  });
+
+  it("null clears the time, for Any time, and leaves the location", () => {
+    expect(mergeFields({ location: "Forest", time: "night" }, { time: null })).toEqual({ location: "Forest" });
+  });
+
+  it("a time left with no location is dropped on save", () => {
+    expect(mergeFields({ location: "Forest", time: "night" }, { location: null })).toEqual({});
+    expect(mergeFields({}, { time: "night" })).toEqual({});
+    expect(mergeFields({ color: "#a86c5e" }, { location: null, time: "day" })).toEqual({ color: "#a86c5e" });
+  });
+
+  it("a location or time that isn't valid changes nothing", () => {
+    const stored = { location: "Forest", time: "night" as const };
+    expect(mergeFields(stored, { location: "  " })).toEqual(stored);
+    expect(mergeFields(stored, { time: "dusk" as any })).toEqual(stored);
+  });
+});
+
+describe("the time of day swaps scenes that share a location", () => {
+  // Forest has a Day scene, a Night scene and a river that runs at any time. Storm and Camp have no location.
+  const forestDay: SoundScene = { id: "fd", name: "Forest Day", location: "Forest", time: "day", layers: [{ id: "birds" }, { id: "leaves" }] };
+  const forestNight: SoundScene = { id: "fn", name: "Forest Night", location: "forest", time: "night", layers: [{ id: "owls" }, { id: "crickets" }] };
+  const river: SoundScene = { id: "fr", name: "Forest River", location: "Forest", layers: [{ id: "water" }] };
+  const storm: SoundScene = { id: "storm", name: "Storm", layers: [{ id: "rain" }] };
+  const scenes = [forestDay, forestNight, river, storm];
+  const vols = { birds: 0.5, leaves: 0.5, owls: 0.5, crickets: 0.5, water: 0.5, rain: 0.5, thunder: 0.5 };
+  const plan = (all: SoundScene[], playing: string[], time: "day" | "night", held: string[] = [], level: "calm" | "tense" | "battle" = "calm") =>
+    timePlan(all, playing, vols, time, level, held);
+
+  it("one scene fades to its partner", () => {
+    expect(plan(scenes, ["birds", "leaves"], "night")).toMatchObject({
+      start: ["owls", "crickets"], stop: ["birds", "leaves"], levels: [], held: [], swaps: [{ from: "fd", to: "fn" }], starting: ["fn"],
+    });
+    expect(plan(scenes, ["owls", "crickets"], "day")).toMatchObject({ start: ["birds", "leaves"], stop: ["owls", "crickets"] });
+  });
+
+  it("stacked scenes, an Any time scene and General are left alone", () => {
+    // Forest Day with the river and the storm stacked on it, and thunder in General.
+    const p = plan(scenes, ["birds", "leaves", "water", "rain", "thunder"], "night");
+    expect(p.start).toEqual(["owls", "crickets"]);
+    expect(p.stop).toEqual(["birds", "leaves"]);
+    expect(p.swaps).toEqual([{ from: "fd", to: "fn" }]);
+  });
+
+  it("a scene with a location and Any time never swaps", () => {
+    expect(plan(scenes, ["water"], "night")).toMatchObject({ start: [], stop: [], swaps: [] });
+    expect(plan(scenes, ["water"], "day")).toMatchObject({ start: [], stop: [], swaps: [] });
+  });
+
+  it("the partner keeps a layer turned off in it off, and comes in with what it plays at the tension level", () => {
+    const night: SoundScene = { ...forestNight, layers: [{ id: "owls", off: true }, { id: "crickets" }, { id: "rain", at: ["tense"] }] };
+    expect(plan([forestDay, night], ["birds"], "night").start).toEqual(["crickets"]);
+    expect(plan([forestDay, night], ["birds"], "night", [], "tense").start).toEqual(["crickets", "rain"]);
+  });
+
+  it("a partner with nothing at the tension level is held, lit and silent", () => {
+    const night: SoundScene = { ...forestNight, layers: [{ id: "owls", at: ["tense"] }] };
+    expect(plan([forestDay, night], ["birds", "leaves"], "night")).toMatchObject({ start: [], stop: ["birds", "leaves"], held: ["fn"], starting: ["fn"] });
+  });
+
+  it("a held scene that swaps comes off the held list, or it would stay lit", () => {
+    const day: SoundScene = { ...forestDay, layers: [{ id: "birds", at: ["tense"] }] };
+    // Forest Day is on with nothing at Calm, and so is a held storm, which has no partner and stays held.
+    const held = plan([day, forestNight, storm], [], "night", ["fd", "storm"]);
+    expect(held).toMatchObject({ start: ["owls", "crickets"], stop: [], held: ["storm"], swaps: [{ from: "fd", to: "fn" }] });
+  });
+
+  it("a partner that is empty, or has every layer off, is no partner: the scene keeps playing", () => {
+    const empty: SoundScene = { ...forestNight, layers: [] };
+    const allOff: SoundScene = { ...forestNight, layers: [{ id: "owls", off: true }, { id: "crickets", off: true }] };
+    const gone: SoundScene = { ...forestNight, layers: [{ id: "deleted" }] };
+    for (const night of [empty, allOff, gone]) {
+      expect(plan([forestDay, night], ["birds", "leaves"], "night")).toMatchObject({ start: [], stop: [], held: [], swaps: [] });
+      expect(timePartner([forestDay, night], forestDay, "night", vols)).toBeUndefined();
+    }
+  });
+
+  it("a scene already at the new time stays put, so a second Day scene doesn't turn into the first", () => {
+    const meadow: SoundScene = { id: "fd2", name: "Forest Meadow", location: "Forest", time: "day", layers: [{ id: "water" }] };
+    expect(plan([forestDay, meadow, forestNight], ["water"], "day")).toMatchObject({ start: [], stop: [], swaps: [] });
+    // And from Night, the first Day scene in the list is the one that comes in.
+    expect(plan([forestDay, meadow, forestNight], ["owls"], "day").starting).toEqual(["fd"]);
+    expect(plan([meadow, forestDay, forestNight], ["owls"], "day").starting).toEqual(["fd2"]);
+  });
+
+  it("a partner that's already on is left as it plays, and the other scene still leaves", () => {
+    // Both Forest scenes are stacked, Forest Night with only its crickets on.
+    const p = plan(scenes, ["birds", "leaves", "crickets"], "night");
+    expect(p).toMatchObject({ start: [], stop: ["birds", "leaves"], swaps: [{ from: "fd", to: "fn" }], starting: [] });
+  });
+
+  it("a layer turned on by hand in the scene that leaves stops with it", () => {
+    const day: SoundScene = { ...forestDay, layers: [{ id: "birds" }, { id: "leaves", at: ["tense"] }] };
+    // Leaves waits for Tense and was turned on by hand at Calm.
+    expect(plan([day, forestNight], ["birds", "leaves"], "night").stop).toEqual(["birds", "leaves"]);
+  });
+
+  it("asked for the time the table is already at, still swaps a scene started by hand", () => {
+    // The table is at Day and Forest Night was played by hand. The plan doesn't know the time before: Day is Day.
+    expect(plan(scenes, ["owls", "crickets"], "day")).toMatchObject({ start: ["birds", "leaves"], stop: ["owls", "crickets"] });
+  });
+
+  it("two scenes that leave for the same partner start it once", () => {
+    const dusk: SoundScene = { id: "fn2", name: "Forest Dusk", location: "Forest", time: "night", layers: [{ id: "water" }] };
+    const p = plan([forestDay, forestNight, dusk], ["owls", "water"], "day");
+    expect(p).toMatchObject({ start: ["birds", "leaves"], stop: ["owls", "water"], starting: ["fd"] });
+  });
+
+  it("scenes with no location and no time hear no change on a flip", () => {
+    const old: SoundScene[] = [
+      { id: "camp", name: "Camp", layers: [{ id: "birds" }, { id: "leaves", at: ["tense"] }] },
+      { id: "town", name: "Town", layers: [{ id: "owls" }] },
+      { id: "siege", name: "Siege", layers: [{ id: "rain", at: ["tense"] }] },
+    ];
+    for (const time of ["day", "night"] as const) {
+      expect(plan(old, ["birds", "owls", "thunder"], time, ["siege"])).toEqual({ start: [], stop: [], levels: [], held: ["siege"], swaps: [], starting: [] });
+    }
+  });
+
+  describe("while the ambience is paused", () => {
+    it("the paused scene gives way to its partner, and General stays in the list", () => {
+      expect(pausedTimePlan(scenes, ["birds", "leaves", "thunder"], ["fd"], vols, "night")).toEqual({ resume: ["thunder"], resumeScenes: ["fn"] });
+      // The tap then brings back the partner and the General layer that was on.
+      expect(resumePlan(scenes, ["thunder"], ["fn"], vols, "calm").start).toEqual(["owls", "crickets", "thunder"]);
+    });
+
+    it("a scene noted only by its layers, as the last scene to go quiet is, swaps too", () => {
+      expect(pausedTimePlan(scenes, ["owls"], [], vols, "day")).toEqual({ resume: [], resumeScenes: ["fd"] });
+    });
+
+    it("leaves the other paused scenes as they were", () => {
+      expect(pausedTimePlan(scenes, ["birds", "water", "rain"], ["fd", "fr", "storm"], vols, "night"))
+        .toEqual({ resume: ["water", "rain"], resumeScenes: ["fn", "fr", "storm"] });
+    });
+
+    it("changes nothing when no paused scene has a partner for the new time", () => {
+      expect(pausedTimePlan(scenes, ["birds", "leaves"], ["fd"], vols, "day")).toBeNull();
+      expect(pausedTimePlan(scenes, ["water", "rain", "thunder"], ["fr", "storm"], vols, "night")).toBeNull();
+      expect(pausedTimePlan(scenes, [], [], vols, "night")).toBeNull();
+    });
   });
 });
 
