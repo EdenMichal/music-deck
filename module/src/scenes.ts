@@ -149,6 +149,31 @@ export function groupLayers(scenes: readonly SoundScene[], layerIds: readonly st
 }
 
 /**
+ * The scenes with `id` moved to sit just before `beforeId`, or to the end (`null`). Returns `scenes` itself when
+ * nothing moves: an id that isn't there, or a scene put where it already is.
+ */
+export function reorder<T extends { id: string }>(scenes: T[], id: string, beforeId: string | null): T[] {
+  const moved = scenes.find(s => s.id === id);
+  if (!moved || beforeId === id) return scenes;
+  const rest = scenes.filter(s => s.id !== id);
+  const at = beforeId === null ? rest.length : rest.findIndex(s => s.id === beforeId);
+  if (at < 0) return scenes;
+  const next = [...rest.slice(0, at), moved, ...rest.slice(at)];
+  return next.every((s, i) => s === scenes[i]) ? scenes : next;
+}
+
+/**
+ * What `reorder` takes to move a scene one place up (-1) or down (1): the id it goes before, or `null` for the end.
+ * Undefined when it can't move that way: it's first, last or gone.
+ */
+export function stepBefore(scenes: readonly { id: string }[], id: string, by: -1 | 1): string | null | undefined {
+  const at = scenes.findIndex(s => s.id === id);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= scenes.length) return undefined;
+  return by < 0 ? scenes[to].id : scenes[to + 1]?.id ?? null;
+}
+
+/**
  * The layers a scene plays when you recall it: all of its own but the ones you turned off in it and, given a tension
  * `level`, the ones waiting for another level.
  */
@@ -606,6 +631,31 @@ export async function migrateScenes(): Promise<void> {
     ...s,
     layers: s.layers.map(l => stored({ ...l, id: copyId.get(`${s.id}:${l.id}`) ?? l.id })).filter(l => p.sounds.has(l.id)),
   })));
+}
+
+/**
+ * Move a scene to sit just before another, or to the end (`null`). The order is the Ambient tab's, and with it the
+ * order of the Stream Deck's scene lists, the map's sound scene list and the playing scenes the dials step through.
+ *
+ * Runs in turn with scene commands and layer toggles, and reads the scenes when its turn comes (see oneAtATime). A
+ * layer toggle writes this same list in that queue, so a reorder that didn't wait could put back a copy from before
+ * it and lose a layer's "off". Any GM may reorder, as any GM may edit a scene, and it isn't kept in the undo history.
+ */
+export function moveScene(id: string, beforeId: string | null): Promise<void> {
+  return oneAtATime(async () => {
+    const all = scenesOf();
+    const next = reorder(all, id, beforeId);
+    if (next !== all) await writeScenes(next);
+  });
+}
+
+/** Move a scene one place up (-1) or down (1), from where it is when this command's turn comes. */
+export function nudgeScene(id: string, by: -1 | 1): Promise<void> {
+  return oneAtATime(async () => {
+    const all = scenesOf();
+    const before = stepBefore(all, id, by);
+    if (before !== undefined) await writeScenes(reorder(all, id, before));
+  });
 }
 
 /**

@@ -32,7 +32,7 @@ vi.mock("../src/live-gain", () => ({
 }));
 
 import { toggleAmbient, toggleLayer } from "../src/layers";
-import { adoptLayers, moveLayer, playCombo, recallScene, rememberLayer, scenesOf, setScene, stackScene, toggleScene, updateScene } from "../src/scenes";
+import { adoptLayers, moveLayer, moveScene, nudgeScene, playCombo, recallScene, rememberLayer, scenesOf, setScene, stackScene, toggleScene, updateScene } from "../src/scenes";
 
 /** A layer as Foundry holds it: `flags` are the module's own (a layer that follows the General folder has one). */
 function fakeSound(id: string, playing = false, volume = 0.5, flags: Record<string, unknown> = {}): FakeSound {
@@ -381,5 +381,77 @@ describe("a scene's colour", () => {
       { id: "forest", name: "Forest", color: CLAY, layers: [{ id: "birds" }, { id: "leaves" }] },
       { id: "storm", name: "Storm", color: MOSS, layers: [{ id: "rain" }, { id: "wind" }, { id: "copy1" }] },
     ]);
+  });
+});
+
+describe("moving a scene", () => {
+  const scenes = (): FakeScene[] => [
+    { id: "camp", name: "Camp", color: "#a86c5e", layers: [{ id: "fire" }] },
+    { id: "storm", name: "Storm", layers: [{ id: "rain" }] },
+    { id: "town", name: "Town", layers: [{ id: "tavern" }] },
+  ];
+  const order = () => stored().map(s => s.id);
+
+  beforeEach(() => {
+    fake.playlist = ambientPlaylist(scenes(), ["fire", "rain"]);
+    fake.mix = { sceneVols: {} };
+  });
+
+  it("puts it before another scene, or at the end, and writes every scene back whole", async () => {
+    await moveScene("town", "camp");
+    expect(stored()).toEqual([scenes()[2], scenes()[0], scenes()[1]]);
+    await moveScene("town", null);
+    expect(order()).toEqual(["camp", "storm", "town"]);
+  });
+
+  it("writes nothing when nothing moves", async () => {
+    const setFlag = vi.spyOn(fake.playlist, "setFlag");
+    await moveScene("gone", "camp");
+    await moveScene("storm", "town");
+    await nudgeScene("camp", -1);
+    expect(setFlag).not.toHaveBeenCalled();
+    expect(order()).toEqual(["camp", "storm", "town"]);
+  });
+
+  it("changes nothing that's playing", async () => {
+    await moveScene("camp", null);
+    expect(playingNow()).toEqual(["fire", "rain"]);
+    expect(fake.playlist.playing).toBe(true);
+  });
+
+  it("started while a layer toggle's write is on its way, keeps that layer's \"off\"", async () => {
+    // The toggle stops Fire, then writes the scenes with Fire off. The move starts once that write has been sent
+    // and before the server answers. If it read the scenes then, its own write would land after and put Fire back on.
+    const setFlag = fake.playlist.setFlag;
+    let moved: Promise<void> | undefined;
+    fake.playlist.setFlag = (...args: [string, string, unknown]) => {
+      const sent = setFlag(...args);
+      if (!moved) {
+        moved = Promise.resolve();
+        moved = moveScene("town", "camp");
+      }
+      return sent;
+    };
+    await toggleLayer("fire");
+    await moved;
+    expect(stored()).toEqual([
+      { id: "town", name: "Town", layers: [{ id: "tavern" }] },
+      { id: "camp", name: "Camp", color: "#a86c5e", layers: [{ id: "fire", off: true }] },
+      { id: "storm", name: "Storm", layers: [{ id: "rain" }] },
+    ]);
+  });
+
+  it("two steps sent close together each move it one place", async () => {
+    await Promise.all([nudgeScene("camp", 1), nudgeScene("camp", 1)]);
+    expect(order()).toEqual(["storm", "town", "camp"]);
+    // Camp up, then Storm down from where that left it.
+    await Promise.all([nudgeScene("camp", -1), nudgeScene("storm", 1)]);
+    expect(order()).toEqual(["camp", "storm", "town"]);
+  });
+
+  it("a scene key pressed with it still plays its scene", async () => {
+    await Promise.all([moveScene("town", "camp"), toggleScene("town")]);
+    expect(order()).toEqual(["town", "camp", "storm"]);
+    expect(playingNow()).toEqual(["tavern"]);
   });
 });

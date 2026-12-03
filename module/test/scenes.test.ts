@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PluginMessageSchema } from "@music-deck/shared/protocol";
-import { adoptPlan, groupLayers, layersOn, mergeFields, migrationPlan, remember, sceneFields, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, comboPlan } from "../src/scenes";
+import { adoptPlan, groupLayers, layersOn, mergeFields, migrationPlan, remember, reorder, sceneFields, sceneLayers, nameFor, normalizeScene, recallPlan, roundLevel, sceneCandidates, sceneForPlaying, scenesPlaying, soundKey, stackPlan, stepBefore, comboPlan } from "../src/scenes";
 
 /** Every layer's current volume. */
 const volumes = { fire: 0.5, crickets: 0.5, rain: 0.5, tavern: 0.5 };
@@ -370,5 +370,53 @@ describe("levels as Foundry stores them", () => {
   it("a scene saved with an unrounded level doesn't re-send it when the layer already holds the rounded one", () => {
     expect(recallPlan([{ id: "a", volume: 0.2529822 }], ["a"], { a: 0.25 }).levels).toEqual([]);
     expect(recallPlan([{ id: "a", volume: 0.3 }], ["a"], { a: 0.25 }).levels).toEqual([{ id: "a", volume: 0.3 }]);
+  });
+});
+
+describe("reordering scenes", () => {
+  const scenes = ["forest", "cave", "town", "storm"].map(id => ({ id, name: id, layers: [] }));
+  const ids = (list: { id: string }[]) => list.map(s => s.id);
+
+  it("moves a scene to the front", () => {
+    expect(ids(reorder(scenes, "town", "forest"))).toEqual(["town", "forest", "cave", "storm"]);
+  });
+
+  it("moves a scene to the end", () => {
+    expect(ids(reorder(scenes, "forest", null))).toEqual(["cave", "town", "storm", "forest"]);
+  });
+
+  it("moves a scene between two others, from either side", () => {
+    expect(ids(reorder(scenes, "storm", "cave"))).toEqual(["forest", "storm", "cave", "town"]);
+    expect(ids(reorder(scenes, "forest", "storm"))).toEqual(["cave", "town", "forest", "storm"]);
+  });
+
+  it("keeps the scenes themselves, and leaves the list it was given alone", () => {
+    const next = reorder(scenes, "town", "forest");
+    expect(next[0]).toBe(scenes[2]);
+    expect(ids(scenes)).toEqual(["forest", "cave", "town", "storm"]);
+  });
+
+  it("does nothing for a scene that isn't there, or a place that isn't", () => {
+    expect(reorder(scenes, "gone", "forest")).toBe(scenes);
+    expect(reorder(scenes, "town", "gone")).toBe(scenes);
+  });
+
+  it("does nothing when the scene is already there", () => {
+    expect(reorder(scenes, "cave", "cave")).toBe(scenes);
+    expect(reorder(scenes, "cave", "town")).toBe(scenes);
+    expect(reorder(scenes, "storm", null)).toBe(scenes);
+  });
+
+  it("finds the place one step up or down", () => {
+    expect(stepBefore(scenes, "cave", -1)).toBe("forest");
+    expect(stepBefore(scenes, "cave", 1)).toBe("storm");
+    expect(stepBefore(scenes, "town", 1)).toBeNull();
+    expect(ids(reorder(scenes, "cave", stepBefore(scenes, "cave", 1)!))).toEqual(["forest", "town", "cave", "storm"]);
+  });
+
+  it("has no step up from the first, down from the last, or for a scene that isn't there", () => {
+    expect(stepBefore(scenes, "forest", -1)).toBeUndefined();
+    expect(stepBefore(scenes, "storm", 1)).toBeUndefined();
+    expect(stepBefore(scenes, "gone", 1)).toBeUndefined();
   });
 });
