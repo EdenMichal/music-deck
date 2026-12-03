@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { DeckState } from "../../shared/protocol";
 import type { DeckCue } from "../../shared/protocol";
@@ -340,13 +341,30 @@ describe("Tension key (protocol 12)", () => {
 
   it("draws each level in its own colour, with a frame when lit", () => {
     const svg = (level: "calm" | "tense" | "battle", lit: boolean) => decodeURIComponent(tensionKeyImage(level, lit));
-    expect(svg("calm", false)).toContain(`stroke="${COLOR.calm}"`);
-    expect(svg("tense", false)).toContain(`stroke="${COLOR.tense}"`);
-    expect(svg("battle", false)).toContain(`stroke="${COLOR.danger}"`);
+    const glyph = (s: string) => s.match(/<path transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)" fill="([^"]+)"/);
+    expect(glyph(svg("calm", false))?.[4]).toBe(COLOR.calm);
+    expect(glyph(svg("tense", false))?.[4]).toBe(COLOR.tense);
+    expect(glyph(svg("battle", false))?.[4]).toBe(COLOR.danger);
+    expect(glyph(svg("battle", true))?.[4]).toBe(COLOR.danger);
     expect(svg("calm", true)).toContain(`fill="${COLOR.calm}" fill-opacity=".18"`);
     expect(svg("calm", false)).not.toContain("fill-opacity");
     expect(new Set([svg("calm", true), svg("tense", true), svg("battle", true), svg("calm", false), svg("tense", false), svg("battle", false)]).size).toBe(6);
     expect(svg("loud" as any, false)).toBe(svg("calm", false));
+  });
+
+  it("draws the tab's own icons, 30 px high and centred above the title", () => {
+    const svg = (level: "calm" | "tense" | "battle") => decodeURIComponent(tensionKeyImage(level, false));
+    // Each path, whole, is the free icon set's 7.2.0 solid feather, eye and khanda: their SHA-256.
+    const pathHash = (level: "calm" | "tense" | "battle") => createHash("sha256").update(svg(level).match(/ d="([^"]+)"/)![1]).digest("hex");
+    expect(pathHash("calm")).toBe("26e5339b373d1f33c483326c1f620098bef1337a893b91a447e2a0c04f76d2d1");
+    expect(pathHash("tense")).toBe("bdd0df02726276ce877dab34fc1b8afbe76d757c665ab5afb3ce5e12cbaab241");
+    expect(pathHash("battle")).toBe("8238f6e1be7af29d3d10bb4a0a973bb45cf890073e2be0e7738641f0f5834cbc");
+    for (const [level, width] of [["calm", 512], ["tense", 576], ["battle", 512]] as const) {
+      const [, x, y, k] = svg(level).match(/translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/)!.map(Number);
+      expect(512 * k).toBeCloseTo(30, 2);
+      expect(x + (width * k) / 2).toBeCloseTo(36, 2);
+      expect(y + 15).toBeCloseTo(28, 2);
+    }
   });
 
   it("a level key draws its level, lit while it's the table's", () => {

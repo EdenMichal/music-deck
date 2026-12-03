@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FoundryMessageSchema, PluginMessageSchema } from "@music-deck/shared/protocol";
 import {
@@ -168,6 +169,20 @@ describe("the tab", () => {
     expect(parts.map(p => [p.name, p.on])).toEqual([["Calm", false], ["Tense", true], ["Battle", false]]);
     expect(parts.every(p => p.icon.startsWith("fa-"))).toBe(true);
     expect(tensionSwitch({ level: "battle", back: "calm" })[0].tip).toBe("Calm: end the battle and go to Calm");
+  });
+
+  it("the switch's icons are the ones the Stream Deck's Tension keys draw", () => {
+    // The plugin copies these icons' shapes (LEVEL_GLYPHS in deck-plugin/src/feedback.ts). Change one, change both.
+    expect(tensionSwitch({ level: "calm", back: null }).map(p => p.icon)).toEqual(["fa-feather", "fa-eye", "fa-khanda"]);
+  });
+
+  it("the switch's buttons outrank the tab's general button rule, so they keep their own text size", () => {
+    const css = readFileSync(new URL("../styles/music-deck.css", import.meta.url), "utf8");
+    // `.music-deck-tab.md-deck-view button:where(...)` sets font: inherit at (0,2,1); a class-only rule loses to it.
+    expect(css).toMatch(/\.md-deck-view button\.md-tension-btn \{[^}]*font-size: var\(--md-fs-meta\)/);
+    expect(css).toMatch(/\.md-deck-view button\.md-time-follow \{[^}]*flex: 1\.5 1 0/);
+    expect(css).not.toMatch(/\.md-deck-view \.md-tension-btn \{/);
+    expect(css).not.toMatch(/\.md-deck-view \.md-time-follow \{/);
   });
 
   it("a waiting layer gets a tag naming its levels; one off by hand doesn't", () => {
