@@ -2,7 +2,7 @@
  * Builds the template data for the Music Deck tab from the playlists, the mix and the library.
  */
 import { LIST_META, type ListId } from "../builder-plan";
-import { DECKS, activeQueue, currentOn, currentSound, deckPlaylist, endModeOf, playModeOf, playlistFor, queueOf, queuePlaylist } from "../channels";
+import { DECKS, activeQueue, combatPlaylist, currentOn, currentSound, deckPlaylist, endModeOf, playModeOf, playlistFor, queueOf, queuePlaylist } from "../channels";
 import { QUEUES, QUEUE_NAMES, type QueueId } from "../deck-queues";
 import { loadedScore, scoresOf } from "../score-deck";
 import { scoreCounts } from "../scores";
@@ -534,6 +534,9 @@ export function libraryListContext(state: UiState) {
   const previewing = previewingPath();
   // The Builder organises Foundry's playlists (a ⋯ menu on each row); the files on disk it can only read.
   const files = state.source === "files";
+  // The Combat playlist keeps its name and can't be deleted: its menu only moves it.
+  const combat = combatPlaylist();
+  const fixed = combat ? `playlist:${combat.id}` : "";
   const track = (t: LibTrack, showWhere: boolean) => {
     const cues = getSheet(t.path)?.cues ?? [];
     const open = !!cues.length && state.openCues === t.path;
@@ -552,7 +555,7 @@ export function libraryListContext(state: UiState) {
   }
   const folders = node.children.filter((c): c is LibFolder => c.kind !== "track").map(f => ({
     id: f.id, name: f.name, count: f.count, playlist: f.kind === "playlist", battle: f.id === battle, general: f.id === general,
-    files, renaming: state.renaming === f.id,
+    files, fixed: f.id === fixed, renaming: state.renaming === f.id,
   }));
   const tracks = node.children.filter((c): c is LibTrack => c.kind === "track");
   // Nothing at all to show: no files found, or no playlist and no folder of your own. A folder or playlist you've

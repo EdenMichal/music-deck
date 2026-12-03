@@ -71,7 +71,12 @@ function makeList(data: any, keepId = false): any {
     toObject: () => ({ _id: p.id, name: p.name, folder: p.parent, flags: structuredClone(p.flags), sorting: p.sorting, sounds: p.docs.map((s: any) => s.toObject()) }),
     update: async (change: any) => { fail("update"); if ("name" in change) p.name = change.name; if ("folder" in change) p.parent = change.folder; },
     delete: async () => { fail("delete"); fake.playlists = fake.playlists.filter(x => x !== p); },
-    createEmbeddedDocuments: async (_t: string, rows: any[], opts: any = {}) => { fail("createSound"); return rows.map(r => makeSound(p, r, !!opts.keepId)); },
+    createEmbeddedDocuments: async (_t: string, rows: any[], opts: any = {}) => {
+      fail("createSound");
+      // Foundry resolves with nothing when another module's hook says no.
+      if (fake.failing === "noSound") return (fake.failing = null), [];
+      return rows.map(r => makeSound(p, r, !!opts.keepId));
+    },
     deleteEmbeddedDocuments: async (_t: string, ids: string[]) => { fail("deleteSound"); p.docs = p.docs.filter((s: any) => !ids.includes(s.id)); },
   };
   p.sounds = collection(() => p.docs);
@@ -96,7 +101,11 @@ beforeEach(() => {
       Folder: { create: async (data: any, opts: any = {}) => { fail("createFolder"); return makeFolder(data, !!opts.keepId); } },
       Playlist: {
         create: async (data: any, opts: any = {}) => { fail("createPlaylist"); return makeList(data, !!opts.keepId); },
-        createDocuments: async (rows: any[], opts: any = {}) => { fail("createPlaylist"); return rows.map(r => makeList(r, !!opts.keepId)); },
+        createDocuments: async (rows: any[], opts: any = {}) => {
+          fail("createPlaylist");
+          if (fake.failing === "noPlaylists") return (fake.failing = null), [];
+          return rows.map(r => makeList(r, !!opts.keepId));
+        },
         deleteDocuments: async (ids: string[]) => { fail("deletePlaylists"); fake.calls.push(`Playlist.deleteDocuments ${ids.join(",")}`); fake.playlists = fake.playlists.filter(p => !ids.includes(p.id)); },
       },
     },
@@ -209,6 +218,18 @@ describe("makePlaylist", () => {
     await made.edit.redo();
     expect(list(made.id).docs.map((s: any) => s.name)).toEqual(["Birds", "Stream"]);
   });
+
+  it("won't take away with it a track that was added since", async () => {
+    const made = (await makePlaylist("Forest", [{ name: "Birds", path: "b.ogg" }]))!;
+    await list(made.id).createEmbeddedDocuments("PlaylistSound", [{ name: "Owl", path: "o.ogg" }]);
+    expect(() => made.edit.ready!("undo")).toThrow(StepRefused);
+    await list(made.id).deleteEmbeddedDocuments("PlaylistSound", [list(made.id).docs[1].id]);
+    expect(() => made.edit.ready!("undo")).not.toThrow();
+    // The same after a redo, which brings the tracks back with the ids they had.
+    await made.edit.undo();
+    await made.edit.redo();
+    expect(() => made.edit.ready!("undo")).not.toThrow();
+  });
 });
 
 describe("moveNode", () => {
@@ -231,7 +252,8 @@ describe("moveNode", () => {
     expect(new Set(list("copy").docs.map((s: any) => s.id)).size).toBe(2);
     await edit.ready!("undo"); await edit.undo();
     expect(list("copy").docs.map((s: any) => s.id)).toEqual(["s1"]);
-    expect(list("p1").docs.map((s: any) => s.name).sort()).toEqual(["Fire", "Lute"]);
+    // Back home it has the id it started with, so a link to it works again.
+    expect(list("p1").docs.map((s: any) => s.id).sort()).toEqual(["s1", "s2"]);
     await edit.ready!("redo"); await edit.redo();
     expect(list("copy").docs).toHaveLength(2);
   });
@@ -241,6 +263,16 @@ describe("moveNode", () => {
     await expect(moveNode({ type: "track", playlist: "p1", id: "s1" }, "p2")).rejects.toThrow("fake");
     expect(list("p1").docs.map((s: any) => s.id)).toEqual(["s1", "s2"]);
     expect(list("p2").docs.map((s: any) => s.id)).toEqual(["s3"]);
+  });
+
+  it("leaves the track where it is when Foundry makes no copy", async () => {
+    fake.failing = "noSound";
+    await expect(moveNode({ type: "track", playlist: "p1", id: "s1" }, "p2")).rejects.toThrow();
+    expect(list("p1").docs.map((s: any) => s.id)).toEqual(["s1", "s2"]);
+    const edit = (await moveNode({ type: "track", playlist: "p1", id: "s1" }, "p2"))!;
+    fake.failing = "noSound";
+    await expect(edit.undo()).rejects.toThrow(StepRefused);
+    expect(list("p2").docs.map((s: any) => s.id)).toEqual(["s3", "s1"]);
   });
 
   it("refuses a playing track, now and at undo", async () => {
@@ -276,6 +308,21 @@ describe("moveNode", () => {
     list("p1").parent = null;
     fake.folders = fake.folders.filter(f => f.id !== "f2");
     expect(() => edit.ready!("undo")).toThrow(StepDropped);
+  });
+
+  it("drops the undo of a folder move that would now put it inside itself, or too deep", async () => {
+    const edit = (await moveNode({ type: "folder", id: "f2" }, null))!;
+    // In the sidebar meanwhile: Campaign went into Taverns.
+    fake.folders.find(f => f.id === "f1").parent = "f2";
+    expect(() => edit.ready!("undo")).toThrow(StepDropped);
+    fake.folders.find(f => f.id === "f1").parent = null;
+    expect(() => edit.ready!("undo")).not.toThrow();
+    // Or Taverns grew three levels of its own: under Campaign it would be five deep.
+    makeFolder({ _id: "g1", name: "G1", folder: "f2" }, true);
+    makeFolder({ _id: "g2", name: "G2", folder: "g1" }, true);
+    makeFolder({ _id: "g3", name: "G3", folder: "g2" }, true);
+    expect(() => edit.ready!("undo")).toThrow(StepDropped);
+    expect(names().folders).toContain("Taverns@top");
   });
 
   it("won't move a track into or out of Music Deck's own playlists", async () => {
@@ -376,10 +423,54 @@ describe("deleteNode", () => {
     expect(names()).toEqual(before);
   });
 
+  it("refuses, and keeps the copy, when Foundry makes less than it was asked to", async () => {
+    const before = names();
+    const edit = await deleteNode({ type: "folder", id: "f1" });
+    fake.failing = "noPlaylists";
+    await expect(edit.undo()).rejects.toThrow(StepRefused);
+    await edit.undo();
+    expect(names()).toEqual(before);
+  });
+
+  it("keeps the copy when the playlists went but the folder wouldn't", async () => {
+    const before = names();
+    fake.failing = "delete";
+    const edit = await deleteNode({ type: "folder", id: "f1" });
+    expect(names()).toEqual({ folders: ["Campaign@top", "Taverns@Campaign"], playlists: ["Loose@top[]"] });
+    await edit.ready!("undo"); await edit.undo();
+    expect(names()).toEqual(before);
+  });
+
   it("drops a redo when it was changed since the undo", async () => {
     const edit = await deleteNode({ type: "playlist", id: "p1" });
     await edit.undo();
+    expect(() => edit.ready!("redo")).not.toThrow();
+    // A track added to it since would go too, unasked.
+    const extra = makeSound(list("p1"), { name: "Owl", path: "o.ogg" }, false);
+    expect(() => edit.ready!("redo")).toThrow(StepDropped);
+    list("p1").docs = list("p1").docs.filter((s: any) => s !== extra);
     fake.playlists = fake.playlists.filter(p => p.id !== "p1");
     expect(() => edit.ready!("redo")).toThrow(StepDropped);
+  });
+
+  it("drops the redo of a folder delete when a playlist or folder has arrived in it since", async () => {
+    const edit = await deleteNode({ type: "folder", id: "f1" });
+    await edit.undo();
+    expect(() => edit.ready!("redo")).not.toThrow();
+    const late = makeList({ _id: "late", name: "Late", folder: "f2" }, true);
+    expect(() => edit.ready!("redo")).toThrow(StepDropped);
+    fake.playlists = fake.playlists.filter(p => p !== late);
+    makeFolder({ _id: "f3", name: "Cellar", folder: "f2" }, true);
+    expect(() => edit.ready!("redo")).toThrow(StepDropped);
+  });
+
+  it("a redo that Foundry refuses stays, to try again", async () => {
+    const edit = await deleteNode({ type: "playlist", id: "p1" });
+    await edit.undo();
+    fake.failing = "deletePlaylists";
+    await expect(edit.redo()).rejects.toThrow(StepRefused);
+    expect(list("p1").docs).toHaveLength(2);
+    await edit.redo();
+    expect(list("p1")).toBeUndefined();
   });
 });

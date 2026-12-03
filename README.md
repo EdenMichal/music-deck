@@ -98,7 +98,7 @@ The Playlists tab is where you run the game. The **Builder** is where you prepar
 - **Renaming Ambience.** If General follows your Ambience playlist or folder by its name, it keeps following it under the new name. Moving or deleting tracks in what General follows changes its layers, and a layer that's playing stays until you stop it.
 - **Names already copied don't follow a rename.** A track's name on a deck queue, in a score or on a random pad was copied when you added it, so those keep the old name.
 - **A moved track gets a new Foundry link**, so a journal link to it stops working. A rename keeps the link. So does a delete that you undo.
-- **Files are read-only here.** Foundry can't rename, move or delete files on disk. On a Files folder, **⋯** has **Make a playlist from this folder**. It builds a Foundry playlist from every file in that folder and lands at the top of Playlists, where you can rename it and move it like any other.
+- **Files are read-only here.** Foundry can't rename, move or delete files on disk. On a Files folder, **⋯** has **Make a playlist from this folder**. It builds a Foundry playlist from every file in that folder and lands at the top level of Playlists, where you can rename it and move it like any other.
 - Dragging rows inside the Library and reordering a playlist's tracks aren't in yet.
 
 **Scores in the Builder.** The **Scores** list under the Library shows each score with its counts, and **on A** or **on B** where it's loaded.

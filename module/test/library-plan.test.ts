@@ -102,7 +102,14 @@ describe("renamePlan", () => {
     const plan = renamePlan(world(), { type: "playlist", id: "p1" }, "ambience", uses());
     expect(plan).toMatchObject({ kind: "rename", note: expect.stringContaining("2 tracks") });
     expect(renamePlan(world(), { type: "playlist", id: "p1" }, "Ambience", uses({ generalFree: false }))).not.toHaveProperty("note");
-    expect(renamePlan(world(), { type: "playlist", id: "p1" }, "Ambience", uses({ general: "folder:f5" }))).not.toHaveProperty("note");
+    expect(renamePlan(world(), { type: "playlist", id: "p1" }, "Ambience", uses({ general: "playlist:p2" }))).not.toHaveProperty("note");
+  });
+
+  it("says so when a playlist named Ambience takes General from a folder of that name", () => {
+    // With nothing chosen, General follows the playlist by that name before the folder.
+    const following = uses({ general: "folder:f5" });
+    expect(renamePlan(world(), { type: "playlist", id: "p1" }, "Ambience", following)).toMatchObject({ note: expect.stringContaining("2 tracks") });
+    expect(renamePlan(world(), { type: "folder", id: "f1" }, "Ambience", following)).not.toHaveProperty("note");
   });
 });
 
@@ -196,11 +203,13 @@ describe("deletePlan", () => {
     expect(deletePlan(world(), { type: "track", playlist: "p1", id: "nope" }, uses())).toEqual({ kind: "refuse", reason: LIB_GONE });
   });
 
-  it("a playlist asks with its tracks counted; an empty one doesn't ask", () => {
+  it("a playlist asks with its tracks counted, and an empty one asks too", () => {
     const plan = deletePlan(world(), { type: "playlist", id: "p1" }, uses());
     expect(plan).toMatchObject({ kind: "delete", counts: { folders: 0, playlists: 0, tracks: 2 }, confirm: true });
     expect(deleteQuestion(plan as any)).toBe("Delete the playlist “Cozy” with its 2 tracks?");
-    expect(deletePlan(world(), { type: "playlist", id: "p3" }, uses())).toMatchObject({ kind: "delete", confirm: false });
+    const empty = deletePlan(world(), { type: "playlist", id: "p3" }, uses());
+    expect(empty).toMatchObject({ kind: "delete", confirm: true });
+    expect(deleteQuestion(empty as any)).toBe("Delete the playlist “Loose”?");
     expect(deletePlan(playing(world(), "p1", "s2"), { type: "playlist", id: "p1" }, uses())).toEqual({ kind: "refuse", reason: libPlayingIn("Cozy") });
   });
 
@@ -225,9 +234,9 @@ describe("deletePlan", () => {
     expect(deletePlan(playing(world(), "p2", "s3"), { type: "folder", id: "f1" }, uses())).toEqual({ kind: "refuse", reason: libPlayingIn("Campaign") });
   });
 
-  it("an empty folder goes without a confirm", () => {
+  it("an empty folder asks too, with nothing to count", () => {
     const plan = deletePlan(world(), { type: "folder", id: "f9" }, uses());
-    expect(plan).toMatchObject({ kind: "delete", counts: { folders: 0, playlists: 0, tracks: 0 }, warnings: [], confirm: false });
+    expect(plan).toMatchObject({ kind: "delete", counts: { folders: 0, playlists: 0, tracks: 0 }, warnings: [], confirm: true });
     expect(deleteQuestion(plan as any)).toBe("Delete the folder “Deepest”?");
   });
 

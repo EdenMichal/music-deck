@@ -192,7 +192,7 @@ describe("deleteFromLibrary", () => {
         + "<p>This holds your battle music. Battle goes back to the Combat playlist.</p>"
         + "<p>General follows this. 1 layer that isn't playing will go.</p>"
         + "<p>2 random pads pick from this and will have nothing to play.</p>"
-        + "<p>Undo puts it back, until you reload Foundry.</p>",
+        + "<p>Undo puts it back, until you reload Foundry or make 25 more changes.</p>",
     }]);
     expect(last()).toEqual(["Deleted the folder “Campaign”", "Put the folder “Campaign” back"]);
     await deleteFromLibrary(cozy);
@@ -223,7 +223,7 @@ describe("playlistFromFolder", () => {
     expect(fake.log).toEqual(["playlist Forest of 2"]);
     expect(fake.asked).toEqual([]);
     expect(last()).toEqual(["Made the playlist “Forest” from 2 files", "Took the playlist “Forest” away"]);
-    expect(info).toHaveBeenLastCalledWith("Music Deck: made the playlist “Forest” from 2 files. It's at the top of Playlists.");
+    expect(info).toHaveBeenLastCalledWith("Music Deck: made the playlist “Forest” from 2 files. It's at the top level of Playlists.");
   });
 
   it("asks first above a hundred files, and makes nothing from an empty or missing folder", async () => {

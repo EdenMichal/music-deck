@@ -162,7 +162,10 @@ export function renamePlan(world: LibWorld, target: LibTarget, name: string, use
   const node = nodeOf(target);
   const pinGeneral = target.type !== "track" && uses.generalFree && uses.general === node;
   let note: string | undefined;
-  if (target.type !== "track" && uses.generalFree && !uses.general && to.toLowerCase() === "ambience") {
+  // With nothing chosen, General follows the playlist named "Ambience", or else the folder: a new one by that name
+  // takes it, and so does a playlist from a folder.
+  const takes = !uses.general || (target.type === "playlist" && uses.general.startsWith("folder:"));
+  if (target.type !== "track" && uses.generalFree && takes && uses.general !== node && to.toLowerCase() === "ambience") {
     note = `General follows whatever is named “Ambience”, so it follows this now: ${plural(soundsIn(world, target).length, "track")}.`;
   }
   return { kind: "rename", target, from, to, pinGeneral, ...(note ? { note } : {}) };
@@ -278,7 +281,7 @@ export type DeletePlan =
     counts: { folders: number; playlists: number; tracks: number };
     /** What else stops working, for the confirm. */
     warnings: string[];
-    /** Ask first: it takes something with it, or something depends on it. A single track never asks. */
+    /** Ask first: a playlist or a folder always does. A single track never asks. */
     confirm: boolean;
   };
 
@@ -309,7 +312,8 @@ export function deletePlan(world: LibWorld, target: LibTarget, uses: LibUses): D
     const paths = new Set(sounds.map(s => s.path));
     const going = nodes.has(uses.general) ? idle.length : lists.some(p => playlistWithin(world, p, uses.general)) ? idle.filter(l => paths.has(l.path)).length : -1;
     if (going >= 0) {
-      warnings.push(`General follows ${nodes.has(uses.general) ? "this" : "the folder this is in"}. ${plural(going, "layer")} that ${going === 1 ? "isn't" : "aren't"} playing will go.`);
+      const what = `General follows ${nodes.has(uses.general) ? "this" : "the folder this is in"}.`;
+      warnings.push(going ? `${what} ${plural(going, "layer")} that ${going === 1 ? "isn't" : "aren't"} playing will go.` : what);
     }
   }
   const pads = uses.randomPads.filter(id => nodes.has(id)).length;
@@ -319,7 +323,7 @@ export function deletePlan(world: LibWorld, target: LibTarget, uses: LibUses): D
     playlists: target.type === "folder" ? lists.length : 0,
     tracks: sounds.length,
   };
-  return { kind: "delete", target, name, counts, warnings, confirm: counts.folders + counts.playlists + counts.tracks > 0 || warnings.length > 0 };
+  return { kind: "delete", target, name, counts, warnings, confirm: true };
 }
 
 /** The confirm's question: "Delete the folder “Old” with 1 folder, 3 playlists and 41 tracks?" */

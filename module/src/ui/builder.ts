@@ -211,6 +211,11 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   /** The Library row whose name is being typed, and whether its field still waits for focus (after the list renders). */
   #renaming: LibTarget | null = null;
   #focusName = false;
+  /** New folder or New playlist is being made: a second press waits for the first. */
+  #making = false;
+  /** A pointer button is down, and what waits for it to come up (a rename a click elsewhere ended). */
+  #pointerDown = false;
+  #afterPointer: (() => void) | null = null;
   /** After a keyboard move in a Score's list (its rows go by their place): the row and button to focus. */
   #moved: { list: ListId; index: number; action: string } | null = null;
   #scroll = new Map<string, number>();
@@ -455,14 +460,13 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     if (this.#focusName && parts.includes("libraryList")) {
       this.#focusName = false;
       const input = el.querySelector<HTMLInputElement>("input[name=mdb-lib-name]");
-      if (input) {
-        input.focus();
-        input.select();
-        return;
-      }
-      // Its row isn't on screen (it's past the rows shown), so there's nothing to type in.
+      input?.focus();
+      if (input && document.activeElement === input) return void input.select();
+      // Its row isn't on screen (it's past the rows shown), or the drawer is hidden and the field can't take focus:
+      // nothing to type in, so the row is a row again.
       this.#renaming = null;
       this.ui.renaming = undefined;
+      if (input) this.refresh(["libraryList"]);
     }
     if (this.#focusScore && this.focusOpenScore(el, this.#focusScore)) {
       this.#focusScore = null;
@@ -478,7 +482,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     }
     const sel = this.#focusSel;
     this.#focusSel = null;
-    const there = sel && lost ? el.querySelector<HTMLElement>(sel) : null;
+    // A Library row that is no longer listed (renamed out of a search, say): the list itself.
+    const there = sel && lost ? el.querySelector<HTMLElement>(sel) ?? (sel.startsWith(".md-lib") ? el.querySelector<HTMLElement>(LIB_LIST) : null) : null;
     if (there) return void there.focus({ preventScroll: true });
     const moved = this.#moved;
     if (moved && lost) {
@@ -569,10 +574,11 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
         : "Music Deck: there's no folder to move it into. Make one with New folder.");
     }
     const glyph = menuIcon(target.type === "track" ? "fa-music" : "fa-folder");
+    const heading = `Move “${name}” to`;
     this.openMenu(anchor, [
-      { label: `Move “${name}” to` },
+      { label: heading },
       ...places.map(place => ({ label: place.label, icon: place.id === null ? menuIcon("fa-arrow-turn-up") : glyph, run: () => this.moveTo(target, place.id) })),
-    ]);
+    ], heading);
   }
 
   /** Move a row. It leaves the list you're looking at, so focus goes to the list. */
@@ -586,10 +592,11 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
 
   /** New folder or New playlist: made in the folder you're in, and opened straight into its name. */
   async newIn(what: "folder" | "playlist"): Promise<void> {
-    if (this.ui.source !== "playlists") return;
+    if (this.ui.source !== "playlists" || this.#making) return;
     const at = targetOfNode(this.libraryAt());
     if (at?.type === "playlist") return;
-    const made = await newInLibrary(what, at?.id ?? null);
+    this.#making = true;
+    const made = await newInLibrary(what, at?.id ?? null).finally(() => { this.#making = false; });
     if (!made) return;
     // A search would hide it.
     this.ui.query = "";
@@ -609,17 +616,22 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
    * again. If the field still had focus, it goes to the row's ⋯ button.
    */
   endRename(input: HTMLInputElement, save: boolean): void {
-    const target = this.#renaming;
-    if (!target) return;
+    // The row the field is on is the one renamed, whatever was asked for since.
+    const target = this.libTargetOf(input) ?? this.#renaming;
+    if (!this.#renaming || !target) return;
     this.#renaming = null;
     this.ui.renaming = undefined;
-    this.#focusSel = `${libRow(target)} ${LIB_MENU}`;
+    const name = input.value, changed = save && name !== input.dataset.saved;
     const done = () => {
+      this.#focusSel = `${libRow(target)} ${LIB_MENU}`;
       this.#pending.delete("libraryList");
       this.render({ parts: ["libraryList"] });
     };
-    if (save && input.value !== input.dataset.saved) guard(renameInLibrary(target, input.value).finally(done));
-    else done();
+    const finish = () => (changed ? guard(renameInLibrary(target, name).finally(done)) : done());
+    // A press on another row took the focus away. The list waits for the button to come up, or it would be
+    // replaced under the press and the click lost.
+    if (this.#pointerDown) this.#afterPointer = finish;
+    else finish();
   }
 
   /**
@@ -628,7 +640,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
    */
   bindLibName(el: HTMLElement): void {
     el.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (!isLibName(e.target) || (e.key !== "Enter" && e.key !== "Escape")) return;
+      // Enter that picks a word while composing (Japanese, Chinese, Korean) isn't the name's Enter.
+      if (!isLibName(e.target) || e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
       e.preventDefault();
       e.stopPropagation();
       this.endRename(e.target, e.key === "Enter");
@@ -636,6 +649,16 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     el.addEventListener("focusout", (e: FocusEvent) => {
       if (isLibName(e.target)) this.endRename(e.target, true);
     });
+    document.addEventListener("pointerdown", () => { this.#pointerDown = true; }, true);
+    const up = () => {
+      this.#pointerDown = false;
+      const run = this.#afterPointer;
+      this.#afterPointer = null;
+      // After the click that follows the button coming up.
+      if (run) setTimeout(run, 0);
+    };
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", up, true);
   }
 
   /* -------------------------------------------- */
@@ -1053,9 +1076,9 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
 
   /**
    * A small menu under a button: arrow keys move through it, Enter picks, Escape or a click elsewhere closes it and
-   * gives focus back to the button. Items without `run` are headings.
+   * gives focus back to the button. Items without `run` are headings. It's named after its button, or by `label`.
    */
-  openMenu(anchor: HTMLElement, items: MenuItem[]): void {
+  openMenu(anchor: HTMLElement, items: MenuItem[], label?: string): void {
     const reopen = this.#menu?.anchor === anchor;
     this.closeMenu(false);
     if (reopen) return;
@@ -1063,7 +1086,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     const menu = document.createElement("div");
     menu.className = "md-b-menu";
     menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", anchor.getAttribute("aria-label") ?? "Lists");
+    menu.setAttribute("aria-label", label ?? anchor.getAttribute("aria-label") ?? "Lists");
     for (const item of items) {
       if (!item.run) {
         const head = document.createElement("div");

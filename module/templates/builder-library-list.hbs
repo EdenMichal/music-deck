@@ -17,7 +17,7 @@
       <button type="button" class="md-chip" data-action="mdbAddMenu" aria-haspopup="menu" aria-expanded="false"
         aria-label="Add all {{count}} tracks of {{name}} to a list" data-tooltip="Add all {{count}} to a list"><i class="fa-solid fa-plus" aria-hidden="true"></i> All</button>
       <button type="button" class="md-icon md-lib-more" data-action="mdbLibMenu" aria-haspopup="menu" aria-expanded="false"
-        aria-label="{{#if files}}More for the folder {{name}}{{else}}Rename, move or delete {{name}}{{/if}}" data-tooltip="{{#if files}}More{{else}}Rename, move or delete{{/if}}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+        aria-label="{{#if files}}More for the folder {{name}}{{else if fixed}}Move {{name}}{{else}}Rename, move or delete {{name}}{{/if}}" data-tooltip="{{#if files}}More{{else if fixed}}Move{{else}}Rename, move or delete{{/if}}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
     </span>
   </li>
   {{/if}}

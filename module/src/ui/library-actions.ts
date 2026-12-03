@@ -97,7 +97,7 @@ export async function deleteFromLibrary(target: LibTarget): Promise<boolean> {
   const plan = deletePlan(world, target, libraryUses());
   if (plan.kind === "refuse") return void ui.notifications.warn(plan.reason), false;
   if (plan.confirm) {
-    const lines = [deleteQuestion(plan), ...plan.warnings, "Undo puts it back, until you reload Foundry."];
+    const lines = [deleteQuestion(plan), ...plan.warnings, "Undo puts it back, until you reload Foundry or make 25 more changes."];
     const ok = await foundry.applications.api.DialogV2.confirm({
       window: { title: target.type === "folder" ? "Delete folder" : "Delete playlist" },
       content: lines.map(line => `<p>${escape(line)}</p>`).join(""),
@@ -140,6 +140,6 @@ export async function playlistFromFolder(node: string): Promise<LibTarget | null
   const made = await makePlaylist(plan.name, plan.tracks);
   if (!made) return null;
   record(quoted(plan.name), `Made the playlist ${quoted(plan.name)} from ${files}`, `Took the playlist ${quoted(plan.name)} away`, made.edit);
-  ui.notifications.info(`Music Deck: made the playlist ${quoted(plan.name)} from ${files}. It's at the top of Playlists.`);
+  ui.notifications.info(`Music Deck: made the playlist ${quoted(plan.name)} from ${files}. It's at the top level of Playlists.`);
   return { type: "playlist", id: made.id };
 }

@@ -9,7 +9,7 @@
  */
 import { generalChoice, setGeneralChoice } from "./general";
 import { StepDropped, StepRefused, type Undoable, type Which } from "./history";
-import { FOLDER_MAX_DEPTH, depthOf, heightOf, nodeOf, type LibTarget, type LibWorld } from "./library-plan";
+import { FOLDER_MAX_DEPTH, depthOf, foldersUnder, heightOf, nodeOf, type LibTarget, type LibWorld } from "./library-plan";
 import { MODULE_ID, channelOf } from "./live-gain";
 
 const SORT_STEP = 100_000;
@@ -40,11 +40,12 @@ function docOf(target: LibTarget): any {
   return target.type === "track" ? list.sounds.get(target.id) : list;
 }
 
-/** Run a write; if Foundry refuses it, the step stays so it can be tried again. */
+/** Run a write; if Foundry refuses it, the step stays so it can be tried again. A refusal or a drop of our own passes through. */
 async function written<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write();
   } catch (err) {
+    if (err instanceof StepRefused || err instanceof StepDropped) throw err;
     console.error("Music Deck | a Library change didn't go through", err);
     throw new StepRefused(FAILED);
   }
@@ -92,8 +93,9 @@ const isEmpty = (kind: "folder" | "playlist", doc: any): boolean => (kind === "p
   : !folders().some(f => folderOf(f) === doc.id) && !game.playlists.some((p: any) => folderOf(p) === doc.id));
 
 /**
- * Make a folder or a playlist. Undo deletes it, and is refused while something has been put in it since (unless it
- * was made full: a playlist from a Files folder). Redo makes it again with the same id.
+ * Make a folder or a playlist. Undo deletes it, and is refused while something has been put in it since (a playlist
+ * made full, from a Files folder, goes with the tracks it was made with but not with ones added later). Redo makes
+ * it again with the same id.
  */
 async function makeDoc(kind: "folder" | "playlist", data: Record<string, unknown>, madeFull = false): Promise<{ id: string; edit: Undoable } | null> {
   const cls = kind === "folder" ? foundry.documents.Folder : foundry.documents.Playlist;
@@ -102,6 +104,9 @@ async function makeDoc(kind: "folder" | "playlist", data: Record<string, unknown
   const id: string = doc.id;
   const now = () => (kind === "folder" ? folderDoc(id) : listDoc(id));
   let copy: any = doc.toObject();
+  // What it was made with. Anything else in it arrived since, and an undo would take that too.
+  const made = new Set<string>(kind === "playlist" ? doc.sounds.map((s: any) => s.id) : []);
+  const added = (live: any): boolean => (kind === "playlist" ? live.sounds.some((s: any) => !made.has(s.id)) : !isEmpty(kind, live));
   return {
     id,
     edit: {
@@ -113,7 +118,7 @@ async function makeDoc(kind: "folder" | "playlist", data: Record<string, unknown
         }
         if (!live) throw new StepDropped("it's already gone.");
         if (kind === "playlist" && live.sounds.some((s: any) => s.playing)) throw new StepRefused("a track in it is playing. Stop it first.");
-        if (!madeFull && !isEmpty(kind, live)) throw new StepRefused("it has something in it now. Move or delete that first.");
+        if (madeFull ? added(live) : !isEmpty(kind, live)) throw new StepRefused("it has something in it now. Move or delete that first.");
       },
       undo: async () => {
         const live = now();
@@ -142,15 +147,18 @@ export function makePlaylist(name: string, tracks: readonly { name: string; path
 
 /**
  * Move one sound to another playlist: made there first, then deleted here, so a failure never loses it. It keeps
- * its id unless the playlist already holds that id (duplicated playlists do), where Foundry's server would throw.
- * Returns the id it has there.
+ * its id (or takes `wantId`, the one it had there before) unless the playlist already holds that id (duplicated
+ * playlists do), where Foundry's server would throw. Returns the id it has there.
  */
-async function moveSound(from: any, soundId: string, to: any, sort?: number): Promise<string> {
+async function moveSound(from: any, soundId: string, to: any, sort?: number, wantId?: string): Promise<string> {
   const data = from.sounds.get(soundId).toObject();
+  if (wantId) data._id = wantId;
   const keepId = !to.sounds.has(data._id);
   if (!keepId) delete data._id;
   data.sort = sort ?? Math.max(0, ...to.sounds.map((s: any) => s.sort ?? 0)) + SORT_STEP;
   const [made] = await to.createEmbeddedDocuments("PlaylistSound", [data], { keepId });
+  // Foundry can resolve with nothing made (another module's hook said no). Then it stays where it is.
+  if (!made) throw new Error("Foundry didn't make the moved track");
   try {
     await from.deleteEmbeddedDocuments("PlaylistSound", [soundId]);
   } catch (err) {
@@ -173,6 +181,7 @@ export async function moveNode(target: LibTarget, dest: string | null): Promise<
     if (sound.playing) throw new StepRefused("it's playing. Stop it first.");
     const home = { playlist: target.playlist, id: target.id, sort: sound.sort as number };
     const away = { playlist: to.id as string, id: await moveSound(from, target.id, to) };
+    const first = away.id;
     const ready = (which: Which) => {
       const [here, there] = which === "undo" ? [away, home] : [home, away];
       const holds = listDoc(here.playlist), takes = listDoc(there.playlist);
@@ -182,8 +191,9 @@ export async function moveNode(target: LibTarget, dest: string | null): Promise<
     };
     return {
       ready,
-      undo: async () => { home.id = await written(() => moveSound(listDoc(away.playlist), away.id, listDoc(home.playlist), home.sort)); },
-      redo: async () => { away.id = await written(() => moveSound(listDoc(home.playlist), home.id, listDoc(away.playlist))); },
+      // Each way it asks for the id it first had there, so a link to it works again where it can.
+      undo: async () => { home.id = await written(() => moveSound(listDoc(away.playlist), away.id, listDoc(home.playlist), home.sort, target.id)); },
+      redo: async () => { away.id = await written(() => moveSound(listDoc(home.playlist), home.id, listDoc(away.playlist), undefined, first)); },
     };
   }
 
@@ -196,6 +206,11 @@ export async function moveNode(target: LibTarget, dest: string | null): Promise<
     const [at, back] = which === "undo" ? [dest, from] : [from, dest];
     if (!live || folderOf(live) !== at) throw new StepDropped(CHANGED);
     if (back !== null && !folderDoc(back)) throw new StepDropped("the folder it was in has gone.");
+    if (target.type !== "folder" || back === null) return;
+    // Foundry's server checks neither when a folder is moved: where it goes back to may now be inside it, or too deep.
+    const world = readWorld();
+    if (foldersUnder(world, target.id).some(f => f.id === back)) throw new StepDropped("the folder it was in is now inside it.");
+    if (depthOf(world, back) + heightOf(world, target.id) > FOLDER_MAX_DEPTH) throw new StepDropped("it would sit deeper than Foundry allows now.");
   };
   return {
     ready,
@@ -245,7 +260,13 @@ async function remove(target: LibTarget): Promise<Removed> {
   // By the copy's ids, and never with Foundry's deleteContents: that would take every playlist under the folder on
   // the server, ones that arrived since the copy too. Anything not listed moves up a level instead.
   if (lists.length) await foundry.documents.Playlist.deleteDocuments(lists.map(p => p.id));
-  if (dirs.length) await dirs[0].delete({ deleteSubfolders: true });
+  try {
+    if (dirs.length) await dirs[0].delete({ deleteSubfolders: true });
+  } catch (err) {
+    // Its playlists are gone already and this copy is all that's left of them, so the step is kept: undo brings
+    // them back into the folder that stayed.
+    console.error("Music Deck | the folder's playlists were deleted, but the folder itself wasn't", err);
+  }
   return removed;
 }
 
@@ -281,6 +302,15 @@ export async function deleteNode(target: LibTarget): Promise<Undoable> {
   const back = () => (removed.sound
     ? !!listDoc(removed.sound.playlist)?.sounds.has(removed.sound.data._id)
     : removed.folders.every(f => folderDoc(f._id)) && removed.playlists.every(p => listDoc(p._id)));
+  // What it holds now, as ids: its folders, its playlists and their tracks. A redo deletes only what the undo put back.
+  const same = (ids: Iterable<string>, copy: any[]) => { const now = [...ids]; return now.length === copy.length && copy.every(c => now.includes(c._id)); };
+  const unchanged = (): boolean => {
+    if (removed.sound) return true;
+    const dirs = target.type === "folder" ? subfolders(target.id) : [];
+    const lists: any[] = target.type === "folder" ? game.playlists.filter((p: any) => dirs.some(f => f.id === folderOf(p))) : removed.playlists.map(p => listDoc(p._id));
+    return same(dirs.map(f => f.id), removed.folders) && same(lists.map(p => p.id), removed.playlists)
+      && removed.playlists.every(p => same(listDoc(p._id).sounds.map((s: any) => s.id), p.sounds ?? []));
+  };
   return {
     ready: which => {
       if (which === "undo") {
@@ -289,10 +319,14 @@ export async function deleteNode(target: LibTarget): Promise<Undoable> {
         if (back()) throw new StepDropped("it's back already.");
         return;
       }
-      if (!back()) throw new StepDropped(CHANGED);
+      if (!back() || !unchanged()) throw new StepDropped(CHANGED);
     },
-    undo: () => written(() => restore(removed)),
+    undo: () => written(async () => {
+      await restore(removed);
+      // Foundry can resolve with less made than asked. The copy stays for another try.
+      if (!back()) throw new StepRefused(FAILED);
+    }),
     // Checked again as it goes: nothing in it may be playing.
-    redo: async () => { removed = await remove(target); },
+    redo: async () => { removed = await written(() => remove(target)); },
   };
 }
