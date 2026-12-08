@@ -36,7 +36,7 @@
           {{else}}
           {{#each rows}}{{> md-queue-row builder=true}}
           {{else}}
-          <li class="md-empty md-b-empty">{{empty}}</li>
+          <li class="md-empty md-b-empty">{{this.empty}}</li>
           {{/each}}
           {{/if}}
         </ol>
