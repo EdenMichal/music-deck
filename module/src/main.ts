@@ -24,6 +24,7 @@ import { registerSceneSound, startSceneSound } from "./scene-sound";
 import { registerScoreSettings } from "./score-deck";
 import * as scenes from "./scenes";
 import { TENSION_HOOK, setTension, tensionLevel } from "./tension";
+import { startTrackInfo } from "./track-info-store";
 import { startBuilder } from "./ui/builder";
 import { registerPartials } from "./ui/shared";
 import { createTabClass, registerTabSettings } from "./ui/playlist-tab";
@@ -98,6 +99,7 @@ Hooks.once("ready", async () => {
   startSceneSound();
   startCuePlayer();
   startSeek();
+  startTrackInfo();
   // Decks A and B follow the tension level between their Calm and Tense queues (decks.followLevel).
   Hooks.on(TENSION_HOOK, () => { if (game.users.activeGM?.isSelf) void decks.followLevel(); });
   game.modules.get(MODULE_ID).api = { getMix, setMix, readGains, ...mixer, decks, layers, scenes,
