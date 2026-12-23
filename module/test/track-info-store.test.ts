@@ -3,12 +3,13 @@ import { History, StepDropped, StepRefused } from "../src/history";
 import { INFO_HOOK, InfoError, infoFor, infoVocabulary, loadInfo, saveInfo, startTrackInfo } from "../src/track-info-store";
 
 /** A stand-in server: the info file's text (null: not there), what goes wrong, and what the next answers wait for. */
-const fresh = { text: null as string | null, status: 200, offline: false, cutOff: false, upload: "ok" as "ok" | "fail" | "throw" | "unheard", requests: [] as string[], uploads: 0, hold: {} as Record<string, Promise<void>> };
+const fresh = { text: null as string | null, status: 200, offline: false, cutOff: false, upload: "ok" as "ok" | "fail" | "throw" | "unheard" | "hang", requests: [] as string[], uploads: 0, folder: true, hold: {} as Record<string, Promise<void>> };
 const server = { ...fresh };
 /** Hold the next GET or HEAD until the function this returns is called. */
 const hold = (method: "GET" | "HEAD") => { let go!: () => void; server.hold[method] = new Promise(r => { go = r; }); return go; };
 const emitted: unknown[] = [];
 let hooks = 0;
+const told: string[] = [];
 let onSocket: ((data: unknown) => void) | undefined;
 const A = "music/Vibe%20Music/A.mp3", B = "music/B.mp3";
 const saved = () => JSON.parse(server.text!).tracks;
@@ -16,6 +17,7 @@ const saved = () => JSON.parse(server.text!).tracks;
 beforeEach(async () => {
   Object.assign(server, fresh, { requests: [], hold: {}, text: `{"version":1,"tracks":{}}` });
   emitted.length = 0;
+  told.length = 0;
   onSocket = undefined;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
@@ -35,17 +37,24 @@ beforeEach(async () => {
   vi.stubGlobal("foundry", {
     utils: { getRoute: (p: string) => `/${p}` },
     applications: { apps: { FilePicker: { implementation: {
+      createDirectory: async (source: string, dir: string) => {
+        expect([source, dir]).toEqual(["data", "music"]);
+        if (server.folder) throw new Error("EEXIST");
+        server.folder = true;
+      },
       upload: async (source: string, dir: string, file: File) => {
         server.uploads++;
         expect([source, dir, file.name]).toEqual(["data", "music", "music-deck-info.json"]);
         if (server.upload === "throw") throw new TypeError("offline");
-        if (server.upload === "fail") return {};
+        if (server.upload === "hang") return new Promise(() => {});
+        if (server.upload === "fail" || !server.folder) return {};
         server.text = await file.text();
         if (server.upload === "unheard") return {};
         return { path: `${dir}/${file.name}` };
       },
     } } } },
   });
+  vi.stubGlobal("ui", { notifications: { error: (m: string) => told.push(m) } });
   vi.stubGlobal("Hooks", { callAll: (name: string) => { if (name === INFO_HOOK) hooks++; } });
   vi.stubGlobal("game", {
     user: { isGM: true }, users: { activeGM: { isSelf: true } },
@@ -65,6 +74,11 @@ describe("saving", () => {
     expect(infoFor("music/Vibe Music/A.mp3")?.artist).toBe("Bardify");
     expect(emitted).toEqual([{ type: "trackInfo" }]);
     expect(hooks).toBe(1);
+  });
+  it("makes the music folder when there is none", async () => {
+    server.folder = false;
+    await saveInfo([A], { artist: "Bardify" });
+    expect(saved()).toMatchObject({ "music/Vibe Music/A.mp3": { artist: "Bardify" } });
   });
   it("keeps what another browser saved since this one loaded, and fields it doesn't know", async () => {
     server.text = JSON.stringify({ version: 1, note: "mine", tracks: { "music/B.mp3": { artist: "Other", bpm: 90 } } });
@@ -136,6 +150,7 @@ describe("when something is wrong, nothing is written", () => {
     ["the read fails", () => { server.status = 500; }, /error 500/],
     ["the file isn't whole", () => { server.text = `{"version":1,`; }, /has a mistake/],
     ["another track's entry is wrong", () => { server.text = `{"version":1,"tracks":{"music/B.mp3":{"moods":"Sad"}}}`; }, /has a mistake/],
+    ["a size isn't a number", () => { server.text = `{"version":1,"tracks":{"music/B.mp3":{"artist":"Other","size":"12"}}}`; }, /has a mistake/],
     ["a newer version wrote it", () => { server.text = JSON.stringify({ version: 2, tracks: {} }); }, /newer version/],
   ];
   it.each(cases)("%s", async (_name, breakIt, message) => {
@@ -163,6 +178,19 @@ describe("when something is wrong, nothing is written", () => {
     server.upload = "ok";
     await saveInfo([A], { artist: "Bardify" });
     expect(infoFor(A)?.artist).toBe("Bardify");
+  });
+  it("gives up on an upload that never answers, so later saves can go", async () => {
+    vi.useFakeTimers();
+    try {
+      server.upload = "hang";
+      const failed = expect(saveInfo([A], { artist: "One" })).rejects.toThrow(/couldn't write/);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await failed;
+      server.upload = "ok";
+      await saveInfo([A], { artist: "Two" });
+      expect(infoFor(A)?.artist).toBe("Two");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
   it("counts an upload as saved when only its answer was lost", async () => {
     server.upload = "unheard";
@@ -247,6 +275,16 @@ describe("startTrackInfo", () => {
     await vi.waitFor(() => expect(infoFor(B)?.artist).toBe("Other"));
     expect(server.requests).toHaveLength(2);
     expect(infoVocabulary().artists).toEqual(["Other"]);
+  });
+  it("tells the GM when the info couldn't be read, but not when there is none yet", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    startTrackInfo();
+    await vi.waitFor(() => expect(hooks).toBe(1));
+    expect(told).toEqual([]);
+    server.text = `{"version":1,`;
+    startTrackInfo();
+    await vi.waitFor(() => expect(told).toHaveLength(1));
+    expect(told[0]).toMatch(/couldn't read the track info: .*has a mistake/);
   });
   it("never asks for the file on a player's browser", () => {
     game.user.isGM = false;

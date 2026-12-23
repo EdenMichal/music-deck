@@ -20,12 +20,13 @@ beforeAll(async () => {
 
 const row = (dataset: any) => { const menu = { focus: vi.fn() }; return { dataset, menu, querySelector: () => menu } as any; };
 const anchorIn = (r: any) => ({ closest: () => r }) as any;
-const a = row({ path: "a.mp3", name: "A" }), b = row({ path: "b.mp3", name: "B" }), again = row({ path: "a.mp3", name: "A" }), none = row({ path: "", name: "No file" });
+const a = row({ path: "a.mp3", name: "A" }), b = row({ path: "b.mp3", name: "B", libSound: "s2" }), again = row({ path: "a.mp3", name: "A", libSound: "s3" }), none = row({ path: "", name: "No file" });
+const listFocus = vi.fn();
 const cue = row({ path: "a.mp3", name: "A" }), folder = row({ node: "files:town" });
 beforeEach(() => {
   opened.open = vi.fn();
   (globalThis as any).document.activeElement = (globalThis as any).document.body;
-  builder.element = { querySelectorAll: (sel: string) => (sel.endsWith("> li") ? [folder, a, cue, b, again, none] : sel.includes(":not(.md-lib-cue)") ? [a, b, again, none] : [a, cue, b, again, none]) };
+  builder.element = { querySelector: () => ({ focus: listFocus }), querySelectorAll: (sel: string) => (sel.endsWith("> li") ? [folder, a, cue, b, again, none] : sel.includes(":not(.md-lib-cue)") ? [a, b, again, none] : [a, cue, b, again, none]) };
 });
 
 it("opens a row's track, with the rows on screen and its own place among them", () => {
@@ -33,12 +34,19 @@ it("opens a row's track, with the rows on screen and its own place among them", 
   expect(item.label).toBe("Track info…");
   item.run();
   const [tracks, { list, at, back }] = opened.open.mock.calls[0];
-  expect(tracks).toEqual([{ path: "a.mp3", name: "A" }]);
+  expect(tracks).toEqual([{ path: "a.mp3", name: "A", sound: "s3" }]);
   expect(list.map((t: any) => t.name)).toEqual(["A", "B", "A", "No file"]);
   expect(at).toBe(2);
   // After Save and next, the window that closes was on another row.
-  back("b.mp3");
+  back(list[1]);
   expect(b.menu.focus).toHaveBeenCalled();
+  // The same file is on two rows: its own, not the first.
+  back(list[2]);
+  expect(again.menu.focus).toHaveBeenCalled();
+  expect(a.menu.focus).not.toHaveBeenCalled();
+  // The save took the row out of the filter: the list, so ⌘Z is still Music Deck's.
+  back({ path: "gone.mp3", name: "", sound: "s9" });
+  expect(listFocus).toHaveBeenCalled();
 });
 
 it("isn't offered for a track with no file, nor for a folder with none", () => {
@@ -54,7 +62,7 @@ it("opens every track of a folder, and says how many", () => {
   item.run();
   const [tracks, { title, back }] = opened.open.mock.calls[0];
   expect([tracks.length, title]).toEqual([2, "Town"]);
-  back("a.mp3");
+  back(tracks[0]);
   expect(folder.menu.focus).toHaveBeenCalled();
   opened.tracks = opened.tracks.slice(0, 1);
   expect(builder.infoItem(anchorIn(null), "files:town")[0].label).toBe("Track info…");
@@ -77,4 +85,15 @@ it("is in the menu of a file, a folder and a playlist's track, and leaves focus 
   (globalThis as any).document.activeElement = {};
   builder.focusMenuOf((r: any) => r === a);
   expect(a.menu.focus).not.toHaveBeenCalled();
+});
+
+it("gives focus to the list when the render after a save takes the row away, and only that once", () => {
+  builder.focusMenuOf((r: any) => r === a);
+  expect(a.menu.focus).toHaveBeenCalled();
+  listFocus.mockClear();
+  builder.restoreFocus(builder.element, ["foot"]);
+  expect(listFocus).not.toHaveBeenCalled();
+  builder.restoreFocus(builder.element, ["library", "libraryList"]);
+  builder.restoreFocus(builder.element, ["library", "libraryList"]);
+  expect(listFocus).toHaveBeenCalledTimes(1);
 });

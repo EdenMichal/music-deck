@@ -53,12 +53,12 @@ export function cleanList(values: unknown, max = Infinity): string[] {
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** True when an entry's four fields hold what they should. One that doesn't can't be tidied without losing something. */
+/** True when an entry's four fields and its size hold what they should. One that doesn't can't be tidied without losing something. */
 function isEntry(entry: unknown): boolean {
   if (!isObject(entry)) return false;
   const text = (v: unknown) => v == null || typeof v === "string";
   const list = (v: unknown) => v == null || (Array.isArray(v) && v.every(x => typeof x === "string"));
-  return text(entry.artist) && text(entry.source) && list(entry.moods) && list(entry.tags);
+  return text(entry.artist) && text(entry.source) && list(entry.moods) && list(entry.tags) && (entry.size == null || typeof entry.size === "number");
 }
 
 /** Tidy an entry. Empty fields go; fields this version doesn't know stay. Undefined when it says nothing. */

@@ -8,10 +8,11 @@
 import { MODULE_ID } from "../live-gain";
 import { PREVIEW_HOOK, previewingPath, togglePreview } from "../library";
 import { SOURCE_MAX, TEXT_MAX, cleanText, infoKey, isNoEdit, same, summarize, type InfoEdit, type Share, type Summary, type Vocabulary } from "../track-info";
-import { InfoError, infoFor, infoVocabulary, saveInfo } from "../track-info-store";
+import { InfoError, infoFor, infoVocabulary, loadInfo, saveInfo } from "../track-info-store";
 import { activeGMOnly, guard, history } from "./shared";
 
-export interface InfoTrack { path: string; name: string }
+/** `sound` is its id when it's a playlist's: the same file can be in two. */
+export interface InfoTrack { path: string; name: string; sound?: string }
 type Pick = "moods" | "tags";
 type Text = "artist" | "source";
 
@@ -193,6 +194,12 @@ function wirePreview(root: HTMLElement, path: string): () => void {
   };
 }
 
+/** Tell the GM why the info couldn't be read or saved. */
+function tell(what: "read" | "save", err: unknown): void {
+  if (!(err instanceof InfoError)) console.error("Music Deck |", err);
+  ui.notifications.error(`Music Deck couldn't ${what} the track info: ${err instanceof InfoError ? err.message : "the browser console has the details."}`);
+}
+
 /** Save the window's change as one step in the history. False when it couldn't be saved: the GM has been told. */
 async function save(tracks: readonly InfoTrack[], title: string, edit: InfoEdit): Promise<boolean> {
   if (isNoEdit(edit)) return true;
@@ -202,8 +209,7 @@ async function save(tracks: readonly InfoTrack[], title: string, edit: InfoEdit)
     if (step) history.push({ label: what, done: `Changed ${what}`, undone: `Put back ${what}`, ...step });
     return true;
   } catch (err) {
-    if (!(err instanceof InfoError)) console.error("Music Deck |", err);
-    ui.notifications.error(`Music Deck couldn't save the track info: ${err instanceof InfoError ? err.message : "the browser console has the details."}`);
+    tell("save", err);
     return false;
   }
 }
@@ -216,17 +222,22 @@ interface OpenOptions {
   at?: number;
   /** Where the window goes: the next one opens where the last one was. */
   position?: { left?: number; top?: number };
-  /** Called with the file's path when the window has closed and no next one follows, to give focus back. */
-  back?: (path: string) => void;
+  /** Called with the (first) track when the window has closed and no next one follows, to give focus back. */
+  back?: (track: InfoTrack) => void;
 }
 
 let opened = 0;
 
-/** Open the window for these tracks. */
-export function openTrackInfo(all: readonly InfoTrack[], { title, list = [], at = -1, position = {}, back }: OpenOptions = {}): void {
+/** Open the window for these tracks, once the file has been read again: a save must never replace what the GM wasn't shown. */
+export async function openTrackInfo(all: readonly InfoTrack[], options: OpenOptions = {}): Promise<void> {
   if (!activeGMOnly("change track info")) return;
   const tracks = uniqueTracks(all);
   if (!tracks.length) return;
+  try { await loadInfo(); } catch (err) { return tell("read", err); }
+  openWindow(tracks, options);
+}
+
+function openWindow(tracks: readonly InfoTrack[], { title, list = [], at = -1, position = {}, back }: OpenOptions): void {
   const one = tracks.length === 1 ? tracks[0] : null;
   const name = one ? one.name : title ?? tracks[0].name;
   const known = infoVocabulary();
@@ -260,7 +271,7 @@ export function openTrackInfo(all: readonly InfoTrack[], { title, list = [], at 
       goingOn = action === "next" && next >= 0;
       const { left, top } = dialog.position;
       await dialog.close();
-      if (goingOn) openTrackInfo([list[next]], { list, at: next, position: { left, top }, back });
+      if (goingOn) openWindow([list[next]], { list, at: next, position: { left, top }, back });
     },
   });
   const body = (): HTMLElement => dialog.element.querySelector(".dialog-content") ?? dialog.element;
@@ -270,7 +281,7 @@ export function openTrackInfo(all: readonly InfoTrack[], { title, list = [], at 
   }, { once: true });
   dialog.addEventListener("close", () => {
     closed();
-    if (!goingOn) back?.(tracks[0].path);
+    if (!goingOn) back?.(tracks[0]);
   }, { once: true });
   guard(dialog.render({ force: true }));
 }

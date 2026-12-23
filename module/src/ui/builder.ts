@@ -216,6 +216,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   #focusList: ListId | null = null;
   /** After a render: put focus here, if focus was lost (a closed Score's row, New score). */
   #focusSel: string | null = null;
+  /** After Track info: if the next render has lost the row that had focus, the Library's list gets it. */
+  #orList = false;
   /** The Library row whose name is being typed, and whether its field still waits for focus (after the list renders). */
   #renaming: LibTarget | null = null;
   #focusName = false;
@@ -474,6 +476,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
     const want = this.#focus;
     this.#focus = null;
+    const orList = this.#orList && parts.includes("libraryList");
+    if (orList) this.#orList = false;
     // A Library row to rename: its field, with the name selected to type over.
     if (this.#focusName && parts.includes("libraryList")) {
       this.#focusName = false;
@@ -522,6 +526,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
         return;
       }
     }
+    if (orList && lost) return void el.querySelector<HTMLElement>(LIB_LIST)?.focus({ preventScroll: true });
     const row = this.#focusRow;
     if (row && row.until < Date.now()) this.#focusRow = null;
     else if (row && (lost || document.activeElement === el)) {
@@ -587,11 +592,11 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     const icon = menuIcon("fa-tags");
     const row = anchor.closest<HTMLElement>(".md-lib[data-path]");
     if (row) {
-      const trackOf = (r: HTMLElement) => ({ path: r.dataset.path!, name: r.dataset.name ?? "" });
+      const trackOf = (r: HTMLElement) => ({ path: r.dataset.path!, name: r.dataset.name ?? "", sound: r.dataset.libSound });
       if (!row.dataset.path) return [];
       const rows = [...(this.element as HTMLElement).querySelectorAll<HTMLElement>(`${LIB_LIST} .md-lib[data-path]:not(.md-lib-cue)`)];
       const list = rows.map(trackOf), at = rows.indexOf(row);
-      return [{ label: "Track info…", icon, run: () => openTrackInfo([list[at]], { list, at, back: path => this.focusMenuOf(r => r.dataset.path === path) }) }];
+      return [{ label: "Track info…", icon, run: () => openTrackInfo([list[at]], { list, at, back: t => this.focusMenuOf(r => r.dataset.path === t.path && r.dataset.libSound === t.sound) }) }];
     }
     const tracks = uniqueTracks(tracksFor(node));
     if (!tracks.length) return [];
@@ -601,11 +606,17 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     }];
   }
 
-  /** The Track info window has closed: focus goes back to the ⋯ of its row, unless it's somewhere else by now. */
+  /**
+   * The Track info window has closed: focus goes back to the ⋯ of its row, unless it's somewhere else by now. When the
+   * save took the row out of the filter or search, to the list: from the page itself, ⌘Z would be Foundry's own undo.
+   */
   focusMenuOf(isRow: (row: HTMLElement) => boolean): void {
     if (document.activeElement && document.activeElement !== document.body) return;
     const rows = [...(this.element as HTMLElement).querySelectorAll<HTMLElement>(`${LIB_LIST} > li`)];
-    rows.find(isRow)?.querySelector<HTMLElement>(LIB_MENU)?.focus({ preventScroll: true });
+    const menu = rows.find(isRow)?.querySelector<HTMLElement>(LIB_MENU);
+    // The row may be there only until the render the save asked for.
+    this.#orList = !!menu;
+    (menu ?? (this.element as HTMLElement).querySelector<HTMLElement>(LIB_LIST))?.focus({ preventScroll: true });
   }
 
   /** Where a row can go: a track to another playlist; a playlist or folder into a folder, or back to the top. */

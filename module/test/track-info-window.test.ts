@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import Handlebars from "handlebars";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const store = vi.hoisted(() => ({ info: {} as Record<string, any>, save: undefined as any }));
+const store = vi.hoisted(() => ({ info: {} as Record<string, any>, save: undefined as any, load: undefined as any }));
 vi.mock("../src/track-info-store", () => ({
   INFO_HOOK: "musicDeck.trackInfo", InfoError: class extends Error {}, infoFor: (path: string) => store.info[path],
-  infoVocabulary: () => ({ artists: ["Bardify"], moods: ["Sad", "Dark"], tags: ["city"] }), saveInfo: (...args: any[]) => store.save(...args),
+  infoVocabulary: () => ({ artists: ["Bardify"], moods: ["Sad", "Dark"], tags: ["city"] }), saveInfo: (...args: any[]) => store.save(...args), loadInfo: () => store.load(),
 }));
 
 import { PREVIEW_HOOK, previewingPath, togglePreview } from "../src/library";
@@ -122,6 +122,7 @@ describe("the open window", () => {
   beforeEach(() => {
     hooks.clear(); dialogs.length = 0; errors.length = 0;
     store.info = { "music/a.mp3": { artist: "Bardify", moods: ["Sad"], tags: ["city"] } };
+    store.load = vi.fn(async () => {});
     store.save = vi.fn(async () => ({ undo: async () => true, redo: async () => true }));
     class DialogV2 {
       rendered = false; position = { left: 5, top: 6 }; page: Page; on: Record<string, () => void> = {};
@@ -141,7 +142,7 @@ describe("the open window", () => {
   });
 
   it("saves what was picked and typed, as one step in the history", async () => {
-    openTrackInfo([list[0]]);
+    await openTrackInfo([list[0]]);
     const { page, options } = now();
     page.press("Dark"); page.press("Sad");
     page.inputs.source.value = "https://example.com";
@@ -153,8 +154,8 @@ describe("the open window", () => {
     // Foundry would close it before knowing whether the save went through.
     expect(options.form.closeOnSubmit).toBe(false);
   });
-  it("adds a mood on Enter instead of saving, and presses the one that's listed", () => {
-    openTrackInfo([list[0]]);
+  it("adds a mood on Enter instead of saving, and presses the one that's listed", async () => {
+    await openTrackInfo([list[0]]);
     const { page } = now(), count = page.picks.length;
     page.inputs.moods.value = "dark";
     expect(page.enter(page.inputs.moods).preventDefault).toHaveBeenCalled();
@@ -163,7 +164,7 @@ describe("the open window", () => {
     expect(page.enter(page.inputs.artist).preventDefault).not.toHaveBeenCalled();
   });
   it("corrects a tag's capitals: switched off, then typed again", async () => {
-    openTrackInfo([list[0]]);
+    await openTrackInfo([list[0]]);
     const { page, options } = now();
     page.press("city");
     page.inputs.tags.value = "City";
@@ -172,20 +173,20 @@ describe("the open window", () => {
     expect(store.save.mock.calls[0][1]).toMatchObject({ addTags: ["City"], removeTags: ["city"] });
   });
   it("clears a field that varies only when Clear was pressed", async () => {
-    openTrackInfo(list, { title: "Town" });
+    await openTrackInfo(list, { title: "Town" });
     const { page, options } = now();
     page.handlers.click({ target: { closest: () => ({ matches: () => false, dataset: { clear: "artist" } }) } });
     await options.submit("save");
     expect(store.save).toHaveBeenCalledWith(list.map(t => t.path), { artist: null, addMoods: [], removeMoods: [], addTags: [], removeTags: [] });
     expect(history.nextUndo).toMatchObject({ label: "the info of “Town” (3 tracks)" });
   });
-  it("names a folder's only track by its own name", () => {
-    openTrackInfo([list[0]], { title: "Town" });
+  it("names a folder's only track by its own name", async () => {
+    await openTrackInfo([list[0]], { title: "Town" });
     expect(now().options.content).toContain("<strong>a</strong>");
   });
   it("stays open, with its fields locked only while it saves, when the save fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    openTrackInfo([list[0]], { list, at: 0 });
+    await openTrackInfo([list[0]], { list, at: 0 });
     const { page, options } = now(), steps = history.nextUndo;
     let locked = false;
     store.save = async () => { locked = page.body.inert; throw new Error("no"); };
@@ -212,17 +213,32 @@ describe("the open window", () => {
   });
   it("goes on to the next track after Save and next, then has none to go to, and gives focus back once", async () => {
     const back = vi.fn();
-    openTrackInfo([list[1]], { list, at: 1, back });
+    await openTrackInfo([list[1]], { list, at: 1, back });
     await now().options.submit("next");
     expect(dialogs).toHaveLength(2);
     expect(now().options).toMatchObject({ position: { left: 5, top: 6 }, buttons: [{ action: "save" }] });
     expect(now().options.content).toContain("<strong>c</strong>");
     expect(back).not.toHaveBeenCalled();
     await now().close();
-    expect(back.mock.calls).toEqual([["music/c.mp3"]]);
+    expect(back.mock.calls).toEqual([[list[2]]]);
+    // Read once, when the first one opened.
+    expect(store.load).toHaveBeenCalledTimes(1);
+  });
+  it("reads the file before it shows anything, so nothing is saved over an artist the GM never saw", async () => {
+    store.info = {};
+    store.load = async () => { store.info = { "music/a.mp3": { artist: "Real" } }; };
+    await openTrackInfo([list[0]]);
+    expect(now().page.inputs.artist.value).toBe("Real");
+  });
+  it("says why and doesn't open when the file can't be read", async () => {
+    const { InfoError } = await import("../src/track-info-store");
+    store.load = async () => { throw new InfoError("Foundry didn't answer."); };
+    await openTrackInfo([list[0]]);
+    expect(dialogs).toHaveLength(0);
+    expect(errors).toEqual(["Music Deck couldn't read the track info: Foundry didn't answer."]);
   });
   it("doesn't open the next one when it was closed while saving", async () => {
-    openTrackInfo([list[0]], { list, at: 0 });
+    await openTrackInfo([list[0]], { list, at: 0 });
     const first = now();
     first.page.inputs.artist.value = "New";
     store.save = async () => { await first.close(); return undefined; };
@@ -231,28 +247,28 @@ describe("the open window", () => {
   });
   it("shows a preview wherever it was started, and on closing stops only its own", async () => {
     await togglePreview("music/a.mp3");
-    openTrackInfo([list[0]]);
+    await openTrackInfo([list[0]]);
     expect(now().page.hear.span.textContent).toBe("Stop preview");
     await now().close();
     expect(previewingPath()).toBe("music/a.mp3");
     expect(hooks.size).toBe(0);
     await togglePreview("music/a.mp3");
-    openTrackInfo([list[0]]);
+    await openTrackInfo([list[0]]);
     now().page.hear.click();
     expect(now().page.hear.attributes["aria-pressed"]).toBe("true");
     await now().close();
     expect(previewingPath()).toBeUndefined();
   });
-  it("gives each window its own field ids, for the labels", () => {
-    openTrackInfo([list[0]]); openTrackInfo([list[1]]);
+  it("gives each window its own field ids, for the labels", async () => {
+    await openTrackInfo([list[0]]); await openTrackInfo([list[1]]);
     const ids = dialogs.map(d => /<label for="([^"]+)">Artist/.exec(d.options.content)![1]);
     expect(new Set(ids).size).toBe(2);
     for (const [i, id] of ids.entries()) expect(dialogs[i].options.content).toContain(`<input id="${id}"`);
   });
-  it("opens only for the active GM, and not for nothing", () => {
-    openTrackInfo([]);
+  it("opens only for the active GM, and not for nothing", async () => {
+    await openTrackInfo([]);
     (globalThis as any).game.users.activeGM = { isSelf: false, name: "Other" };
-    openTrackInfo([list[0]]);
+    await openTrackInfo([list[0]]);
     expect(dialogs).toHaveLength(0);
   });
 });
@@ -263,7 +279,7 @@ describe("the ⋯ button on a Library row", () => {
     hb.registerPartial("md-track-info", "");
     return hb.compile(readFileSync(new URL("../templates/builder-library-list.hbs", import.meta.url), "utf8"))({ folders: [], rows: [{ name: "x", duration: "", cueRows: [], ...row }] });
   };
-  it("is on every track, and says what its menu has", () => {
+  it("is on every track, and says what its menu has", async () => {
     expect(draw({ path: "a.mp3", soundId: "s", playlistId: "p" })).toMatch(/mdbLibMenu[^>]*Track info, rename, move or delete/);
     expect(draw({ path: null, soundId: "s", playlistId: "p" })).toMatch(/mdbLibMenu[^>]*data-tooltip="Rename, move or delete"/);
     expect(draw({ path: "a.mp3" })).toMatch(/mdbLibMenu[^>]*data-tooltip="Track info"/);
