@@ -176,6 +176,8 @@ export async function togglePreview(path: string): Promise<void> {
     const sound = await foundry.audio.AudioHelper.play({ src: path, volume: 0.8 }, false);
     // Stopped, or another one pressed, while this one was loading.
     if (preview !== now) return void sound?.stop();
+    // Foundry doesn't throw for a file it can't load.
+    if (sound?.failed) throw new Error(`couldn't load ${path}`);
     now.sound = sound;
     sound.addEventListener("end", ended);
   } catch (err) {

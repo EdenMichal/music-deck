@@ -50,4 +50,11 @@ it("isn't previewing a file that couldn't be loaded", async () => {
   await flush();
   expect(previewingPath()).toBeUndefined();
   expect(told).toEqual(["a.mp3", undefined]);
+
+  // Foundry's own way: a sound that says it failed.
+  const b = togglePreview("b.mp3");
+  loads[1].sound.failed = true;
+  loads[1].done();
+  await expect(b).rejects.toThrow("b.mp3");
+  expect(previewingPath()).toBeUndefined();
 });
