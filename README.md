@@ -66,12 +66,13 @@ From then on, the GM's Foundry window links to the deck by itself whenever both 
 ### Library
 
 - **Playlists** shows Foundry's Playlists sidebar in its folders, without Music Deck's own playlists. **Files** shows the folders in `Data/music/`. Music Deck remembers which one you picked.
-- Click a folder or playlist to open it, and use the breadcrumb at the top to go back up. Search covers the folder you're in and everything below it.
+- Click a folder or playlist to open it, and use the breadcrumb at the top to go back up. Search covers the folder you're in and everything below it. It looks in a track's name, its playlist or folder, and its artist, source, moods and tags. Every word has to match, so "bardify sad" finds sad tracks by Bardify.
+- **Filter**, beside the search, lists the moods, artists and tags of the tracks in the folder you're in. Pick two moods to see tracks with either. Pick a mood and an artist to see tracks with both. Click an artist or a mood on a track to filter by it. **Clear filters** shows everything again.
 - Each track has 🎧 preview (only you hear it), then ＋A ＋B ＋Amb ＋SFX. Hover a folder or playlist for **＋A all** and **＋B all**, which add every track inside to that deck's queue.
 - **Battle music.** Right-click a folder or playlist and choose **Use for battle music**. It gets a ⚔.
 - **Random SFX pad.** Hover a folder or playlist and press **＋SFX 🎲**. You get one pad named after the folder. Each press plays a different sound from it, never the same one twice in a row, and sounds you add to the folder later are included.
 - Undo takes back an add to a deck queue, as it does in the Builder.
-- The tab's Library only reads. To rename, move or delete playlists, folders and tracks, use the Library in the Builder.
+- The tab's Library only reads. To add track info, or to rename, move or delete playlists, folders and tracks, use the Library in the Builder.
 
 ### Builder
 
@@ -85,6 +86,15 @@ The Playlists tab is where you run the game. The **Builder** is where you prepar
 - **Undo.** Adds, moves, copies, removes, clears, score loads and updates from a deck go into the same history as the tab's, with the same Undo strip. ⌘Z (Ctrl+Z) works in the drawer too.
 - **Undo never cuts the music.** If undo or redo would take off a track that's playing, it tells you which deck and waits until you stop it. The step stays where it was. Each browser keeps its own history. If a score's list was changed from another browser after your edit to it, undoing yours would wipe out that change, so Music Deck drops your step and says so.
 - **Only the active GM edits the music lists**: the deck queues, the Battle deck, the Combat playlist and the scores. That covers adds, ＋⚔, moves, reorders, removes and clears, in the tab and in the Builder. Another GM gets a message saying so.
+
+**Track info.** Give a track an artist, a source, moods and tags, so search and Filter can find it. In the Builder's Library, press **⋯** on a track and choose **Track info…**.
+
+- **Moods** are buttons. Nine are there to start with, and you can type your own. A mood is only a label and never changes what plays. **Source** is for a channel's name or a link.
+- **Save and next** saves and goes on to the next track in the list, so you can fill in a playlist while you listen with **Preview**.
+- **Many tracks at once.** On a playlist or a folder, choose **Track info for all**. A field you leave alone stays as it is on every track. "Varies" means the tracks differ, and "(some)" marks a mood or tag that only some of them have.
+- Each save is one step in the Builder's undo. Only the active GM can edit.
+- **Where it's kept.** All of it is in `Data/music/music-deck-info.json`, so every world on your server shows the same info. Your audio files aren't changed. Foundry serves that file without a login, as it does your music, so don't put anything private in it.
+- Info belongs to the file's path. If you rename or move the audio file on disk, its info stays under the old path.
 
 **Organising the Library.** On the Playlists source, hover a folder, a playlist or a track in the Builder's Library and press **⋯**.
 
