@@ -35,6 +35,7 @@ import { noFilter } from "../track-filter";
 import { INFO_HOOK } from "../track-info-store";
 import { FILTER_ACTIONS } from "./filter-actions";
 import { bindLibrary, keepCaret, keepSearch, syncPreview } from "./library-view";
+import { openTrackInfo, uniqueTracks } from "./track-info";
 import { deleteFromLibrary, moveInLibrary, newInLibrary, playlistFromFolder, renameInLibrary } from "./library-actions";
 import { applyPlan, loadScoreOnto, menuLabel, removeFromList } from "./list-actions";
 import { BUILDER_ICON, newScore, rename, saveDeckDialog, scoreActions } from "./score-actions";
@@ -560,22 +561,51 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   }
 
   /**
-   * A Library row's ⋯ menu. One of Foundry's playlists, folders or tracks: Rename, Move to and Delete (the Combat
+   * A Library row's ⋯ menu. Track info first. One of Foundry's playlists, folders or tracks: Rename, Move to and Delete (the Combat
    * playlist keeps its name and stays). A Files folder: make a playlist from it, as files can't be organised here.
    */
   libMenu(anchor: HTMLElement): void {
     const node = anchor.closest<HTMLElement>("[data-node]")?.dataset.node ?? "";
+    const info = this.infoItem(anchor, node);
     if (node.startsWith("files:")) {
-      return this.openMenu(anchor, [{ label: "Make a playlist from this folder", icon: menuIcon("fa-list"), run: () => playlistFromFolder(node) }]);
+      return this.openMenu(anchor, [...info, { label: "Make a playlist from this folder", icon: menuIcon("fa-list"), run: () => playlistFromFolder(node) }]);
     }
     const target = this.libTargetOf(anchor);
-    if (!target) return;
+    // A file: it can't be organised here, but it can have info.
+    if (!target) return info.length ? this.openMenu(anchor, info) : undefined;
     const fixed = target.type === "playlist" && !!readWorld().playlists.find(p => p.id === target.id)?.combat;
     this.openMenu(anchor, [
+      ...info,
       ...(fixed ? [] : [{ label: "Rename", icon: menuIcon("fa-pen"), run: () => this.startRename(target) }]),
       { label: "Move to…", icon: menuIcon("fa-right-to-bracket"), run: () => this.moveMenu(target) },
       ...(fixed ? [] : [{ label: "Delete", icon: menuIcon("fa-trash"), run: () => this.deleteAt(target) }]),
     ]);
+  }
+
+  /** Track info, for a row's track, or for every track in a playlist or folder. None when there's no file to describe. */
+  infoItem(anchor: HTMLElement, node: string): MenuItem[] {
+    const icon = menuIcon("fa-tags");
+    const row = anchor.closest<HTMLElement>(".md-lib[data-path]");
+    if (row) {
+      const trackOf = (r: HTMLElement) => ({ path: r.dataset.path!, name: r.dataset.name ?? "" });
+      if (!row.dataset.path) return [];
+      const rows = [...(this.element as HTMLElement).querySelectorAll<HTMLElement>(`${LIB_LIST} .md-lib[data-path]:not(.md-lib-cue)`)];
+      const list = rows.map(trackOf), at = rows.indexOf(row);
+      return [{ label: "Track info…", icon, run: () => openTrackInfo([list[at]], { list, at, back: path => this.focusMenuOf(r => r.dataset.path === path) }) }];
+    }
+    const tracks = uniqueTracks(tracksFor(node));
+    if (!tracks.length) return [];
+    return [{
+      label: tracks.length > 1 ? `Track info for all ${tracks.length}…` : "Track info…", icon,
+      run: () => openTrackInfo(tracks, { title: nodeFor(node)?.name, back: () => this.focusMenuOf(r => r.dataset.node === node) }),
+    }];
+  }
+
+  /** The Track info window has closed: focus goes back to the ⋯ of its row, unless it's somewhere else by now. */
+  focusMenuOf(isRow: (row: HTMLElement) => boolean): void {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const rows = [...(this.element as HTMLElement).querySelectorAll<HTMLElement>(`${LIB_LIST} > li`)];
+    rows.find(isRow)?.querySelector<HTMLElement>(LIB_MENU)?.focus({ preventScroll: true });
   }
 
   /** Where a row can go: a track to another playlist; a playlist or folder into a folder, or back to the top. */
