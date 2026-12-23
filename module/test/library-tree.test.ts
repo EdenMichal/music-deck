@@ -50,10 +50,10 @@ describe("playlistsTree", () => {
     expect(searchUnder(root, "wind").map(t => t.where)).toEqual(["Loose"]);
     expect(searchUnder(findNode(root, "folder:f1")!, "wind")).toEqual([]);
   });
-  it("ignores case and how an accent is stored, and lists what it finds by name", () => {
+  it("ignores case and accents, and lists what it finds by name", () => {
     const files = filesTree(["b/Bj\u00f6rk", "a/bjo\u0308rk two", "a/Aria"].map(p => ({ path: `music/${p}.mp3`, name: p.split("/")[1] })));
     expect(searchUnder(files, "BJ\u00d6RK").map(t => t.path)).toEqual(["music/b/Bj\u00f6rk.mp3", "music/a/bjo\u0308rk two.mp3"]);
-    expect(searchUnder(files, "bjo\u0308rk")).toHaveLength(2);
+    for (const typed of ["bjo\u0308rk", "bjork"]) expect(searchUnder(files, typed)).toHaveLength(2);
     expect(searchUnder(root, "COZY").map(t => t.name)).toEqual(["Fire", "Lute"]);
   });
   it("searches in what the caller adds too, a word here and a word there", () => {

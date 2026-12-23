@@ -86,7 +86,8 @@ export function tracksUnder(node: LibFolder): LibTrack[] {
 
 /** The tracks below a node that have every word of `query` in their name, their place or what `more` adds. */
 export function searchUnder(node: LibFolder, query: string, more: (t: LibTrack) => string = () => ""): LibTrack[] {
-  const plain = (s: string) => s.normalize("NFC").toLowerCase();
+  // Case and accents don't matter: a Mac may store the é in a file's name as an e and an accent.
+  const plain = (s: string) => s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
   const words = plain(query).split(/\s+/).filter(Boolean);
   return tracksUnder(node)
     .filter(t => {
