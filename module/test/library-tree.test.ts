@@ -50,4 +50,9 @@ describe("playlistsTree", () => {
     expect(searchUnder(root, "wind").map(t => t.where)).toEqual(["Loose"]);
     expect(searchUnder(findNode(root, "folder:f1")!, "wind")).toEqual([]);
   });
+  it("searches in what the caller adds too, a word here and a word there", () => {
+    const more = (t: { path: string }) => (t.path === "a.ogg" ? "Bardify Sad" : "");
+    expect(searchUnder(root, "sad lute", more).map(t => t.name)).toEqual(["Lute"]);
+    expect(searchUnder(root, "sad fire", more)).toEqual([]);
+  });
 });

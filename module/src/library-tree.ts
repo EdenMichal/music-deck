@@ -84,10 +84,14 @@ export function tracksUnder(node: LibFolder): LibTrack[] {
   return node.children.flatMap(c => (c.kind === "track" ? [c] : tracksUnder(c)));
 }
 
-export function searchUnder(node: LibFolder, query: string): LibTrack[] {
+/** The tracks below a node that have every word of `query` in their name, their place or what `more` adds. */
+export function searchUnder(node: LibFolder, query: string, more: (t: LibTrack) => string = () => ""): LibTrack[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return tracksUnder(node)
-    .filter(t => words.every(w => `${t.name} ${t.where}`.toLowerCase().includes(w)))
+    .filter(t => {
+      const text = `${t.name} ${t.where} ${more(t)}`.toLowerCase();
+      return words.every(w => text.includes(w));
+    })
     .sort(byName);
 }
 
