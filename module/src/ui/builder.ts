@@ -23,7 +23,7 @@ import { activeQueue, deckPlaylists } from "../channels";
 import { battleIsDefault, heldOn, inBattle } from "../combat";
 import type { DeckId } from "../crossfader";
 import { HISTORY_HOOK, StepRefused } from "../history";
-import { LIBRARY_HOOK, libraryScannedAt, scanLibrary, togglePreview } from "../library";
+import { LIBRARY_HOOK, PREVIEW_HOOK, libraryScannedAt, scanLibrary, togglePreview } from "../library";
 import { readWorld } from "../library-edit";
 import { LIB_GONE, moveTargets, nameOf, rowKey, targetOfNode, type LibTarget } from "../library-plan";
 import { defaultSource, nodeFor, tracksFor } from "../library-sources";
@@ -31,6 +31,10 @@ import type { LibSource } from "../library-tree";
 import { MODULE_ID, channelOf } from "../live-gain";
 import { SCORES_HOOK, loadedScore, scoresOf } from "../score-deck";
 import { TENSION_HOOK } from "../tension";
+import { noFilter } from "../track-filter";
+import { INFO_HOOK } from "../track-info-store";
+import { FILTER_ACTIONS } from "./filter-actions";
+import { bindLibrary, keepCaret, keepSearch, syncPreview } from "./library-view";
 import { deleteFromLibrary, moveInLibrary, newInLibrary, playlistFromFolder, renameInLibrary } from "./library-actions";
 import { applyPlan, loadScoreOnto, menuLabel, removeFromList } from "./list-actions";
 import { BUILDER_ICON, newScore, rename, saveDeckDialog, scoreActions } from "./score-actions";
@@ -85,6 +89,8 @@ export function startBuilder(): void {
   const onFolder = (folder: any) => folder.type === "Playlist" && instance?.refresh(["library", "libraryList"]);
   for (const hook of ["createFolder", "updateFolder", "deleteFolder"]) Hooks.on(hook, onFolder);
   Hooks.on(LIBRARY_HOOK, () => instance?.refresh(["library", "libraryList"]));
+  Hooks.on(PREVIEW_HOOK, () => syncPreview(instance?.element));
+  Hooks.on(INFO_HOOK, () => instance?.refresh(["library", "libraryList"]));
   Hooks.on("musicDeck.cueSheets", () => instance?.refresh(["libraryList", "lists"]));
   Hooks.on(TENSION_HOOK, lists);
   Hooks.on(HISTORY_HOOK, () => instance?.refresh(["foot"]));
@@ -140,8 +146,8 @@ interface MenuItem { label: string; icon?: string; run?: () => unknown }
 function focusKey(el: Element): string {
   const d = (sel: string, key: string) => el.closest<HTMLElement>(sel)?.dataset[key] ?? "";
   const h = el as HTMLElement;
-  return [d("[data-list]", "list"), d("[data-sound-id]", "soundId"), d("[data-path]", "path"), d("[data-cue]", "cue"), d("[data-node]", "node"), d("[data-score-id]", "scoreId"),
-    h.dataset?.action ?? "", h.dataset?.source ?? "", h.dataset?.node ?? "", h.getAttribute("name") ?? "", h.classList.contains("md-b-grip") ? "grip" : ""].join("|");
+  return [d("[data-list]", "list"), d("[data-lib-sound]", "libSound"), d("[data-sound-id]", "soundId"), d("[data-path]", "path"), d("[data-cue]", "cue"), d("[data-node]", "node"), d("[data-score-id]", "scoreId"),
+    h.dataset?.action ?? "", h.dataset?.source ?? "", h.dataset?.node ?? "", h.dataset?.kind ?? "", h.dataset?.value ?? "", h.getAttribute("name") ?? "", h.classList.contains("md-b-grip") ? "grip" : ""].join("|");
 }
 
 class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
@@ -155,9 +161,10 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       mdbSource: act((app, t) => { app.ui.source = t.dataset.source as LibSource; app.ui.at = ""; app.ui.query = ""; saveSource(app.ui.source); app.scanIfNever(); app.render({ parts: ["library", "libraryList"] }); }),
       mdbCrumb: act((app, t) => app.openNode(t.dataset.node ?? "")),
       mdbOpen: act((app, t) => app.openNode(t.closest<HTMLElement>("[data-node]")!.dataset.node!)),
-      mdbPreview: act(async (app, t) => { await togglePreview(t.closest<HTMLElement>("[data-path]")!.dataset.path!); app.render({ parts: ["libraryList"] }); }),
+      mdbPreview: act((_app, t) => togglePreview(t.closest<HTMLElement>("[data-path]")!.dataset.path!)),
       mdbCues: act((app, t) => { const path = t.closest<HTMLElement>("[data-path]")!.dataset.path!; app.ui.openCues = app.ui.openCues === path ? undefined : path; app.render({ parts: ["libraryList"] }); }),
       mdbRescan: act(async app => { await scanLibrary(); app.render({ parts: ["library", "libraryList"] }); }),
+      ...Object.fromEntries(Object.entries(FILTER_ACTIONS).map(([name, run]) => [name, act(run)])),
       mdbAddMenu: act((app, t) => app.addMenu(t)),
       mdbLibMenu: act((app, t) => app.libMenu(t)),
       mdbNewFolder: act(app => app.newIn("folder")),
@@ -194,7 +201,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     return { ...state, score };
   })();
   /** The Library pane's own place: its source, folder, search and opened cues. */
-  ui: UiState = { view: "library", queue: "A", query: "", source: savedSource() ?? defaultSource(), at: "" };
+  ui: UiState = { view: "library", queue: "A", query: "", source: savedSource() ?? defaultSource(), at: "", filter: noFilter() };
   /** What is being dragged, while a drag that began here is on. */
   #drag: { payload: DragPayload; source: HTMLElement } | null = null;
   /** Parts asked for while a drag held the renders, or while the drawer was closed. */
@@ -418,7 +425,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.bindKeys(el);
     this.bindDrag(el);
     this.bindResize(el);
-    this.bindSearch(el);
+    bindLibrary(this, el);
     this.bindScoreName(el);
     this.bindLibName(el);
   }
@@ -437,6 +444,16 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       : null;
     this.#scroll.clear();
     for (const box of el.querySelectorAll<HTMLElement>("[data-scroll]")) this.#scroll.set(box.dataset.scroll!, box.scrollTop);
+  }
+
+  _preSyncPartState(partId: string, fresh: HTMLElement, old: HTMLElement, state: any) {
+    super._preSyncPartState(partId, fresh, old, state);
+    keepSearch(this.ui.query, fresh, old, state);
+  }
+
+  _syncPartState(partId: string, fresh: HTMLElement, old: HTMLElement, state: any) {
+    super._syncPartState(partId, fresh, old, state);
+    keepCaret(state);
   }
 
   async _onRender(context: any, options: any) {
@@ -598,8 +615,9 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.#making = true;
     const made = await newInLibrary(what, at?.id ?? null).finally(() => { this.#making = false; });
     if (!made) return;
-    // A search would hide it.
+    // A search or a filter would hide it.
     this.ui.query = "";
+    this.ui.filter = noFilter();
     this.startRename(made, ["library", "libraryList"]);
   }
 
@@ -771,18 +789,6 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       rename: () => this.openScore(id, { focus: "name" }),
     });
     this.openMenu(anchor, actions);
-  }
-
-  /** Typing searches as you go; only the list re-renders, so the field keeps focus and what's typed. */
-  bindSearch(el: HTMLElement): void {
-    let timer: ReturnType<typeof setTimeout>;
-    el.addEventListener("input", (e: Event) => {
-      const input = e.target as HTMLInputElement;
-      if (input.name !== "mdb-search") return;
-      this.ui.query = input.value;
-      clearTimeout(timer);
-      timer = setTimeout(() => this.render({ parts: ["libraryList"] }), 150);
-    });
   }
 
   /* -------------------------------------------- */

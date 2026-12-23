@@ -15,7 +15,7 @@ let partials: Promise<unknown> = Promise.resolve();
  */
 export function registerPartials(): Promise<unknown> {
   const T = (name: string) => `modules/${MODULE_ID}/templates/parts/${name}.hbs`;
-  partials = foundry.applications.handlebars.loadTemplates({ "md-queue-row": T("queue-row"), "md-score-row": T("score-row"), "md-undo": T("undo") })
+  partials = foundry.applications.handlebars.loadTemplates({ "md-queue-row": T("queue-row"), "md-score-row": T("score-row"), "md-undo": T("undo"), "md-track-filter": T("track-filter"), "md-track-info": T("track-info") })
     .catch((err: unknown) => console.error("Music Deck | couldn't load the shared templates", err));
   return partials;
 }

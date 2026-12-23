@@ -1,0 +1,23 @@
+{{!-- The Library's filter, in the tab and the Builder: while it's open, every mood, artist and tag the tracks here
+  have, and under them what's on as chips, so a new chip doesn't move the choices. The Filter button itself sits beside
+  each one's search box. --}}
+{{#if filterOpen}}
+<div class="md-filter-panel" data-scroll="filter">
+  {{#each filterSections}}
+  <div class="md-filter-kind" role="group" aria-label="{{name}}">
+    <span class="md-filter-name" aria-hidden="true">{{name}}</span>
+    {{#each options}}<button type="button" class="md-chip {{#if on}}on{{/if}}" name="pick-{{field}}" data-action="mdFilterToggle" data-kind="{{kind}}" data-value="{{value}}"
+      aria-pressed="{{#if on}}true{{else}}false{{/if}}">{{value}} <span class="md-filter-n">{{count}}<span class="md-sr"> tracks</span></span></button>{{/each}}
+  </div>
+  {{else}}
+  <p class="md-filter-none">No track here has a mood, an artist or a tag yet. Add them in the Builder: <strong>Track info…</strong> in a track's ⋯ menu.</p>
+  {{/each}}
+</div>
+{{/if}}
+{{#if filterChips.length}}
+<div class="md-filter-on" role="group" aria-label="Filters that are on">
+  {{#each filterChips}}<button type="button" class="md-chip on" name="on-{{field}}" data-action="mdFilterToggle" data-kind="{{kind}}" data-value="{{value}}"
+    aria-label="Stop filtering by {{value}}">{{value}} <i class="fa-solid fa-xmark" aria-hidden="true"></i></button>{{/each}}
+  <button type="button" class="md-link" data-action="mdFilterClear">Clear filters</button>
+</div>
+{{/if}}

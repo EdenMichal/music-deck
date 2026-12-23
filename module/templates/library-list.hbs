@@ -22,8 +22,8 @@
     </button>
     <div class="md-lib-info">
       <div class="md-name" data-tooltip="{{name}}">{{name}}</div>
-      <div class="md-meta">{{#if cueCount}}<button type="button" class="md-cue-badge {{#if open}}on{{/if}}" data-action="mdLibCues" aria-expanded="{{#if open}}true{{else}}false{{/if}}"
-          data-tooltip="{{#if open}}Hide its cues{{else}}Show its {{cueCount}} cues{{/if}}"><i class="fa-solid fa-chevron-down md-badge-chev" aria-hidden="true"></i> {{cueCount}} cues</button>{{/if}}{{#if where}}{{where}} · {{/if}}<span class="md-dur">{{duration}}</span></div>
+      <div class="md-meta md-meta-line"{{#if infoTip}} data-tooltip-text="{{infoTip}}"{{/if}}>{{#if lead}}<span class="md-meta-cut">{{#if cueCount}}<button type="button" class="md-cue-badge {{#if open}}on{{/if}}" data-action="mdLibCues" aria-expanded="{{#if open}}true{{else}}false{{/if}}"
+          data-tooltip="{{#if open}}Hide its cues{{else}}Show its {{cueCount}} cues{{/if}}"><i class="fa-solid fa-chevron-down md-badge-chev" aria-hidden="true"></i> {{cueCount}} cues</button>{{/if}}{{> md-track-info}}{{#if where}}{{where}} · {{/if}}</span>{{/if}}<span class="md-dur">{{duration}}</span></div>
     </div>
     <span class="md-lib-add">
       <button type="button" class="md-chip md-chip-a" data-action="mdLibAdd" data-channel="A" data-tooltip="Add to Deck A">＋A</button>
@@ -51,5 +51,5 @@
   {{#if empty}}<li class="md-empty">{{#if scanning}}Looking for music in <code>Data/music/</code>…{{else if emptyFiles}}No music yet. Put audio files in <code>Data/music/</code>, then press Rescan.{{else}}No playlists of your own yet. Make them in the Builder's Library or the Classic playlists view, or switch to Files.{{/if}}</li>{{/if}}
   {{#if emptyPlaylist}}<li class="md-empty">No tracks in this playlist yet.</li>{{/if}}
   {{#if emptyFolder}}<li class="md-empty">This folder is empty.</li>{{/if}}
-  {{#if noMatch}}<li class="md-empty">No tracks match.</li>{{/if}}
+  {{#if noMatch}}<li class="md-empty">No tracks match.{{#if filtering}} <button type="button" class="md-link" data-action="mdFilterClear">Clear filters</button>{{/if}}</li>{{/if}}
 </ol>

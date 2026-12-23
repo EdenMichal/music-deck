@@ -150,21 +150,36 @@ export function loadDuration(path: string): Promise<number | undefined> {
 /*  Private preview                             */
 /* -------------------------------------------- */
 
-let preview: { path: string; sound: any } | undefined;
+/** Called when the preview starts, stops or ends. */
+export const PREVIEW_HOOK = "musicDeck.preview";
+
+/** What was asked for last. It has no sound yet while its file loads. */
+let preview: { path: string; sound?: any } | undefined;
 
 export function previewingPath(): string | undefined {
   return preview?.path;
 }
 
+function setPreview(next: typeof preview): void {
+  preview = next;
+  Hooks.callAll(PREVIEW_HOOK);
+}
+
 /** Play a file on this client only; pressing it again (or previewing another) stops it. */
 export async function togglePreview(path: string): Promise<void> {
-  const was = preview;
-  preview = undefined;
-  was?.sound.stop({ fade: 200 });
-  if (was?.path === path) return;
-  const sound = await foundry.audio.AudioHelper.play({ src: path, volume: 0.8 }, false);
-  preview = { path, sound };
-  sound.addEventListener("end", () => {
-    if (preview?.sound === sound) preview = undefined;
-  });
+  const was = preview, now: typeof preview = was?.path === path ? undefined : { path };
+  was?.sound?.stop({ fade: 200 });
+  setPreview(now);
+  if (!now) return;
+  const ended = () => { if (preview === now) setPreview(undefined); };
+  try {
+    const sound = await foundry.audio.AudioHelper.play({ src: path, volume: 0.8 }, false);
+    // Stopped, or another one pressed, while this one was loading.
+    if (preview !== now) return void sound?.stop();
+    now.sound = sound;
+    sound.addEventListener("end", ended);
+  } catch (err) {
+    ended();
+    throw err;
+  }
 }
