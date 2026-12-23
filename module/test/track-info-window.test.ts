@@ -116,11 +116,11 @@ class Page {
 }
 
 describe("the open window", () => {
-  const hooks = new Set<() => void>(), dialogs: any[] = [], errors: string[] = [];
+  const hooks = new Set<() => void>(), dialogs: any[] = [], errors: string[] = [], infos: string[] = [];
   const list = ["a", "b", "c"].map(n => ({ path: `music/${n}.mp3`, name: n }));
   const now = () => dialogs.at(-1);
   beforeEach(() => {
-    hooks.clear(); dialogs.length = 0; errors.length = 0;
+    hooks.clear(); dialogs.length = 0; errors.length = 0; infos.length = 0;
     store.info = { "music/a.mp3": { artist: "Bardify", moods: ["Sad"], tags: ["city"] } };
     store.load = vi.fn(async () => {});
     store.save = vi.fn(async () => ({ undo: async () => true, redo: async () => true }));
@@ -136,7 +136,7 @@ describe("the open window", () => {
       foundry: { utils: { escapeHTML }, applications: { api: { DialogV2 } }, audio: { AudioHelper: { play: async () => ({ stop() {}, addEventListener() {} }) } } },
       Hooks: { on: (name: string, fn: () => void) => { if (name === PREVIEW_HOOK) hooks.add(fn); return fn; }, off: (_: string, fn: any) => hooks.delete(fn), callAll: (name: string) => { if (name === PREVIEW_HOOK) for (const fn of hooks) fn(); } },
       game: { user: { isGM: true, id: "gm" }, users: { activeGM: { isSelf: true } } },
-      ui: { notifications: { error: (m: string) => errors.push(m), warn: (m: string) => errors.push(m) } },
+      ui: { notifications: { info: (m: string) => infos.push(m), error: (m: string) => errors.push(m), warn: (m: string) => errors.push(m) } },
       document: { activeElement: null, body: {} },
     });
   });
@@ -236,6 +236,36 @@ describe("the open window", () => {
     await openTrackInfo([list[0]]);
     expect(dialogs).toHaveLength(0);
     expect(errors).toEqual(["Music Deck couldn't read the track info: Foundry didn't answer."]);
+  });
+  it("opens once when asked twice while it reads, for the last one asked for", async () => {
+    const waiting: (() => void)[] = [];
+    store.load = () => new Promise<void>(r => { waiting.push(r); });
+    const both = [openTrackInfo([list[0]]), openTrackInfo([list[1]])];
+    for (const go of waiting) go();
+    await Promise.all(both);
+    expect(dialogs).toHaveLength(1);
+    expect(now().options.content).toContain("<strong>b</strong>");
+  });
+  it("leaves focus in a field the GM is typing in by then, and says when the wait is long", async () => {
+    vi.useFakeTimers();
+    try {
+      let go!: () => void;
+      store.load = () => new Promise<void>(r => { go = r; });
+      const opening = openTrackInfo([list[0]]);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(infos).toEqual(["Music Deck is reading the track info…"]);
+      const search = { focus: vi.fn(), matches: (s: string) => s.includes("input") };
+      (globalThis as any).document.activeElement = search;
+      go();
+      await opening;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(now().rendered).toBe(true);
+      expect(search.focus).toHaveBeenCalled();
+      store.load = async () => {};
+      await openTrackInfo([list[0]]);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(infos).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
   });
   it("doesn't open the next one when it was closed while saving", async () => {
     await openTrackInfo([list[0]], { list, at: 0 });

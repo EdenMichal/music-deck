@@ -526,7 +526,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
         return;
       }
     }
-    if (orList && lost) return void el.querySelector<HTMLElement>(LIB_LIST)?.focus({ preventScroll: true });
+    if (orList && want && lost) return void el.querySelector<HTMLElement>(LIB_LIST)?.focus({ preventScroll: true });
     const row = this.#focusRow;
     if (row && row.until < Date.now()) this.#focusRow = null;
     else if (row && (lost || document.activeElement === el)) {

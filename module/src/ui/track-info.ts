@@ -228,13 +228,26 @@ interface OpenOptions {
 
 let opened = 0;
 
+/** Reading usually takes no time. After this long, in ms, the GM is told what they're waiting for. */
+const SLOW = 500;
+let asked = 0;
+
 /** Open the window for these tracks, once the file has been read again: a save must never replace what the GM wasn't shown. */
 export async function openTrackInfo(all: readonly InfoTrack[], options: OpenOptions = {}): Promise<void> {
   if (!activeGMOnly("change track info")) return;
   const tracks = uniqueTracks(all);
   if (!tracks.length) return;
-  try { await loadInfo(); } catch (err) { return tell("read", err); }
-  openWindow(tracks, options);
+  const mine = ++asked;
+  const slow = setTimeout(() => ui.notifications.info("Music Deck is reading the track info…"), SLOW);
+  try {
+    await loadInfo();
+  } catch (err) {
+    return tell("read", err);
+  } finally {
+    clearTimeout(slow);
+  }
+  // Asked again while this waited: only the last one opens.
+  if (mine === asked) openWindow(tracks, options);
 }
 
 function openWindow(tracks: readonly InfoTrack[], { title, list = [], at = -1, position = {}, back }: OpenOptions): void {
@@ -283,5 +296,8 @@ function openWindow(tracks: readonly InfoTrack[], { title, list = [], at = -1, p
     closed();
     if (!goingOn) back?.(tracks[0]);
   }, { once: true });
-  guard(dialog.render({ force: true }));
+  // The GM may be typing somewhere else by now: the window opens, but what they type stays there.
+  const active = document.activeElement as HTMLElement | null;
+  const typing = active?.matches?.("input, textarea, [contenteditable]") ? active : null;
+  guard(dialog.render({ force: true }).then(() => typing?.focus()));
 }

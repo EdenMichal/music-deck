@@ -8,7 +8,7 @@ vi.mock("../src/library-sources", () => ({ libraryRoot: () => undefined, tracksF
 let builder: any;
 beforeAll(async () => {
   const made: any[] = [];
-  class App { constructor() { made.push(this); } render() {} }
+  class App { constructor() { made.push(this); } render() {} async _preRender() {} }
   Object.assign(globalThis as any, {
     foundry: { applications: { api: { ApplicationV2: App, HandlebarsApplicationMixin: (c: any) => c } }, utils: { debounce: (f: any) => f } },
     Hooks: { on() {}, callAll() {} }, game: { user: { isGM: true }, settings: { get: () => false } },
@@ -26,7 +26,7 @@ const cue = row({ path: "a.mp3", name: "A" }), folder = row({ node: "files:town"
 beforeEach(() => {
   opened.open = vi.fn();
   (globalThis as any).document.activeElement = (globalThis as any).document.body;
-  builder.element = { querySelector: () => ({ focus: listFocus }), querySelectorAll: (sel: string) => (sel.endsWith("> li") ? [folder, a, cue, b, again, none] : sel.includes(":not(.md-lib-cue)") ? [a, b, again, none] : [a, cue, b, again, none]) };
+  builder.element = { querySelector: () => ({ focus: listFocus }), querySelectorAll: (sel: string) => (sel.startsWith("button") ? [] : sel.endsWith("> li") ? [folder, a, cue, b, again, none] : sel.includes(":not(.md-lib-cue)") ? [a, b, again, none] : [a, cue, b, again, none]) };
 });
 
 it("opens a row's track, with the rows on screen and its own place among them", () => {
@@ -87,13 +87,25 @@ it("is in the menu of a file, a folder and a playlist's track, and leaves focus 
   expect(a.menu.focus).not.toHaveBeenCalled();
 });
 
-it("gives focus to the list when the render after a save takes the row away, and only that once", () => {
-  builder.focusMenuOf((r: any) => r === a);
-  expect(a.menu.focus).toHaveBeenCalled();
-  listFocus.mockClear();
-  builder.restoreFocus(builder.element, ["foot"]);
+it("gives focus to the list when the render after a save takes the row away, but not once the GM has left the Builder", async () => {
+  const doc = (globalThis as any).document;
+  // The row's button has focus as the render starts, and the render takes it off the page.
+  const render = async (from: any, parts: string[]) => {
+    doc.activeElement = from;
+    await builder._preRender({}, {});
+    doc.activeElement = doc.body;
+    builder.restoreFocus(builder.element, parts);
+  };
+  const button = { dataset: {}, closest: () => null, getAttribute: () => null, classList: { contains: () => false } };
+  Object.assign(builder.element, { contains: (x: any) => x === button });
+  const close = () => { doc.activeElement = doc.body; builder.focusMenuOf((r: any) => r === a); listFocus.mockClear(); };
+  close();
+  await render(button, ["foot"]);
   expect(listFocus).not.toHaveBeenCalled();
-  builder.restoreFocus(builder.element, ["library", "libraryList"]);
-  builder.restoreFocus(builder.element, ["library", "libraryList"]);
+  await render(button, ["library", "libraryList"]);
+  await render(button, ["library", "libraryList"]);
   expect(listFocus).toHaveBeenCalledTimes(1);
+  close();
+  await render(doc.body, ["library", "libraryList"]);
+  expect(listFocus).not.toHaveBeenCalled();
 });

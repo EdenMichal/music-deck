@@ -10,6 +10,8 @@ const hold = (method: "GET" | "HEAD") => { let go!: () => void; server.hold[meth
 const emitted: unknown[] = [];
 let hooks = 0;
 const told: string[] = [];
+/** Let the upload that hangs reach the server after all. */
+let land: () => void;
 let onSocket: ((data: unknown) => void) | undefined;
 const A = "music/Vibe%20Music/A.mp3", B = "music/B.mp3";
 const saved = () => JSON.parse(server.text!).tracks;
@@ -46,7 +48,7 @@ beforeEach(async () => {
         server.uploads++;
         expect([source, dir, file.name]).toEqual(["data", "music", "music-deck-info.json"]);
         if (server.upload === "throw") throw new TypeError("offline");
-        if (server.upload === "hang") return new Promise(() => {});
+        if (server.upload === "hang") await new Promise<void>(r => { land = r; });
         if (server.upload === "fail" || !server.folder) return {};
         server.text = await file.text();
         if (server.upload === "unheard") return {};
@@ -179,16 +181,25 @@ describe("when something is wrong, nothing is written", () => {
     await saveInfo([A], { artist: "Bardify" });
     expect(infoFor(A)?.artist).toBe("Bardify");
   });
-  it("gives up on an upload that never answers, so later saves can go", async () => {
+  it("doesn't wait forever for an upload, but writes nothing more until it's over, as it could still land on top", async () => {
     vi.useFakeTimers();
     try {
       server.upload = "hang";
-      const failed = expect(saveInfo([A], { artist: "One" })).rejects.toThrow(/couldn't write/);
+      const failed = expect(saveInfo([A], { artist: "One" })).rejects.toThrow(/hasn't finished/);
       await vi.advanceTimersByTimeAsync(60_000);
       await failed;
       server.upload = "ok";
-      await saveInfo([A], { artist: "Two" });
-      expect(infoFor(A)?.artist).toBe("Two");
+      await expect(saveInfo([B], { artist: "Two" })).rejects.toThrow(/still on its way/);
+      expect(server.uploads).toBe(1);
+      // Reading goes on.
+      await loadInfo();
+      land();
+      await vi.advanceTimersByTimeAsync(0);
+      // It went through after all: shown here, and to the other GMs.
+      expect(infoFor(A)?.artist).toBe("One");
+      expect(emitted).toEqual([{ type: "trackInfo" }]);
+      await saveInfo([B], { artist: "Two" });
+      expect(Object.values(saved()).map((i: any) => i.artist)).toEqual(["One", "Two"]);
       expect(vi.getTimerCount()).toBe(0);
     } finally { vi.useRealTimers(); }
   });
@@ -268,7 +279,7 @@ describe("undo", () => {
 describe("startTrackInfo", () => {
   it("reads the file again when another GM saved, and ignores other messages", async () => {
     startTrackInfo();
-    await vi.waitFor(() => expect(hooks).toBe(1));
+    await vi.waitFor(() => expect(server.requests).toHaveLength(1));
     server.text = JSON.stringify({ version: 1, tracks: { "music/B.mp3": { artist: "Other" } } });
     onSocket!({ type: "hearingQuery" });
     onSocket!({ type: "trackInfo" });
@@ -279,12 +290,18 @@ describe("startTrackInfo", () => {
   it("tells the GM when the info couldn't be read, but not when there is none yet", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     startTrackInfo();
-    await vi.waitFor(() => expect(hooks).toBe(1));
+    await loadInfo();
     expect(told).toEqual([]);
     server.text = `{"version":1,`;
     startTrackInfo();
     await vi.waitFor(() => expect(told).toHaveLength(1));
     expect(told[0]).toMatch(/couldn't read the track info: .*has a mistake/);
+  });
+  it("redraws the Library only when the info has changed", async () => {
+    server.text = JSON.stringify({ version: 1, tracks: { "music/B.mp3": { artist: "Other" } } });
+    await loadInfo();
+    await loadInfo();
+    expect(hooks).toBe(1);
   });
   it("never asks for the file on a player's browser", () => {
     game.user.isGM = false;

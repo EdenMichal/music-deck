@@ -67,16 +67,27 @@ async function answerTo<T>(request: Promise<T>): Promise<T | undefined> {
   return Promise.race([request.catch(() => undefined), late]).finally(() => clearTimeout(timer));
 }
 
+/** An upload that took too long and may still land. A save made meanwhile would be lost under it. */
+let unfinished = false;
+
 async function writeFile(next: InfoFile, isNew = false): Promise<void> {
   const FP = foundry.applications.apps.FilePicker.implementation;
   // Foundry doesn't upload to a folder that isn't there. When this one is, making it fails, which is fine.
   if (isNew) await answerTo(FP.createDirectory("data", LIBRARY_ROOT));
   const text = JSON.stringify(next, null, 2);
   // Foundry answers a failed upload with false, undefined or {}: only a path means it was saved.
-  const saved: any = await answerTo(FP.upload("data", LIBRARY_ROOT, new File([text], INFO_NAME, { type: "application/json" }), {}, { notify: false }));
+  let over = false;
+  const upload = FP.upload("data", LIBRARY_ROOT, new File([text], INFO_NAME, { type: "application/json" }), {}, { notify: false })
+    .catch(() => undefined).finally(() => { over = true; });
+  const saved: any = await answerTo(upload);
+  const late = !over;
   if (saved?.path) return;
   // It may have been saved, and only the answer lost.
-  if (await fetchText().catch(() => null) !== text) throw new InfoError(`Foundry couldn't write ${INFO_PATH}.`);
+  if (await fetchText().catch(() => null) === text) return;
+  if (!late) throw new InfoError(`Foundry couldn't write ${INFO_PATH}.`);
+  unfinished = true;
+  void upload.then(() => { unfinished = false; reload(); tellOthers(); });
+  throw new InfoError(`Foundry hasn't finished writing ${INFO_PATH}. It may still go through.`);
 }
 
 let last: Promise<unknown> = Promise.resolve();
@@ -90,9 +101,18 @@ function inTurn(work: () => Promise<void>): Promise<void> {
 
 /** Read the info into this browser. On failure the info it had stays. */
 export const loadInfo = (): Promise<void> => inTurn(async () => {
+  const before = JSON.stringify(file);
   file = (await readFile()).file;
-  Hooks.callAll(INFO_HOOK);
+  if (JSON.stringify(file) !== before) Hooks.callAll(INFO_HOOK);
 });
+
+/** Read it when nothing waits for the answer. A failure is told, or the Library would only look as if there were no info. */
+const reload = () => void loadInfo().catch(err => {
+  console.warn("Music Deck | couldn't load the track info:", err);
+  if (err instanceof InfoError) ui.notifications.error(`Music Deck couldn't read the track info: ${err.message}`);
+});
+
+const tellOthers = () => game.socket.emit(SOCKET, { type: "trackInfo" } satisfies SocketMessage);
 
 /**
  * Change the file: one write at a time, each from the file as the one before left it. `change` gives the entries to
@@ -104,13 +124,14 @@ function write(change: (now: InfoFile) => ReadonlyMap<string, StoredInfo | undef
     const now = await readFile();
     // Checked this late because another GM may have become the active one while this waited.
     if (!isActiveGM()) throw new InfoError("only the active GM can change it.");
+    if (unfinished) throw new InfoError("an earlier save is still on its way. Try again in a moment.");
     if (now.readOnly) throw new InfoError(`a newer version of Music Deck wrote ${INFO_PATH}. Update this one to edit it.`);
     const entries = change(now.file);
     const next = withEntries(now.file, entries);
     if (entries.size) await writeFile(next, now.isNew);
     file = next;
     Hooks.callAll(INFO_HOOK);
-    if (entries.size) game.socket.emit(SOCKET, { type: "trackInfo" } satisfies SocketMessage);
+    if (entries.size) tellOthers();
   });
 }
 
@@ -184,14 +205,9 @@ function undoOf(before: ReadonlyMap<string, StoredInfo | undefined>, after: Read
 /** GMs load the info, and load it again when another GM's client has saved. Players never ask for it. */
 export function startTrackInfo(): void {
   if (!game.user.isGM) return;
-  const load = () => void loadInfo().catch(err => {
-    console.warn("Music Deck | couldn't load the track info:", err);
-    // Without this, the Library would only look as if there were no info.
-    if (err instanceof InfoError) ui.notifications.error(`Music Deck couldn't read the track info: ${err.message}`);
-  });
   game.socket.on(SOCKET, (data: unknown) => {
     const msg = SocketMessageSchema.safeParse(data);
-    if (msg.success && msg.data.type === "trackInfo") load();
+    if (msg.success && msg.data.type === "trackInfo") reload();
   });
-  load();
+  reload();
 }
