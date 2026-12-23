@@ -26,7 +26,10 @@ describe("cleaning", () => {
     expect(cleanText("  Travis   Savoie ")).toBe("Travis Savoie");
     expect(cleanText("   ")).toBeUndefined();
     expect(cleanText(5)).toBeUndefined();
-    expect(cleanText("x".repeat(500))).toHaveLength(200);
+    expect(cleanText("x".repeat(500), 200)).toHaveLength(200);
+    // The cut never splits a character, and one accent has one form.
+    expect(cleanText("xx\u{1F3B5}", 3)).toBe("xx\u{1F3B5}");
+    expect(cleanList(["Caf\u00e9", "Cafe\u0301"])).toEqual(["Caf\u00e9"]);
   });
   it("lists each value once, whatever its case", () => {
     expect(cleanList(["Sad", "sad ", "", 3, "Dark"])).toEqual(["Sad", "Dark"]);
@@ -47,6 +50,15 @@ describe("parseInfoFile", () => {
   it("is read-only when a newer version wrote it", () => {
     expect(parseInfoFile(JSON.stringify({ version: 2, tracks: {} }))?.readOnly).toBe(true);
   });
+  it("keeps every entry whole, however long its link and whatever its key", () => {
+    const tracks = `{"a.mp3":{"source":"https://example.com/${"x".repeat(3000)}"},"__proto__":{"artist":"A"}}`;
+    expect(JSON.stringify(parseInfoFile(`{"version":1,"tracks":${tracks}}`)?.file.tracks)).toBe(tracks);
+  });
+  it("refuses a file with an entry it can't read, so a save can't drop it", () => {
+    for (const entry of [`"note"`, `{"artist":["A","B"]}`, `{"source":5}`, `{"moods":"Sad"}`, `{"tags":["inn",5]}`]) {
+      expect(parseInfoFile(`{"version":1,"tracks":{"a.mp3":{"artist":"A"},"b.mp3":${entry}}}`)).toBeNull();
+    }
+  });
   it("refuses what isn't a track info file", () => {
     for (const text of ["", "{", "[]", "null", "{}", `{"version":1}`, `{"version":1,"tracks":[]}`]) expect(parseInfoFile(text)).toBeNull();
   });
@@ -58,11 +70,20 @@ describe("applyEdit", () => {
     expect(applyEdit(info, { artist: "Other" }, NONE)).toEqual({ ...info, artist: "Other" });
     expect(applyEdit(info, { addMoods: ["Dark"], removeTags: ["CITY"] }, NONE)).toEqual({ artist: "Bardify", source: "https://example.com", moods: ["Sad", "Dark"], size: 9, bpm: 90 });
   });
+  it("sets a source, takes moods away, and adds tags", () => {
+    expect(applyEdit(info, { source: "https://example.org", removeMoods: ["sad"], addTags: ["inn"] }, NONE)).toEqual({ artist: "Bardify", source: "https://example.org", tags: ["city", "inn"], size: 9, bpm: 90 });
+  });
+  it("cuts what's typed, with far more room for a link", () => {
+    const long = "x".repeat(3000);
+    const edited = applyEdit(undefined, { artist: long, source: long, addTags: [long] }, NONE)!;
+    expect([edited.artist!.length, edited.source!.length, edited.tags![0].length]).toEqual([200, 2000, 200]);
+  });
   it("empties a field with null", () => {
     expect(applyEdit(info, { artist: null }, NONE)).not.toHaveProperty("artist");
+    expect(applyEdit(info, { source: null }, NONE)).not.toHaveProperty("source");
   });
   it("uses the spelling already in use", () => {
-    expect(applyEdit(undefined, { artist: "bardify", addTags: ["TAVERN"] }, { artists: ["Bardify"], moods: [], tags: ["tavern"] })).toEqual({ artist: "Bardify", tags: ["tavern"] });
+    expect(applyEdit(undefined, { artist: "bardify", addMoods: ["sad"], addTags: ["TAVERN"] }, { artists: ["Bardify"], moods: ["Sad"], tags: ["tavern"] })).toEqual({ artist: "Bardify", moods: ["Sad"], tags: ["tavern"] });
   });
   it("is undefined once nothing is left", () => {
     expect(applyEdit({ artist: "Bardify", size: 9 }, { artist: null }, NONE)).toBeUndefined();
@@ -76,14 +97,14 @@ describe("applyEdit", () => {
 
 describe("the file", () => {
   it("puts entries in and takes them out, and leaves the rest and the old copy alone", () => {
-    const before = file({ a: { artist: "A" }, b: { artist: "B" } });
+    const before = { ...file({ a: { artist: "A" }, b: { artist: "B" } }), note: "mine" };
     const after = withEntries(before, new Map([["a", undefined], ["c", { artist: "C" }]]));
-    expect(after.tracks).toEqual({ b: { artist: "B" }, c: { artist: "C" } });
+    expect(after).toEqual({ version: 1, note: "mine", tracks: { b: { artist: "B" }, c: { artist: "C" } } });
     expect(Object.keys(before.tracks)).toEqual(["a", "b"]);
   });
   it("compares the four fields only", () => {
     expect(sameInfo({ artist: "A", size: 1 }, { artist: "A", size: 2 })).toBe(true);
-    expect(sameInfo({ moods: ["Sad"] }, { moods: ["Dark"] })).toBe(false);
+    for (const field of [{ artist: "A" }, { source: "A" }, { moods: ["A"] }, { tags: ["A"] }]) expect(sameInfo(field, {})).toBe(false);
     expect(sameInfo(undefined, {})).toBe(true);
   });
   it("lists the values in use, moods starting with Music Deck's own", () => {

@@ -14,7 +14,9 @@ export interface InfoFile { version: number; tracks: Record<string, StoredInfo>;
 export interface Vocabulary { artists: string[]; moods: string[]; tags: string[] }
 
 export const INFO_VERSION = 1;
+/** The most characters an edit can give an artist, a mood or a tag, and a source, which may be a long link. */
 export const TEXT_MAX = 200;
+export const SOURCE_MAX = 2000;
 
 /** The moods to start from. Calm and Tense aren't here: they name a deck's two queues. */
 export const MOODS = ["Peaceful", "Cheerful", "Sad", "Mysterious", "Suspenseful", "Eerie", "Dark", "Epic", "Adventurous"] as const;
@@ -22,6 +24,7 @@ export const MOODS = ["Peaceful", "Cheerful", "Sad", "Mysterious", "Suspenseful"
 /**
  * The key for a path. Foundry gives a path plain or percent-encoded, and `&` or `#` in a name only sometimes
  * encoded, so every code is decoded. (normalizePath in cues.ts leaves some, and cue sheets are stored by it.)
+ * Give it a path, never a key: a second pass would decode a name that has a real "%20" in it.
  */
 export function infoKey(path: string | null | undefined): string {
   return String(path ?? "").trim().replace(/^\/+/, "").split("/").map(part => {
@@ -32,23 +35,31 @@ export function infoKey(path: string | null | undefined): string {
 /** How two values are compared: "bardify" is "Bardify". */
 export const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-/** A value as it's kept: spaces tidied, no longer than TEXT_MAX. Undefined when nothing is left. */
-export function cleanText(value: unknown): string | undefined {
+/** A value as it's kept: spaces tidied, accents in one form, cut at `max` characters. Undefined when nothing is left. */
+export function cleanText(value: unknown, max = Infinity): string | undefined {
   if (typeof value !== "string") return undefined;
-  return value.replace(/\s+/g, " ").trim().slice(0, TEXT_MAX).trim() || undefined;
+  return [...value.normalize("NFC").replace(/\s+/g, " ").trim()].slice(0, max).join("").trim() || undefined;
 }
 
 /** A list of values, each once whatever its case. */
-export function cleanList(values: unknown): string[] {
+export function cleanList(values: unknown, max = Infinity): string[] {
   const out: string[] = [];
   for (const v of Array.isArray(values) ? values : []) {
-    const text = cleanText(v);
+    const text = cleanText(v, max);
     if (text && !out.some(o => same(o, text))) out.push(text);
   }
   return out;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** True when an entry's four fields hold what they should. One that doesn't can't be tidied without losing something. */
+function isEntry(entry: unknown): boolean {
+  if (!isObject(entry)) return false;
+  const text = (v: unknown) => v == null || typeof v === "string";
+  const list = (v: unknown) => v == null || (Array.isArray(v) && v.every(x => typeof x === "string"));
+  return text(entry.artist) && text(entry.source) && list(entry.moods) && list(entry.tags);
+}
 
 /** Tidy an entry. Empty fields go; fields this version doesn't know stay. Undefined when it says nothing. */
 export function cleanInfo(entry: unknown): StoredInfo | undefined {
@@ -67,16 +78,18 @@ export function cleanInfo(entry: unknown): StoredInfo | undefined {
 
 export const emptyInfoFile = (): InfoFile => ({ version: INFO_VERSION, tracks: {} });
 
-/** Read the file's text. Null when it isn't a track info file. `readOnly` when a newer Music Deck wrote it. */
+/**
+ * Read the file's text. Null when it isn't a track info file, or when any entry in it is wrong (a slip while editing
+ * it by hand): a save writes back what was read, so what can't be read must stop it. `readOnly` when a newer Music
+ * Deck wrote it.
+ */
 export function parseInfoFile(text: string): { file: InfoFile; readOnly: boolean } | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (!isObject(raw) || typeof raw.version !== "number" || !isObject(raw.tracks)) return null;
-  const tracks: Record<string, StoredInfo> = {};
-  for (const [key, entry] of Object.entries(raw.tracks)) {
-    const info = cleanInfo(entry);
-    if (info) tracks[key] = info;
-  }
+  const entries = Object.entries(raw.tracks);
+  if (!entries.every(([, entry]) => isEntry(entry))) return null;
+  const tracks = Object.fromEntries(entries.map(([key, entry]) => [key, cleanInfo(entry)] as const).filter((e): e is [string, StoredInfo] => !!e[1]));
   return { file: { ...raw, version: raw.version, tracks }, readOnly: raw.version > INFO_VERSION };
 }
 
@@ -108,15 +121,15 @@ const respell = (value: string | undefined, known: readonly string[]): string | 
 
 function editList(now: readonly string[] = [], add: readonly string[] = [], remove: readonly string[] = [], known: readonly string[] = []): string[] {
   const kept = now.filter(v => !remove.some(r => same(r, v)));
-  return cleanList([...kept, ...cleanList(add).map(v => respell(v, known))]);
+  return cleanList([...kept, ...cleanList(add, TEXT_MAX).map(v => respell(v, known))]);
 }
 
 /** One track's info after an edit. Undefined when nothing is left to keep. */
 export function applyEdit(info: StoredInfo | undefined, edit: InfoEdit, known: Vocabulary): StoredInfo | undefined {
   return cleanInfo({
     ...info,
-    ...(edit.artist !== undefined ? { artist: respell(cleanText(edit.artist), known.artists) } : {}),
-    ...(edit.source !== undefined ? { source: cleanText(edit.source) } : {}),
+    ...(edit.artist !== undefined ? { artist: respell(cleanText(edit.artist, TEXT_MAX), known.artists) } : {}),
+    ...(edit.source !== undefined ? { source: cleanText(edit.source, SOURCE_MAX) } : {}),
     moods: editList(info?.moods, edit.addMoods, edit.removeMoods, known.moods),
     tags: editList(info?.tags, edit.addTags, edit.removeTags, known.tags),
   });
