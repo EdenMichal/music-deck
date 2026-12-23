@@ -43,12 +43,12 @@ export function cleanText(value: unknown, max = Infinity): string | undefined {
 
 /** A list of values, each once whatever its case. */
 export function cleanList(values: unknown, max = Infinity): string[] {
-  const out: string[] = [];
+  const out = new Map<string, string>();
   for (const v of Array.isArray(values) ? values : []) {
     const text = cleanText(v, max);
-    if (text && !out.some(o => same(o, text))) out.push(text);
+    if (text && !out.has(text.toLowerCase())) out.set(text.toLowerCase(), text);
   }
-  return out;
+  return [...out.values()];
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

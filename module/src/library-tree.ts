@@ -86,10 +86,11 @@ export function tracksUnder(node: LibFolder): LibTrack[] {
 
 /** The tracks below a node that have every word of `query` in their name, their place or what `more` adds. */
 export function searchUnder(node: LibFolder, query: string, more: (t: LibTrack) => string = () => ""): LibTrack[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const plain = (s: string) => s.normalize("NFC").toLowerCase();
+  const words = plain(query).split(/\s+/).filter(Boolean);
   return tracksUnder(node)
     .filter(t => {
-      const text = `${t.name} ${t.where} ${more(t)}`.toLowerCase();
+      const text = plain(`${t.name} ${t.where} ${more(t)}`);
       return words.every(w => text.includes(w));
     })
     .sort(byName);

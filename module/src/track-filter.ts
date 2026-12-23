@@ -2,7 +2,7 @@
  * The Library's filter: moods, artists and tags to narrow the list by, beside its search. Two values of one kind mean
  * either; two kinds must both match. Pure, so it can be unit-tested.
  */
-import { cleanList, same, type TrackInfo } from "./track-info";
+import { same, type TrackInfo } from "./track-info";
 
 export const FILTER_KINDS = ["moods", "artists", "tags"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
@@ -44,13 +44,19 @@ export interface FilterOption { kind: FilterKind; value: string; count: number; 
  * when no track here has it, so it can be turned off. Moods come in `moods`' order, the others by name.
  */
 export function filterOptions(infos: readonly (TrackInfo | undefined)[], f: TrackFilter, moods: readonly string[]): { kind: FilterKind; name: string; options: FilterOption[] }[] {
+  const order = new Map(moods.map((m, i) => [m.toLowerCase(), i]));
+  const at = (v: string) => order.get(v.toLowerCase()) ?? moods.length;
   return FILTER_KINDS.map(kind => {
-    const used = cleanList([...infos.flatMap(i => valuesOf(i, kind)), ...f[kind]]);
-    const at = (v: string) => { const i = moods.findIndex(m => same(m, v)); return i < 0 ? moods.length : i; };
-    used.sort((a, b) => (kind === "moods" ? at(a) - at(b) : 0) || a.localeCompare(b));
-    return {
-      kind, name: FILTER_NAMES[kind],
-      options: used.map(value => ({ kind, value, count: infos.filter(i => has(valuesOf(i, kind), value)).length, on: has(f[kind], value) })),
+    // One pass over the tracks: a big library has thousands of them, and this runs on every click in the filter.
+    const found = new Map<string, FilterOption>();
+    const add = (value: string, more: number) => {
+      const key = value.toLowerCase(), hit = found.get(key);
+      if (hit) hit.count += more;
+      else found.set(key, { kind, value, count: more, on: has(f[kind], value) });
     };
+    for (const info of infos) for (const value of valuesOf(info, kind)) add(value, 1);
+    for (const value of f[kind]) add(value, 0);
+    const options = [...found.values()].sort((a, b) => (kind === "moods" ? at(a.value) - at(b.value) : 0) || a.value.localeCompare(b.value));
+    return { kind, name: FILTER_NAMES[kind], options };
   }).filter(section => section.options.length);
 }
