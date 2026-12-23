@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noFilter } from "../src/track-filter";
 import { FILTER_ACTIONS } from "../src/ui/filter-actions";
-import { bindLibrary, keepCaret, keepSearch } from "../src/ui/library-view";
+import { bindLibrary, keepCaret, keepSearch, syncPreview } from "../src/ui/library-view";
+
+vi.mock("../src/library", async original => ({ ...(await original<typeof import("../src/library")>()), previewingPath: () => "b.mp3" }));
 
 /** What the tab's and the Builder's Library do with typing and focus when something draws them again. */
 const doc = { activeElement: null as any, body: { tagName: "BODY" } };
@@ -63,8 +65,8 @@ describe("typing in the search", () => {
 });
 
 describe("focus after a filter button", () => {
-  const button = (kind: string, value: string, path?: string) => {
-    const b: any = { dataset: { kind, value }, closest: () => (path ? { dataset: { path } } : null), focus: vi.fn() };
+  const button = (kind: string, value: string, path?: string, libSound?: string) => {
+    const b: any = { dataset: { kind, value }, closest: () => (path ? { dataset: { path, libSound } } : null), focus: vi.fn() };
     return b;
   };
   /** Press `b` by keyboard: the render takes it away, and with it the focus. */
@@ -86,6 +88,12 @@ describe("focus after a filter button", () => {
     expect(same.focus).toHaveBeenCalled();
     expect(open.focus).not.toHaveBeenCalled();
   });
+  it("tells two playlists' sounds of one file apart", async () => {
+    const first = button("moods", "Sad", "a.mp3", "s1"), second = button("moods", "Sad", "a.mp3", "s2");
+    await press("mdFilterBy", button("moods", "Sad", "a.mp3", "s2"), [first, second]);
+    expect(first.focus).not.toHaveBeenCalled();
+    expect(second.focus).toHaveBeenCalled();
+  });
   it("stays where it is when the render kept it, or when it wasn't on the button", async () => {
     const a = app(), b = button("moods", "Sad"), open = button("", "");
     a.element = { querySelector: () => open, querySelectorAll: () => [] };
@@ -95,4 +103,19 @@ describe("focus after a filter button", () => {
     await FILTER_ACTIONS.mdFilterToggle(a, b);
     expect(open.focus).not.toHaveBeenCalled();
   });
+});
+
+it("sets every row's preview button to what's playing", () => {
+  const row = (path: string, on: boolean) => {
+    const icon: any = {}, classes = new Set(on ? ["on"] : []), attributes: Record<string, string> = {};
+    const ear = { icon, attributes, dataset: {} as any, setAttribute: (k: string, v: string) => { attributes[k] = v; }, querySelector: () => icon,
+      classList: { contains: (c: string) => classes.has(c), toggle: (c: string, to: boolean) => { if (to) classes.add(c); else classes.delete(c); } } };
+    return { ear, classes, dataset: { path, name: path }, querySelector: () => ear };
+  };
+  const was = row("a.mp3", true), now = row("b.mp3", false), other = row("c.mp3", false);
+  syncPreview({ querySelectorAll: () => [was, now, other] } as any);
+  expect([was, now, other].map(r => r.classes.has("on"))).toEqual([false, true, false]);
+  expect(now.ear).toMatchObject({ attributes: { "aria-pressed": "true", "aria-label": "Stop preview of b.mp3" }, dataset: { tooltip: "Stop preview" }, icon: { className: "fa-solid fa-stop" } });
+  expect(was.ear).toMatchObject({ attributes: { "aria-pressed": "false" }, icon: { className: "fa-solid fa-headphones" } });
+  expect(other.ear.attributes).toEqual({});
 });

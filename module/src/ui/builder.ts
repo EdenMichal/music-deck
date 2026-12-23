@@ -144,7 +144,7 @@ function deckNow(deck: DeckId): DeckNow {
 interface MenuItem { label: string; icon?: string; run?: () => unknown }
 
 /** What a control is, so focus can find it again after a render replaced it. */
-function focusKey(el: Element): string {
+export function focusKey(el: Element): string {
   const d = (sel: string, key: string) => el.closest<HTMLElement>(sel)?.dataset[key] ?? "";
   const h = el as HTMLElement;
   return [d("[data-list]", "list"), d("[data-lib-sound]", "libSound"), d("[data-sound-id]", "soundId"), d("[data-path]", "path"), d("[data-cue]", "cue"), d("[data-node]", "node"), d("[data-score-id]", "scoreId"),

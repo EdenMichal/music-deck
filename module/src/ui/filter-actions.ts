@@ -12,12 +12,13 @@ const picked = (t: HTMLElement): [FilterKind, string] | null => {
  * then goes to the same artist or mood on its row, or else to the Filter button, so ⌘Z and Escape still reach the app.
  */
 async function show(app: LibraryApp, t: HTMLElement): Promise<void> {
-  const pathOf = (el: HTMLElement) => el.closest<HTMLElement>("[data-path]")?.dataset.path;
-  const had = document.activeElement === t, path = pathOf(t);
+  // The same file can be on two rows, as two playlists' sounds.
+  const rowOf = (el: HTMLElement) => { const row = el.closest<HTMLElement>("[data-path]")?.dataset; return row && `${row.libSound}|${row.path}`; };
+  const had = document.activeElement === t, row = rowOf(t);
   await app.render({ parts: ["library", "libraryList"] });
   if (!had || document.activeElement !== document.body) return;
-  const same = path === undefined ? undefined : [...app.element?.querySelectorAll<HTMLElement>(".md-info-by") ?? []]
-    .find(b => b.dataset.kind === t.dataset.kind && b.dataset.value === t.dataset.value && pathOf(b) === path);
+  const same = row === undefined ? undefined : [...app.element?.querySelectorAll<HTMLElement>(".md-info-by") ?? []]
+    .find(b => b.dataset.kind === t.dataset.kind && b.dataset.value === t.dataset.value && rowOf(b) === row);
   (same ?? app.element?.querySelector<HTMLElement>(".md-filter-open"))?.focus({ preventScroll: true });
 }
 

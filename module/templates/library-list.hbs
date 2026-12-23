@@ -14,7 +14,7 @@
   </li>
   {{/each}}
   {{#each rows}}
-  <li class="md-lib" data-path="{{path}}" data-name="{{name}}">
+  <li class="md-lib" data-path="{{path}}" data-name="{{name}}"{{#if soundId}} data-lib-sound="{{soundId}}"{{/if}}>
     <button type="button" class="md-icon md-ear {{#if previewing}}on{{/if}}" data-action="mdPreview"
       data-tooltip="{{#if previewing}}Stop preview{{else}}Preview (only you hear it){{/if}}"
       aria-label="{{#if previewing}}Stop preview of {{name}}{{else}}Preview {{name}} (only you hear it){{/if}}" aria-pressed="{{#if previewing}}true{{else}}false{{/if}}">

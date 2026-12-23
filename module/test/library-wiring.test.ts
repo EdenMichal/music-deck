@@ -11,6 +11,8 @@ class App {
   constructor() { made.push(this); }
   render = vi.fn(async () => this);
   async _onFirstRender() {}
+  _preSyncPartState() {}
+  _syncPartState() {}
 }
 let Tab: any, builder: any, partials: string[];
 beforeAll(async () => {
@@ -49,6 +51,37 @@ it("draws the Library again when track info changes, and keeps its preview butto
   expect(tab.render).toHaveBeenCalledWith({ parts: ["library", "libraryList"] });
   expect(hooks["musicDeck.preview"]).toHaveLength(before.preview + 1);
   expect(listens).toEqual(expect.arrayContaining(["input", "focusout"]));
+});
+
+it("keeps what's typed in both, and the filter's place", async () => {
+  const tab = new Tab();
+  for (const app of [tab, builder]) {
+    const old = { value: "bard", selectionStart: 1, selectionEnd: 2 }, fresh = { value: "", setSelectionRange: vi.fn() }, state = {};
+    const root = (input: any) => ({ querySelector: () => input });
+    app.ui.query = "bard";
+    (globalThis as any).document = { activeElement: old };
+    app._preSyncPartState("library", root(fresh), root(old), state);
+    expect(fresh.value).toBe("bard");
+    (globalThis as any).document.activeElement = fresh;
+    app._syncPartState("library", root(fresh), root(old), state);
+    expect(fresh.setSelectionRange).toHaveBeenCalledWith(1, 2);
+  }
+  expect(tab._configureRenderParts({}).library.scrollable).toEqual([".md-filter-panel"]);
+
+  const listens: string[] = [];
+  for (const bind of ["syncVisibility", "bindKeys", "bindDrag", "bindResize", "bindScoreName", "bindLibName"]) builder[bind] = vi.fn();
+  builder.element = { classList: { toggle() {} }, setAttribute() {}, addEventListener: (type: string) => listens.push(type) };
+  await builder._onFirstRender({}, {});
+  expect(listens).toEqual(["input", "focusout"]);
+});
+
+it("knows a row's artist from its moods, and one sound of a file from another, when the Builder gives focus back", async () => {
+  const { focusKey } = await import("../src/ui/builder");
+  const key = (kind: string, value: string, libSound: string) => focusKey({
+    dataset: { action: "mdFilterBy", kind, value }, getAttribute: () => null, classList: { contains: () => false },
+    closest: (sel: string) => (sel === "[data-path]" ? { dataset: { path: "a.mp3" } } : sel === "[data-lib-sound]" ? { dataset: { libSound } } : null),
+  } as any);
+  expect(new Set([key("artists", "Sad", "s1"), key("moods", "Sad", "s1"), key("moods", "Eerie", "s1"), key("moods", "Sad", "s2")]).size).toBe(4);
 });
 
 it("registers every partial the templates use", () => {
