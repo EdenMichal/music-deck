@@ -48,7 +48,8 @@ describe("parseInfoFile", () => {
     expect(parseInfoFile(text)).toEqual({ file: { version: 1, note: "mine", tracks: { "a.mp3": { artist: "Bardify", bpm: 90 } } }, readOnly: false });
   });
   it("is read-only when a newer version wrote it", () => {
-    expect(parseInfoFile(JSON.stringify({ version: 2, tracks: {} }))?.readOnly).toBe(true);
+    const tracks = { "a.mp3": { artist: ["A", "B"], moods: ["Sad"] }, "b.mp3": { artist: "X" } };
+    expect(parseInfoFile(JSON.stringify({ version: 2, tracks }))).toEqual({ file: { version: 2, tracks: { "a.mp3": { moods: ["Sad"] }, "b.mp3": { artist: "X" } } }, readOnly: true });
   });
   it("keeps every entry whole, however long its link and whatever its key", () => {
     const tracks = `{"a.mp3":{"source":"https://example.com/${"x".repeat(3000)}"},"__proto__":{"artist":"A"}}`;

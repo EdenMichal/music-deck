@@ -88,9 +88,11 @@ export function parseInfoFile(text: string): { file: InfoFile; readOnly: boolean
   try { raw = JSON.parse(text); } catch { return null; }
   if (!isObject(raw) || typeof raw.version !== "number" || !isObject(raw.tracks)) return null;
   const entries = Object.entries(raw.tracks);
-  if (!entries.every(([, entry]) => isEntry(entry))) return null;
+  // A newer version may keep other kinds of value. Its file is never saved, so tidying it loses nothing.
+  const readOnly = raw.version > INFO_VERSION;
+  if (!readOnly && !entries.every(([, entry]) => isEntry(entry))) return null;
   const tracks = Object.fromEntries(entries.map(([key, entry]) => [key, cleanInfo(entry)] as const).filter((e): e is [string, StoredInfo] => !!e[1]));
-  return { file: { ...raw, version: raw.version, tracks }, readOnly: raw.version > INFO_VERSION };
+  return { file: { ...raw, version: raw.version, tracks }, readOnly };
 }
 
 const byText = (a: string, b: string) => a.localeCompare(b);
