@@ -26,3 +26,8 @@ export function partFix(
   const order = kept.every((id, i) => id === inOrder[i]) ? [] : inOrder;
   return { remove, order };
 }
+
+/** Make `el` the last thing in `box`. One that is there already isn't moved: moving it would take focus off it. */
+export function keepLast(box: Element, el: Element): void {
+  if (box.lastElementChild !== el) box.append(el);
+}

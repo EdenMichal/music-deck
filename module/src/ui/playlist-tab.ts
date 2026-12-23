@@ -33,7 +33,7 @@ import { dropMove, dropTarget, groupKey, stepped, steppedGroup, type DropBlock, 
 import { openTrackEditor } from "./track-editor";
 import { getSheet } from "../cue-sheets";
 import { mayTakeFocus } from "./focus";
-import { partFix } from "./part-order";
+import { keepLast, partFix } from "./part-order";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
   GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
@@ -332,10 +332,12 @@ export function createTabClass(Base: any) {
       if (this.deckView && !el.hasAttribute("tabindex")) { el.tabIndex = -1; el.dataset.mdFocus = ""; }
       else if (!this.deckView && el.dataset.mdFocus !== undefined) { el.removeAttribute("tabindex"); delete el.dataset.mdFocus; }
       if (!this.deckView) {
-        const back = content.querySelector<HTMLElement>(":scope > .md-back");
-        if (game.user.isGM && !back) {
-          content.insertAdjacentHTML("afterbegin", `<button type="button" class="md-back" data-action="mdDeckView"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Music Deck view</button>`);
-        } else if (back && content.firstElementChild !== back) content.prepend(back);
+        // The way back sits at the bottom, where the deck view has its own switch.
+        if (game.user.isGM && !content.querySelector(":scope > .md-back")) {
+          content.insertAdjacentHTML("beforeend", `<button type="button" class="md-back" data-action="mdDeckView"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Music Deck view</button>`);
+        }
+        const back = content.querySelector(":scope > .md-back");
+        if (back) keepLast(content, back);
         content.querySelector(":scope > .md-live")?.remove();
         return;
       }

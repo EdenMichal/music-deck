@@ -524,7 +524,7 @@
 .md-deck-view .md-chip:disabled { opacity: .35; cursor: default; }
 
 /* Classic view: the way back */
-.music-deck-tab .md-back { margin: 6px 8px 0; flex: none; }
+.music-deck-tab .md-back { margin: 6px 8px; flex: none; }
 
 /* Big mixer: the same view with more room, read from further away */
 #playlists-popout.music-deck-tab { min-width: 440px; min-height: 620px; }
