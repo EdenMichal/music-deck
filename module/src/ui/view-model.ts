@@ -14,7 +14,7 @@ import { battleDeck, battleSource, combatBattle, inBattle } from "../combat";
 import { followsFolder, generalSource, generalSourceName } from "../general";
 import { cachedDuration, libraryScannedAt, libraryScanning, previewingPath } from "../library";
 import { libraryRoot, tracksFor } from "../library-sources";
-import { findNode, searchUnder, trail, type LibFolder, type LibSource, type LibTrack } from "../library-tree";
+import { findNode, searchUnder, trail, tracksUnder, type LibFolder, type LibSource, type LibTrack } from "../library-tree";
 import { getMix } from "../live-gain";
 import { fadeSeconds } from "../mixer";
 import { hearingSummary, playMode, playersHearing } from "../players";
@@ -24,6 +24,8 @@ import { TIMES, TIME_NAMES, otherTime, type TimeOfDay } from "../time-of-day";
 import { arrangeGroups, arrangeLocations, groupKey } from "../scene-groups";
 import { followsDarkness } from "../day-night";
 import { getSheet } from "../cue-sheets";
+import { filterOptions, isFiltering, matchesFilter, searchText, FILTER_KINDS, type FilterKind, type TrackFilter } from "../track-filter";
+import { infoFor, infoVocabulary } from "../track-info-store";
 import { pendingCue, playingCueOf } from "../cue-player";
 import { colorOf } from "./editor-model";
 import { nextPhaseCue } from "../cues";
@@ -39,6 +41,9 @@ export interface UiState {
   /** Library: which source, and the folder or playlist you're in ("" = the top). */
   source: LibSource;
   at: string;
+  /** Library: the moods, artists and tags it's narrowed to, and whether the filter's choices show. */
+  filter: TrackFilter;
+  filterOpen?: boolean;
   /** Library: the track whose cues are opened as sub-rows. */
   openCues?: string;
   /** Library, in the Builder: the row whose name is being typed (library-plan.ts rowKey). */
@@ -653,6 +658,21 @@ export function sfxContext() {
   };
 }
 
+/** A filter button's name, which finds it again after a render. A value is free text, so it's encoded. */
+const filterField = (kind: FilterKind, value: string): string => `${kind}-${encodeURIComponent(value)}`;
+
+/** The Library's filter: the values that are on, and, while it's open, every value the tracks here have. */
+export function filterContext(state: UiState, node: LibFolder) {
+  const named = <T extends { kind: FilterKind; value: string }>(o: T) => ({ ...o, field: filterField(o.kind, o.value) });
+  const on = FILTER_KINDS.flatMap(kind => state.filter[kind].map(value => named({ kind, value })));
+  const sections = state.filterOpen ? filterOptions(tracksUnder(node).map(t => infoFor(t.path)), state.filter, infoVocabulary().moods) : [];
+  return {
+    filterOpen: !!state.filterOpen,
+    filterChips: on,
+    filterSections: sections.map(s => ({ name: s.name, options: s.options.map(named) })),
+  };
+}
+
 export function libraryContext(state: UiState) {
   const root = libraryRoot(state.source);
   const crumbs = trail(root, state.at || root.id);
@@ -669,7 +689,15 @@ export function libraryContext(state: UiState) {
     // The Builder's New folder and New playlist: in a folder of Foundry's playlists, or at their top.
     canCreate: state.source === "playlists" && node.kind === "folder",
     here: node.name,
+    ...filterContext(state, node),
   };
+}
+
+/** A Library row's artist and moods, and all its info for the tooltip. */
+export function infoRow(path: string) {
+  const info = infoFor(path);
+  const by = [...(info?.artist ? [{ kind: "artists", value: info.artist }] : []), ...(info?.moods ?? []).map(value => ({ kind: "moods", value }))];
+  return { info: by, infoTip: [info?.artist, info?.moods?.join(", "), info?.tags?.join(", "), info?.source].filter(Boolean).join(" · ") };
 }
 
 /** The scene a Library ＋Amb adds to: the one whose "Add a layer" you pressed, else the scene that's on. */
@@ -697,17 +725,22 @@ export function libraryListContext(state: UiState) {
     const cues = getSheet(t.path)?.cues ?? [];
     const open = !!cues.length && state.openCues === t.path;
     const sound = t.id && t.playlist ? { soundId: t.id, playlistId: t.playlist, renaming: state.renaming === `track:${t.playlist}:${t.id}` } : {};
+    const where = showWhere ? t.where : "";
+    const about = infoRow(t.path);
     return {
-      ...sound,
-      path: t.path, name: t.name, where: showWhere ? t.where : "", ambTo,
+      ...sound, ...about,
+      // Something comes before the length on the row's second line.
+      lead: !!(cues.length || about.info.length || where),
+      path: t.path, name: t.name, where, ambTo,
       duration: formatTime(cachedDuration(t.path)), previewing: t.path === previewing,
       cueCount: cues.length, open,
       cueRows: open ? cues.map((c, i) => ({ id: c.id, n: c.pad ?? i + 1, name: c.name, color: colorOf(c, i), once: c.mode === "once", ambTo })) : [],
     };
   };
-  if (state.query) {
-    const matches = searchUnder(node, state.query);
-    return { folders: [], rows: matches.slice(0, LIBRARY_ROWS).map(t => track(t, true)), more: Math.max(0, matches.length - LIBRARY_ROWS), noMatch: !matches.length };
+  const filtering = isFiltering(state.filter);
+  if (state.query || filtering) {
+    const matches = searchUnder(node, state.query, t => searchText(infoFor(t.path))).filter(t => matchesFilter(infoFor(t.path), state.filter));
+    return { folders: [], rows: matches.slice(0, LIBRARY_ROWS).map(t => track(t, true)), more: Math.max(0, matches.length - LIBRARY_ROWS), noMatch: !matches.length, filtering };
   }
   const folders = node.children.filter((c): c is LibFolder => c.kind !== "track").map(f => ({
     id: f.id, name: f.name, count: f.count, playlist: f.kind === "playlist", battle: f.id === battle, general: f.id === general,

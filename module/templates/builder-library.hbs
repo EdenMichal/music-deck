@@ -6,7 +6,12 @@
   <nav class="md-crumbs" aria-label="Folder">
     {{#each crumbs}}{{#if last}}<span class="md-crumb here">{{label}}</span>{{else}}<button type="button" class="md-crumb" data-action="mdbCrumb" data-node="{{id}}">{{label}}</button><i class="md-crumb-sep fa-solid fa-chevron-right" aria-hidden="true"></i>{{/if}}{{/each}}
   </nav>
-  <input type="search" name="mdb-search" class="md-search" value="{{query}}" placeholder="Search {{total}} tracks here…" aria-label="Search the Library">
+  <div class="md-search-row">
+    <input type="search" name="mdb-search" class="md-search" value="{{query}}" placeholder="Search {{total}} tracks here…" aria-label="Search the Library">
+    <button type="button" class="md-chip md-filter-open {{#if filterOpen}}on{{/if}}" name="mdb-filter" data-action="mdFilterOpen" aria-expanded="{{#if filterOpen}}true{{else}}false{{/if}}"
+      data-tooltip="{{#if filterOpen}}Hide the choices{{else}}Filter by mood, artist or tag{{/if}}"><i class="fa-solid fa-filter" aria-hidden="true"></i> Filter</button>
+  </div>
+  {{> md-track-filter}}
   <div class="md-lib-meta">
     {{#if files}}<span>Data/music/ · {{#if scanning}}scanning…{{else}}scanned {{scanned}}{{/if}}</span>
     <button type="button" class="md-link" data-action="mdbRescan"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Rescan</button>

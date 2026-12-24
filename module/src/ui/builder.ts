@@ -23,7 +23,7 @@ import { activeQueue, deckPlaylists } from "../channels";
 import { battleIsDefault, heldOn, inBattle } from "../combat";
 import type { DeckId } from "../crossfader";
 import { HISTORY_HOOK, StepRefused } from "../history";
-import { LIBRARY_HOOK, libraryScannedAt, scanLibrary, togglePreview } from "../library";
+import { LIBRARY_HOOK, PREVIEW_HOOK, libraryScannedAt, scanLibrary, togglePreview } from "../library";
 import { readWorld } from "../library-edit";
 import { LIB_GONE, moveTargets, nameOf, rowKey, targetOfNode, type LibTarget } from "../library-plan";
 import { defaultSource, nodeFor, tracksFor } from "../library-sources";
@@ -31,6 +31,11 @@ import type { LibSource } from "../library-tree";
 import { MODULE_ID, channelOf } from "../live-gain";
 import { SCORES_HOOK, loadedScore, scoresOf } from "../score-deck";
 import { TENSION_HOOK } from "../tension";
+import { noFilter } from "../track-filter";
+import { INFO_HOOK } from "../track-info-store";
+import { FILTER_ACTIONS } from "./filter-actions";
+import { bindLibrary, keepCaret, keepSearch, syncPreview } from "./library-view";
+import { openTrackInfo, uniqueTracks } from "./track-info";
 import { deleteFromLibrary, moveInLibrary, newInLibrary, playlistFromFolder, renameInLibrary } from "./library-actions";
 import { applyPlan, loadScoreOnto, menuLabel, removeFromList } from "./list-actions";
 import { BUILDER_ICON, newScore, rename, saveDeckDialog, scoreActions } from "./score-actions";
@@ -85,6 +90,8 @@ export function startBuilder(): void {
   const onFolder = (folder: any) => folder.type === "Playlist" && instance?.refresh(["library", "libraryList"]);
   for (const hook of ["createFolder", "updateFolder", "deleteFolder"]) Hooks.on(hook, onFolder);
   Hooks.on(LIBRARY_HOOK, () => instance?.refresh(["library", "libraryList"]));
+  Hooks.on(PREVIEW_HOOK, () => syncPreview(instance?.element));
+  Hooks.on(INFO_HOOK, () => instance?.refresh(["library", "libraryList"]));
   Hooks.on("musicDeck.cueSheets", () => instance?.refresh(["libraryList", "lists"]));
   Hooks.on(TENSION_HOOK, lists);
   Hooks.on(HISTORY_HOOK, () => instance?.refresh(["foot"]));
@@ -137,11 +144,11 @@ function deckNow(deck: DeckId): DeckNow {
 interface MenuItem { label: string; icon?: string; run?: () => unknown }
 
 /** What a control is, so focus can find it again after a render replaced it. */
-function focusKey(el: Element): string {
+export function focusKey(el: Element): string {
   const d = (sel: string, key: string) => el.closest<HTMLElement>(sel)?.dataset[key] ?? "";
   const h = el as HTMLElement;
-  return [d("[data-list]", "list"), d("[data-sound-id]", "soundId"), d("[data-path]", "path"), d("[data-cue]", "cue"), d("[data-node]", "node"), d("[data-score-id]", "scoreId"),
-    h.dataset?.action ?? "", h.dataset?.source ?? "", h.dataset?.node ?? "", h.getAttribute("name") ?? "", h.classList.contains("md-b-grip") ? "grip" : ""].join("|");
+  return [d("[data-list]", "list"), d("[data-lib-sound]", "libSound"), d("[data-sound-id]", "soundId"), d("[data-path]", "path"), d("[data-cue]", "cue"), d("[data-node]", "node"), d("[data-score-id]", "scoreId"),
+    h.dataset?.action ?? "", h.dataset?.source ?? "", h.dataset?.node ?? "", h.dataset?.kind ?? "", h.dataset?.value ?? "", h.getAttribute("name") ?? "", h.classList.contains("md-b-grip") ? "grip" : ""].join("|");
 }
 
 class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
@@ -155,9 +162,10 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       mdbSource: act((app, t) => { app.ui.source = t.dataset.source as LibSource; app.ui.at = ""; app.ui.query = ""; saveSource(app.ui.source); app.scanIfNever(); app.render({ parts: ["library", "libraryList"] }); }),
       mdbCrumb: act((app, t) => app.openNode(t.dataset.node ?? "")),
       mdbOpen: act((app, t) => app.openNode(t.closest<HTMLElement>("[data-node]")!.dataset.node!)),
-      mdbPreview: act(async (app, t) => { await togglePreview(t.closest<HTMLElement>("[data-path]")!.dataset.path!); app.render({ parts: ["libraryList"] }); }),
+      mdbPreview: act((_app, t) => togglePreview(t.closest<HTMLElement>("[data-path]")!.dataset.path!)),
       mdbCues: act((app, t) => { const path = t.closest<HTMLElement>("[data-path]")!.dataset.path!; app.ui.openCues = app.ui.openCues === path ? undefined : path; app.render({ parts: ["libraryList"] }); }),
       mdbRescan: act(async app => { await scanLibrary(); app.render({ parts: ["library", "libraryList"] }); }),
+      ...Object.fromEntries(Object.entries(FILTER_ACTIONS).map(([name, run]) => [name, act(run)])),
       mdbAddMenu: act((app, t) => app.addMenu(t)),
       mdbLibMenu: act((app, t) => app.libMenu(t)),
       mdbNewFolder: act(app => app.newIn("folder")),
@@ -194,7 +202,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     return { ...state, score };
   })();
   /** The Library pane's own place: its source, folder, search and opened cues. */
-  ui: UiState = { view: "library", queue: "A", query: "", source: savedSource() ?? defaultSource(), at: "" };
+  ui: UiState = { view: "library", queue: "A", query: "", source: savedSource() ?? defaultSource(), at: "", filter: noFilter() };
   /** What is being dragged, while a drag that began here is on. */
   #drag: { payload: DragPayload; source: HTMLElement } | null = null;
   /** Parts asked for while a drag held the renders, or while the drawer was closed. */
@@ -208,6 +216,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   #focusList: ListId | null = null;
   /** After a render: put focus here, if focus was lost (a closed Score's row, New score). */
   #focusSel: string | null = null;
+  /** After Track info: if the next render has lost the row that had focus, the Library's list gets it. */
+  #orList = false;
   /** The Library row whose name is being typed, and whether its field still waits for focus (after the list renders). */
   #renaming: LibTarget | null = null;
   #focusName = false;
@@ -418,7 +428,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.bindKeys(el);
     this.bindDrag(el);
     this.bindResize(el);
-    this.bindSearch(el);
+    bindLibrary(this, el);
     this.bindScoreName(el);
     this.bindLibName(el);
   }
@@ -439,6 +449,16 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     for (const box of el.querySelectorAll<HTMLElement>("[data-scroll]")) this.#scroll.set(box.dataset.scroll!, box.scrollTop);
   }
 
+  _preSyncPartState(partId: string, fresh: HTMLElement, old: HTMLElement, state: any) {
+    super._preSyncPartState(partId, fresh, old, state);
+    keepSearch(this.ui.query, fresh, old, state);
+  }
+
+  _syncPartState(partId: string, fresh: HTMLElement, old: HTMLElement, state: any) {
+    super._syncPartState(partId, fresh, old, state);
+    keepCaret(state);
+  }
+
   async _onRender(context: any, options: any) {
     await super._onRender(context, options);
     const el: HTMLElement = this.element;
@@ -456,6 +476,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
     const want = this.#focus;
     this.#focus = null;
+    const orList = this.#orList && parts.includes("libraryList");
+    if (orList) this.#orList = false;
     // A Library row to rename: its field, with the name selected to type over.
     if (this.#focusName && parts.includes("libraryList")) {
       this.#focusName = false;
@@ -504,6 +526,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
         return;
       }
     }
+    if (orList && want && lost) return void el.querySelector<HTMLElement>(LIB_LIST)?.focus({ preventScroll: true });
     const row = this.#focusRow;
     if (row && row.until < Date.now()) this.#focusRow = null;
     else if (row && (lost || document.activeElement === el)) {
@@ -543,22 +566,57 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
   }
 
   /**
-   * A Library row's ⋯ menu. One of Foundry's playlists, folders or tracks: Rename, Move to and Delete (the Combat
+   * A Library row's ⋯ menu. Track info first. One of Foundry's playlists, folders or tracks: Rename, Move to and Delete (the Combat
    * playlist keeps its name and stays). A Files folder: make a playlist from it, as files can't be organised here.
    */
   libMenu(anchor: HTMLElement): void {
     const node = anchor.closest<HTMLElement>("[data-node]")?.dataset.node ?? "";
+    const info = this.infoItem(anchor, node);
     if (node.startsWith("files:")) {
-      return this.openMenu(anchor, [{ label: "Make a playlist from this folder", icon: menuIcon("fa-list"), run: () => playlistFromFolder(node) }]);
+      return this.openMenu(anchor, [...info, { label: "Make a playlist from this folder", icon: menuIcon("fa-list"), run: () => playlistFromFolder(node) }]);
     }
     const target = this.libTargetOf(anchor);
-    if (!target) return;
+    // A file: it can't be organised here, but it can have info.
+    if (!target) return info.length ? this.openMenu(anchor, info) : undefined;
     const fixed = target.type === "playlist" && !!readWorld().playlists.find(p => p.id === target.id)?.combat;
     this.openMenu(anchor, [
+      ...info,
       ...(fixed ? [] : [{ label: "Rename", icon: menuIcon("fa-pen"), run: () => this.startRename(target) }]),
       { label: "Move to…", icon: menuIcon("fa-right-to-bracket"), run: () => this.moveMenu(target) },
       ...(fixed ? [] : [{ label: "Delete", icon: menuIcon("fa-trash"), run: () => this.deleteAt(target) }]),
     ]);
+  }
+
+  /** Track info, for a row's track, or for every track in a playlist or folder. None when there's no file to describe. */
+  infoItem(anchor: HTMLElement, node: string): MenuItem[] {
+    const icon = menuIcon("fa-tags");
+    const row = anchor.closest<HTMLElement>(".md-lib[data-path]");
+    if (row) {
+      const trackOf = (r: HTMLElement) => ({ path: r.dataset.path!, name: r.dataset.name ?? "", sound: r.dataset.libSound });
+      if (!row.dataset.path) return [];
+      const rows = [...(this.element as HTMLElement).querySelectorAll<HTMLElement>(`${LIB_LIST} .md-lib[data-path]:not(.md-lib-cue)`)];
+      const list = rows.map(trackOf), at = rows.indexOf(row);
+      return [{ label: "Track info…", icon, run: () => openTrackInfo([list[at]], { list, at, back: t => this.focusMenuOf(r => r.dataset.path === t.path && r.dataset.libSound === t.sound) }) }];
+    }
+    const tracks = uniqueTracks(tracksFor(node));
+    if (!tracks.length) return [];
+    return [{
+      label: tracks.length > 1 ? `Track info for all ${tracks.length}…` : "Track info…", icon,
+      run: () => openTrackInfo(tracks, { title: nodeFor(node)?.name, back: () => this.focusMenuOf(r => r.dataset.node === node) }),
+    }];
+  }
+
+  /**
+   * The Track info window has closed: focus goes back to the ⋯ of its row, unless it's somewhere else by now. When the
+   * save took the row out of the filter or search, to the list: from the page itself, ⌘Z would be Foundry's own undo.
+   */
+  focusMenuOf(isRow: (row: HTMLElement) => boolean): void {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const rows = [...(this.element as HTMLElement).querySelectorAll<HTMLElement>(`${LIB_LIST} > li`)];
+    const menu = rows.find(isRow)?.querySelector<HTMLElement>(LIB_MENU);
+    // The row may be there only until the render the save asked for.
+    this.#orList = !!menu;
+    (menu ?? (this.element as HTMLElement).querySelector<HTMLElement>(LIB_LIST))?.focus({ preventScroll: true });
   }
 
   /** Where a row can go: a track to another playlist; a playlist or folder into a folder, or back to the top. */
@@ -598,8 +656,9 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     this.#making = true;
     const made = await newInLibrary(what, at?.id ?? null).finally(() => { this.#making = false; });
     if (!made) return;
-    // A search would hide it.
+    // A search or a filter would hide it.
     this.ui.query = "";
+    this.ui.filter = noFilter();
     this.startRename(made, ["library", "libraryList"]);
   }
 
@@ -771,18 +830,6 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
       rename: () => this.openScore(id, { focus: "name" }),
     });
     this.openMenu(anchor, actions);
-  }
-
-  /** Typing searches as you go; only the list re-renders, so the field keeps focus and what's typed. */
-  bindSearch(el: HTMLElement): void {
-    let timer: ReturnType<typeof setTimeout>;
-    el.addEventListener("input", (e: Event) => {
-      const input = e.target as HTMLInputElement;
-      if (input.name !== "mdb-search") return;
-      this.ui.query = input.value;
-      clearTimeout(timer);
-      timer = setTimeout(() => this.render({ parts: ["libraryList"] }), 150);
-    });
   }
 
   /* -------------------------------------------- */

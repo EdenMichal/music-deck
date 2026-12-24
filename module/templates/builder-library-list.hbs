@@ -17,7 +17,7 @@
       <button type="button" class="md-chip" data-action="mdbAddMenu" aria-haspopup="menu" aria-expanded="false"
         aria-label="Add all {{count}} tracks of {{name}} to a list" data-tooltip="Add all {{count}} to a list"><i class="fa-solid fa-plus" aria-hidden="true"></i> All</button>
       <button type="button" class="md-icon md-lib-more" data-action="mdbLibMenu" aria-haspopup="menu" aria-expanded="false"
-        aria-label="{{#if files}}More for the folder {{name}}{{else if fixed}}Move {{name}}{{else}}Rename, move or delete {{name}}{{/if}}" data-tooltip="{{#if files}}More{{else if fixed}}Move{{else}}Rename, move or delete{{/if}}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+        aria-label="More for {{name}}" data-tooltip="{{#if files}}Track info, or make a playlist{{else if fixed}}Track info, or move{{else}}Track info, rename, move or delete{{/if}}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
     </span>
   </li>
   {{/if}}
@@ -37,14 +37,14 @@
     </button>
     <div class="md-lib-info">
       <div class="md-name" data-tooltip="{{name}}">{{name}}</div>
-      <div class="md-meta">{{#if cueCount}}<button type="button" class="md-cue-badge {{#if open}}on{{/if}}" data-action="mdbCues" aria-expanded="{{#if open}}true{{else}}false{{/if}}"
-          data-tooltip="{{#if open}}Hide its cues{{else}}Show its {{cueCount}} cues{{/if}}"><i class="fa-solid fa-chevron-down md-badge-chev" aria-hidden="true"></i> {{cueCount}} cues</button>{{/if}}{{#if where}}{{where}} · {{/if}}<span class="md-dur">{{duration}}</span></div>
+      <div class="md-meta md-meta-line"{{#if infoTip}} data-tooltip-text="{{infoTip}}"{{/if}}>{{#if lead}}<span class="md-meta-cut">{{#if cueCount}}<button type="button" class="md-cue-badge {{#if open}}on{{/if}}" data-action="mdbCues" aria-expanded="{{#if open}}true{{else}}false{{/if}}"
+          data-tooltip="{{#if open}}Hide its cues{{else}}Show its {{cueCount}} cues{{/if}}"><i class="fa-solid fa-chevron-down md-badge-chev" aria-hidden="true"></i> {{cueCount}} cues</button>{{/if}}{{> md-track-info}}{{#if where}}{{where}} · {{/if}}</span>{{/if}}<span class="md-dur">{{duration}}</span></div>
     </div>
     <span class="md-lib-add">
       <button type="button" class="md-chip" data-action="mdbAddMenu" aria-haspopup="menu" aria-expanded="false"
         aria-label="Add {{name}} to a list" data-tooltip="Add to a list"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add</button>
-      {{#if soundId}}<button type="button" class="md-icon md-lib-more" data-action="mdbLibMenu" aria-haspopup="menu" aria-expanded="false"
-        aria-label="Rename, move or delete {{name}}" data-tooltip="Rename, move or delete"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>{{/if}}
+      <button type="button" class="md-icon md-lib-more" data-action="mdbLibMenu" aria-haspopup="menu" aria-expanded="false"
+        aria-label="More for {{name}}" data-tooltip="{{#if soundId}}{{#if path}}Track info, rename{{else}}Rename{{/if}}, move or delete{{else}}Track info{{/if}}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
     </span>
   </li>
   {{/if}}
@@ -63,5 +63,5 @@
   {{#if empty}}<li class="md-empty">{{#if scanning}}Looking for music in <code>Data/music/</code>…{{else if emptyFiles}}No music yet. Put audio files in <code>Data/music/</code>, then press Rescan.{{else}}No playlists of your own yet. Make one with New playlist, or switch to Files.{{/if}}</li>{{/if}}
   {{#if emptyPlaylist}}<li class="md-empty">No tracks in this playlist yet. To fill it, open another playlist and use Move to in a track's ⋯ menu.</li>{{/if}}
   {{#if emptyFolder}}<li class="md-empty">This folder is empty.</li>{{/if}}
-  {{#if noMatch}}<li class="md-empty">No tracks match.</li>{{/if}}
+  {{#if noMatch}}<li class="md-empty">No tracks match.{{#if filtering}} <button type="button" class="md-link" data-action="mdFilterClear">Clear filters</button>{{/if}}</li>{{/if}}
 </ol>

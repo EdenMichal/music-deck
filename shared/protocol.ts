@@ -37,6 +37,8 @@ export const SocketMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hearing"), userId: z.string(), hearing: HearingSchema }),
   /** A GM who just loaded asks everyone to report. */
   z.object({ type: z.literal("hearingQuery") }),
+  /** The active GM saved track info: other GMs read the file again. */
+  z.object({ type: z.literal("trackInfo") }),
 ]);
 
 export type Hearing = z.infer<typeof HearingSchema>;

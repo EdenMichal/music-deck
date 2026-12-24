@@ -11,7 +11,7 @@ import * as decks from "../decks";
 import { followsFolder, generalSource, setGeneralSource } from "../general";
 import * as layers from "../layers";
 import { addToBattle, battleIsDefault, battleSource, endBattle, inBattle, reloadBattle, setBattleSource, startBattle } from "../combat";
-import { libraryScannedAt, scanLibrary, togglePreview } from "../library";
+import { PREVIEW_HOOK, libraryScannedAt, scanLibrary, togglePreview } from "../library";
 import { defaultSource, tracksFor } from "../library-sources";
 import { MIX_HOOK, MODULE_ID, channelOf, getMix } from "../live-gain";
 import * as mixer from "../mixer";
@@ -23,6 +23,10 @@ import { setTime, toggleFollow } from "../day-night";
 import type { TimeOfDay } from "../time-of-day";
 import { HISTORY_HOOK } from "../history";
 import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, partialsLoaded, undoOrRedoStep } from "./shared";
+import { noFilter } from "../track-filter";
+import { INFO_HOOK } from "../track-info-store";
+import { FILTER_ACTIONS } from "./filter-actions";
+import { bindLibrary, keepCaret, keepSearch, syncPreview } from "./library-view";
 import { BUILDER_HOOK, builderOpen, openBuilder } from "./builder";
 import { addToList, deckList, loadScoreOnto, menuLabel, noticeOf, removeFromList } from "./list-actions";
 import { BUILDER_ICON, renameDialog, saveDeckDialog, scoreActions } from "./score-actions";
@@ -33,7 +37,7 @@ import { dropMove, dropTarget, groupKey, stepped, steppedGroup, type DropBlock, 
 import { openTrackEditor } from "./track-editor";
 import { getSheet } from "../cue-sheets";
 import { mayTakeFocus } from "./focus";
-import { partFix } from "./part-order";
+import { keepLast, partFix } from "./part-order";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
   GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
@@ -51,7 +55,7 @@ const MD_PARTS = {
   music: { template: T("music"), scrollable: [""] },
   ambient: { template: T("ambient"), scrollable: [""] },
   sfx: { template: T("sfx"), scrollable: [""] },
-  library: { template: T("library") },
+  library: { template: T("library"), scrollable: [".md-filter-panel"] },
   libraryList: { template: T("library-list"), scrollable: [""] },
   footer: { template: T("footer") },
 };
@@ -141,7 +145,7 @@ export function createTabClass(Base: any) {
         mdUndo: act((app) => undoOrRedo(app, "undo")),
         mdRedo: act((app) => undoOrRedo(app, "redo")),
         mdPad: act((_app, t) => layers.playPad(soundOf(t))),
-        mdPreview: act(async (app, t) => { await togglePreview(pathOf(t)); app.render({ parts: ["libraryList"] }); }),
+        mdPreview: act((_app, t) => togglePreview(pathOf(t))),
         mdSource: act((app, t) => { app.ui.source = t.dataset.source; app.ui.at = ""; app.ui.query = ""; saveSource(app.ui.source); app.render({ parts: ["library", "libraryList"] }); }),
         mdCrumb: act((app, t) => app.openNode(t.dataset.node)),
         mdOpen: act((app, t) => app.openNode(nodeOf(t))),
@@ -162,12 +166,13 @@ export function createTabClass(Base: any) {
         mdSceneView: act((app, t) => app.setSceneView(t.dataset.sceneView as SceneView)),
         mdGroupFold: act((app, t) => app.toggleSection(t.closest<HTMLElement>(".md-group"))),
         mdSceneAdd: act((app, t) => { app.ui.ambientTarget = sceneOf(t); return app.showView("library"); }),
+        ...Object.fromEntries(Object.entries(FILTER_ACTIONS).map(([name, run]) => [name, act(run)])),
         mdSaveScene: act(() => editScene()),
         mdEditScene: act((_app, t) => editScene(sceneOf(t))),
       },
     };
 
-    ui: UiState = { view: "music", queue: "A", query: "", source: savedSource() ?? defaultSource(), at: "" };
+    ui: UiState = { view: "music", queue: "A", query: "", source: savedSource() ?? defaultSource(), at: "", filter: noFilter() };
     #dragging = false;
     #pendingRender = false;
     #mixHook?: number;
@@ -248,6 +253,7 @@ export function createTabClass(Base: any) {
 
     async _onFirstRender(context: any, options: any) {
       await super._onFirstRender(context, options);
+      bindLibrary(this, this.element);
       this.#mixHook = Hooks.on(MIX_HOOK, () => this.syncLive());
       this.#linkHook = Hooks.on(LINK_HOOK, () => this.deckView && this.render({ parts: ["now"] }));
       this.#hearingHook = Hooks.on(HEARING_HOOK, () => this.deckView && this.render({ parts: ["now"] }));
@@ -281,6 +287,8 @@ export function createTabClass(Base: any) {
       this.#cueHooks = [
         [CUE_PLAYING_HOOK, Hooks.on(CUE_PLAYING_HOOK, () => this.deckView && this.render({ parts: ["now"] }))],
         ["musicDeck.cueSheets", Hooks.on("musicDeck.cueSheets", () => this.deckView && this.render({ parts: ["now", "music", "libraryList"] }))],
+        [PREVIEW_HOOK, Hooks.on(PREVIEW_HOOK, () => syncPreview(this.element))],
+        [INFO_HOOK, Hooks.on(INFO_HOOK, () => this.deckView && this.render({ parts: ["library", "libraryList"] }))],
         [SCORES_HOOK, Hooks.on(SCORES_HOOK, () => this.deckView && this.render({ parts: ["music"] }))],
         // The Follow map button reads the active map: another map became it, or its box was ticked or cleared.
         ["updateScene", Hooks.on("updateScene", (_map: any, changed: any) =>
@@ -310,6 +318,16 @@ export function createTabClass(Base: any) {
       this.#barFocus = bar && this.element?.contains(bar) ? deckOf(bar) : null;
     }
 
+    _preSyncPartState(partId: string, fresh: HTMLElement, old: HTMLElement, state: any) {
+      super._preSyncPartState(partId, fresh, old, state);
+      keepSearch(this.ui.query, fresh, old, state);
+    }
+
+    _syncPartState(partId: string, fresh: HTMLElement, old: HTMLElement, state: any) {
+      super._syncPartState(partId, fresh, old, state);
+      keepCaret(state);
+    }
+
     async _onRender(context: any, options: any) {
       await super._onRender(context, options);
       const el: HTMLElement = this.element;
@@ -332,10 +350,12 @@ export function createTabClass(Base: any) {
       if (this.deckView && !el.hasAttribute("tabindex")) { el.tabIndex = -1; el.dataset.mdFocus = ""; }
       else if (!this.deckView && el.dataset.mdFocus !== undefined) { el.removeAttribute("tabindex"); delete el.dataset.mdFocus; }
       if (!this.deckView) {
-        const back = content.querySelector<HTMLElement>(":scope > .md-back");
-        if (game.user.isGM && !back) {
-          content.insertAdjacentHTML("afterbegin", `<button type="button" class="md-back" data-action="mdDeckView"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Music Deck view</button>`);
-        } else if (back && content.firstElementChild !== back) content.prepend(back);
+        // The way back sits at the bottom, where the deck view has its own switch.
+        if (game.user.isGM && !content.querySelector(":scope > .md-back")) {
+          content.insertAdjacentHTML("beforeend", `<button type="button" class="md-back" data-action="mdDeckView"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Music Deck view</button>`);
+        }
+        const back = content.querySelector(":scope > .md-back");
+        if (back) keepLast(content, back);
         content.querySelector(":scope > .md-live")?.remove();
         return;
       }
@@ -346,7 +366,6 @@ export function createTabClass(Base: any) {
       this.bindScrub(el);
       this.bindQueueDrag(el);
       this.bindSceneOrder(el);
-      this.bindLibraryInputs(el);
       // A remove re-renders the list and the footer, in either order, and later renders can replace the footer
       // again; each would drop focus to the page, where ⌘Z means Foundry's own undo. Keep it on Undo/Redo.
       const undoBtn = el.querySelector<HTMLElement>(".md-undo-btn:not(:disabled)") ?? el.querySelector<HTMLElement>(".md-redo-btn:not(:disabled)");
@@ -850,18 +869,6 @@ export function createTabClass(Base: any) {
       if (!live) return;
       live.textContent = "";
       setTimeout(() => { live.textContent = text; }, 50);
-    }
-
-    bindLibraryInputs(el: HTMLElement) {
-      const search = el.querySelector<HTMLInputElement>("input[name=md-search]");
-      let timer: ReturnType<typeof setTimeout>;
-      search?.addEventListener("input", () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          this.ui.query = search.value;
-          this.render({ parts: ["libraryList"] });
-        }, 150);
-      });
     }
 
     /** Update the fader, levels and progress in place: called on every mix change and once a second. */
