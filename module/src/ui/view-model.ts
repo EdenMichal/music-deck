@@ -225,6 +225,7 @@ function linkChip() {
   switch (linkStatus()) {
     case "connected": return { css: "on", label: "", tip: "Stream Deck connected" };
     case "pairing": return { css: "pair", label: "Pair deck", tip: "Type the code shown on your Stream Deck to link it" };
+    case "elsewhere": return { css: "off", label: "", tip: "Another Foundry window has the Stream Deck. Click to use it here." };
     case "connecting":
     case "offline": return { css: "off", label: "", tip: "Stream Deck not found. Open the Stream Deck app; Music Deck reconnects by itself." };
     default: return null;

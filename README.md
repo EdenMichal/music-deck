@@ -53,6 +53,8 @@ Foundry's **Check for Updates** finds new versions through the same URL.
 
 From then on, the GM's Foundry window links to the deck by itself whenever both are open, in either order. The deck chip in the Playlists tab's status line is green while they're linked. If you close the code dialog, the chip turns into a **Pair deck** button.
 
+The deck links to one Foundry window at a time. If you have two open as the same GM, the newest one gets it, and it moves when you click into the other.
+
 ## Playing
 
 ### The GM
@@ -361,6 +363,7 @@ This part is optional, for a GM who also runs a separate ambience app beside Fou
 | A Score key says **Deleted** | Someone deleted its score in Foundry. Pick another in the key's settings. |
 | A Set Track key's list says **Connect Foundry first**, or misses new files | Open the world as GM so the link sends the list. New files in `Data/music/` show up after **Rescan** in the Library. |
 | The dials show a **code** | A browser is waiting to pair. Type the code in its Foundry dialog, or click **Pair deck** in the status line. |
+| The deck stops working after you close one of two Foundry windows | Click into the window that's still open. It takes the deck. |
 | Foundry says the module and plugin are **different versions** | Update both from the same [release](https://github.com/EdenMichal/music-deck/releases/latest). Update the module in Foundry and double-click the plugin's file, then reload Foundry. |
 | A remote player hears nothing | Check that the mode button says **Online play**. If the status line says they can't hear, they need to click once in Foundry. |
 | Players' laptops echo the music at the table | Click the mode button so it says **Table play**. |
