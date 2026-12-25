@@ -11,7 +11,8 @@ import { MIX_HOOK, MODULE_ID } from "./live-gain";
 import { CUE_PLAYING_HOOK } from "./cue-player";
 import { SCORES_HOOK } from "./score-deck";
 
-export type LinkStatus = "off" | "connecting" | "offline" | "pairing" | "connected";
+/** "elsewhere": another Foundry window took the deck, and this one waits for the GM to come back to it. */
+export type LinkStatus = "off" | "connecting" | "offline" | "elsewhere" | "pairing" | "connected";
 /** Fired with the new status whenever it changes. */
 export const LINK_HOOK = "musicDeckLink";
 
@@ -71,10 +72,12 @@ export function updateDeckLink(): void {
 function start(): void {
   hookIds = [MIX_HOOK, ...DOC_HOOKS].map(h => [h, Hooks.on(h, schedulePush)] as [string, number]);
   hookIds.push(...LIBRARY_HOOKS.map(h => [h, Hooks.on(h, scheduleLibrary)] as [string, number]));
+  window.addEventListener("focus", takeBack);
   connect();
 }
 
 function stop(): void {
+  window.removeEventListener("focus", takeBack);
   for (const [h, id] of hookIds) Hooks.off(h, id);
   hookIds = [];
   window.clearTimeout(reconnectTimer);
@@ -142,9 +145,21 @@ function connect(): void {
     if (ev.code === CLOSE.protocolMismatch) {
       ui.notifications.error("Music Deck: the Stream Deck plugin and the Foundry module are different versions. Update both.");
     }
+    // Reconnecting now would take the deck off the window that just got it, which would do the same back, forever.
+    if (ev.code === CLOSE.replaced) return setStatus("elsewhere");
     setStatus("offline");
     scheduleReconnect(ev.code === CLOSE.protocolMismatch ? 60_000 : undefined);
   });
+}
+
+/** The GM is back in this window, so the deck follows. */
+function takeBack(): void {
+  if (status === "elsewhere") connect();
+}
+
+/** The status line's chip: take the deck back from another window, or ask for the code again after a cancel. */
+export function useDeckHere(): Promise<void> | void {
+  return status === "elsewhere" ? takeBack() : askForCode();
 }
 
 function onLinked(): void {
@@ -196,8 +211,8 @@ function pushLibrary(): void {
   ws?.send(json);
 }
 
-/** Ask for the code on the deck. The tab's "Pair Stream Deck" button calls this again after a cancel. */
-export async function askForCode(): Promise<void> {
+/** Ask for the code on the deck. */
+async function askForCode(): Promise<void> {
   if (asking || status !== "pairing") return;
   asking = true;
   try {

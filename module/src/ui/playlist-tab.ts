@@ -5,7 +5,7 @@
 import { DECKS, deckSound, endModeOf, playModeOf, playlistFor, trackName } from "../channels";
 import type { QueueId } from "../deck-queues";
 import { SCORES_HOOK } from "../score-deck";
-import { LINK_HOOK, askForCode } from "../deck-client";
+import { LINK_HOOK, useDeckHere } from "../deck-client";
 import { battleGain, channelGains, deckGains, type DeckId, type PlayDeck } from "../crossfader";
 import * as decks from "../decks";
 import { followsFolder, generalSource, setGeneralSource } from "../general";
@@ -157,7 +157,7 @@ export function createTabClass(Base: any) {
         mdClassic: act((app) => app.setClassic(true)),
         mdDeckView: act((app) => app.setClassic(false)),
         mdPopout: act((app) => app.renderPopout()),
-        mdPairDeck: act(() => askForCode()),
+        mdPairDeck: act(() => useDeckHere()),
         mdPlayMode: act((_app, t) => setPlayMode(t.dataset.mode as PlayMode)),
         mdDeckMode: act((_app, t) => toggleDeckMode(deckOf(t), t.dataset.mode!)),
         mdScene: act((_app, t, e) => ((e as MouseEvent).shiftKey ? scenes.stackScene(sceneOf(t)) : scenes.toggleScene(sceneOf(t)))),
