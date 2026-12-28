@@ -352,13 +352,21 @@ describe("the look of groups, locations and drops", () => {
   const NEUTRAL = ["--md-text", "--md-text-2", "--md-muted", "--md-line", "--md-edge", "--md-panel"];
   const groupRules = rulesFor(".md-group", ".md-sview", ".drop-pair", ".drop-join");
 
-  it("add no colour: only the neutral text tokens, the accent line for a drop and Ambient Green for the playing edge", () => {
+  it("add little colour: the neutral text tokens, gold for an open one, the accent line for a drop and Ambient Green for the playing edge", () => {
     expect(groupRules.length).toBeGreaterThanOrEqual(15);
     expect(groupRules.filter(rule => BY_HAND.test(rule))).toEqual([]);
     const sizes = ["--md-fs-meta", "--md-ease"];
-    for (const token of tokensOf(groupRules)) expect([...NEUTRAL, ...sizes, "--md-accent-line", "--md-amb"]).toContain(token);
+    for (const token of tokensOf(groupRules)) expect([...NEUTRAL, ...sizes, "--md-accent-line", "--md-amb", "--md-gold"]).toContain(token);
     // And the stylesheet declares no token it didn't have.
     expect(css.match(/^\s*--md-[a-z0-9-]+:/gm)?.some(d => /group|sview|place/.test(d))).toBe(false);
+  });
+
+  it("use gold only for an open one, so a yellow folder is always the open folder", () => {
+    expect(groupRules.filter(rule => rule.includes("--md-gold"))).toEqual([
+      ".md-deck-view .md-group.open > .md-group-head :is(.md-fold-icon, .md-group-icon, .md-group-name) { color: var(--md-gold); }",
+    ]);
+    // In the Library you go into a folder, so the open one is the last name on the path line. The first name is the Library itself.
+    expect(css).toContain(".md-deck-view .md-crumb-sep + .md-crumb.here { color: var(--md-gold); }");
   });
 
   it("use Ambient Green only for a folded group's playing edge", () => {

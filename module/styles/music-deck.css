@@ -372,6 +372,8 @@
 .md-deck-view .md-group.open > .md-group-head .md-fold-icon { rotate: 90deg; }
 .md-deck-view .md-group-icon { flex: none; width: 12px; text-align: center; font-size: 10px; color: var(--md-muted); }
 .md-deck-view .md-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Gold means open: an open group or location here, and the folder you're in on the Library's path line. */
+.md-deck-view .md-group.open > .md-group-head :is(.md-fold-icon, .md-group-icon, .md-group-name) { color: var(--md-gold); }
 .md-deck-view .md-group-sum { flex: none; margin-left: auto; color: var(--md-text-2); font-size: var(--md-fs-meta); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A group's grip, as a scene's: it shows on hover or keyboard focus, and moves the group with all its scenes. */
 .md-deck-view .md-group-grip { flex: none; display: grid; place-items: center; width: 16px; height: 24px; color: var(--md-muted); font-size: 10px; cursor: grab; opacity: 0; pointer-events: none; }
@@ -458,6 +460,7 @@
 .md-deck-view .md-crumb { background: none; border: none; box-shadow: none; border-radius: 6px; padding: 0 3px; height: auto; min-height: 24px; color: var(--md-text-2); cursor: pointer; }
 .md-deck-view .md-crumb:hover { background: none; color: var(--md-strong); text-decoration: underline; text-underline-offset: 3px; }
 .md-deck-view .md-crumb.here { color: var(--md-text); font-weight: 600; display: inline-flex; align-items: center; min-height: 24px; }
+.md-deck-view .md-crumb-sep + .md-crumb.here { color: var(--md-gold); }
 .md-deck-view .md-crumb-sep { color: var(--md-muted); font-size: 9px; }
 .md-deck-view .md-lib-folder { position: relative; display: block; padding: 2px 6px; border-radius: 8px; list-style: none; }
 .md-deck-view .md-lib-folder:hover, .md-deck-view .md-lib-folder:focus-within { background: var(--md-panel); }
