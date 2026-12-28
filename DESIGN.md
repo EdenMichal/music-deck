@@ -213,7 +213,7 @@ A and B keys in the deck colours, a slider with a tall cream cap, and the amber 
 - **Queue switch:** the Calm and Tense halves carry their icon, name and count. The half you are editing is tinted in its level's colour, and the queue the deck plays from has a "now" tag.
 
 ### SFX pad
-A square pad in a dark coral tile with a lit top edge. The name is 13px bold over a 13px line that says its key, or a dice icon and "3 sounds, at random". `:active` presses it in. Playing fills it with SFX Coral.
+A square pad in a dark coral tile with a lit top edge. The name is 13px bold over a 13px line that says its key, or a dice icon and "3 sounds, at random". `:active` presses it in. Playing fills it with SFX Coral. A second press while it plays fades it out.
 
 ### Sound scene (Ambient tab)
 - A box with a `line` border and 10px corners, Ambient Green while the scene plays. Its header is slightly sunk. The name has the first line to itself; the location and the count of layers share the second. The round play button is at the end.

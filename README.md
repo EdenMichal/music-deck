@@ -72,7 +72,8 @@ The deck links to one Foundry window at a time. If you have two open as the same
 - **Filter**, beside the search, lists the moods, artists and tags of the tracks in the folder you're in. Pick two moods to see tracks with either. Pick a mood and an artist to see tracks with both. Click an artist or a mood on a track to filter by it. **Clear filters** shows everything again.
 - Each track has 🎧 preview (only you hear it), then ＋A ＋B ＋Amb ＋SFX. Hover a folder or playlist for **＋A all** and **＋B all**, which add every track inside to that deck's queue.
 - **Battle music.** Right-click a folder or playlist and choose **Use for battle music**. It gets a ⚔.
-- **Random SFX pad.** Hover a folder or playlist and press **＋SFX 🎲**. You get one pad named after the folder. Each press plays a different sound from it, never the same one twice in a row, and sounds you add to the folder later are included.
+- **SFX pads fade.** Press a pad and its sound fades in. Press it again before it ends and it fades out. The Stream Deck's SFX Pad key does the same. **SFX fade** in the settings sets how long, and 0 turns the fades off.
+- **Random SFX pad.** Hover a folder or playlist and press **＋SFX 🎲**. You get one pad named after the folder. Each time it starts, it plays a different sound from it, never the same one twice in a row, and sounds you add to the folder later are included.
 - Undo takes back an add to a deck queue, as it does in the Builder.
 - The tab's Library only reads. To add track info, or to rename, move or delete playlists, folders and tracks, use the Library in the Builder.
 
@@ -319,6 +320,7 @@ Tension changes how Foundry and the Stream Deck plugin talk to each other, so th
 | Crossfade time (seconds) | World | How long Auto-fade takes, from the Fade button, a tap on the Music Dial's strip or the Auto-fade key. Default 4 seconds. |
 | Fade between tracks (seconds) | World | When a deck moves to another track (Play now, Next, or a track ending), the old one fades out while the new one fades in, so there's no gap. Default 3 seconds. 0 switches straight away. |
 | Match loudness | World | The GM's browser measures every track, layer and SFX once in the background, and Music Deck plays each at the same loudness. Two sounds at the same % then sound equally loud. On by default. |
+| SFX fade (seconds) | World | How long an SFX pad takes to fade in when you press it, and to fade out when you press it again. A short sound fades in faster. 0 starts and stops it straight away. Default 1. |
 | Duck music under SFX | World | The music dips while an SFX pad plays. On by default. |
 | Duck music to (%) | World | How loud the music stays while an SFX plays. Default 50%. |
 | Combat auto-cue | World | Begin Combat fades to your battle music, and ending combat fades back. On by default. It does nothing until you choose battle music in the Library. |

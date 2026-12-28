@@ -1,7 +1,7 @@
 /**
  * Ambient layers and SFX pads. GM only.
  * Ambient is one simultaneous playlist: each track is a layer with its own level (the track's volume).
- * SFX is a soundboard playlist: a pad plays its track once for everyone.
+ * SFX is a soundboard playlist: a pad plays its track once for everyone, until it ends or is pressed again.
  */
 import { playlistFor, queueOf, trackName } from "./channels";
 import { pickNext } from "./combat-pick";
@@ -123,12 +123,15 @@ export async function addRandomPad(nodeId: string): Promise<string | undefined> 
   return sound?.id;
 }
 
-/** Play an SFX pad for everyone. Pressing a pad that's still playing restarts it; a random pad picks another sound. */
-export async function playPad(soundId: string): Promise<void> {
+/**
+ * Press an SFX pad: it plays for everyone, fading in. Pressed again while it still plays, it fades out (pad-fade.ts).
+ * A random pad picks another sound each time it starts.
+ */
+export async function pressPad(soundId: string): Promise<void> {
   const p = playlistFor("sfx");
   const sound = p?.sounds.get(soundId);
   if (!sound) return;
-  if (sound.playing) await p.stopSound(sound);
+  if (sound.playing) return void (await p.stopSound(sound));
   const source = randomSource(sound);
   if (source) {
     const next = pickNext(tracksFor(source).map(t => t.path), sound.path);
