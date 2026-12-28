@@ -2,6 +2,7 @@ import { ensurePlaylists } from "./channels";
 import { deckState, runCommand } from "./deck-handlers";
 import { TIME_HOOK, setTime, timeOfDay } from "./day-night";
 import { registerDuckSettings, startDuck } from "./duck";
+import { isPad, padFade, registerPadFadeSettings, restartFadingPad } from "./pad-fade";
 import { onBattleTrackEnd, registerCombatSettings, startCombat } from "./combat";
 import { registerGeneralSettings, startGeneral } from "./general";
 import { registerDeckLinkSettings, updateDeckLink } from "./deck-client";
@@ -44,6 +45,7 @@ Hooks.once("init", () => {
   registerCombatSettings();
   registerGeneralSettings();
   registerDuckSettings();
+  registerPadFadeSettings();
   registerCueSettings();
   registerSceneSound();
   registerScoreSettings();
@@ -75,7 +77,17 @@ Hooks.once("init", () => {
       if (holdSilencedSound(this as any)) return;
       // A file that failed to load gets one fresh try per play request (failed-sound.ts).
       retryFailedSound(this as any);
+      if (isPad(this)) restartFadingPad(this);
       return super.sync();
+    }
+
+    // SFX pads fade in and out by hand (pad-fade.ts), and one that plays to its end isn't faded there.
+    get fadeDuration(): number {
+      return isPad(this) ? padFade(this) : super.fadeDuration;
+    }
+
+    _scheduleFadeOut(): void {
+      if (!isPad(this)) super._scheduleFadeOut();
     }
   };
 

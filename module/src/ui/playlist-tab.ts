@@ -145,7 +145,7 @@ export function createTabClass(Base: any) {
         mdRemoveSound: act((app, t) => removeSound(app, t)),
         mdUndo: act((app) => undoOrRedo(app, "undo")),
         mdRedo: act((app) => undoOrRedo(app, "redo")),
-        mdPad: act((_app, t) => layers.playPad(soundOf(t))),
+        mdPad: act((_app, t) => layers.pressPad(soundOf(t))),
         mdPreview: act((_app, t) => togglePreview(pathOf(t))),
         mdSource: act((app, t) => { app.ui.source = t.dataset.source; app.ui.at = ""; app.ui.query = ""; saveSource(app.ui.source); app.render({ parts: ["library", "libraryList"] }); }),
         mdCrumb: act((app, t) => app.openNode(t.dataset.node)),

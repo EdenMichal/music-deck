@@ -213,7 +213,7 @@ A and B keys in the deck colours, a slider with a tall cream cap, and the amber 
 - **Queue switch:** the Calm and Tense halves carry their icon, name and count. The half you are editing is tinted in its level's colour, and the queue the deck plays from has a "now" tag.
 
 ### SFX pad
-A square pad in a dark coral tile with a lit top edge. The name is 13px bold over a 13px line that says its key, or a dice icon and "3 sounds, at random". `:active` presses it in. Playing fills it with SFX Coral.
+A square pad in a dark coral tile with a lit top edge. The name is 13px bold over a 13px line that says its key, or a dice icon and "3 sounds, at random". `:active` presses it in. Playing fills it with SFX Coral. A second press while it plays fades it out.
 
 ### Sound scene (Ambient tab)
 - A box with a `line` border and 10px corners, Ambient Green while the scene plays. Its header is slightly sunk. The name has the first line to itself; the location and the count of layers share the second. The round play button is at the end.
@@ -250,7 +250,7 @@ Four, each with its channel's icon and its name. The current one is `strong`, bo
 
 ### Builder drawer
 - A glass drawer over the canvas, 6px clear of the sidebar, with rounded corners all round. Its menus are solid.
-- **Opening:** a Builder button at the foot of the sidebar's column of tab icons. It is Foundry's own tab button, with no colours of ours. Open, a header row names the drawer and has a **Close** button (Esc); a thin grip down its canvas side resizes it.
+- **Opening:** a Builder button at the foot of the sidebar's column of tab icons, there only on the Playlists tab. It is Foundry's own tab button, with no colours of ours. Open, a header row names the drawer and has a **Close** button (Esc); a thin grip down its canvas side resizes it.
 - **Left column:** the Library, then the Scores, which take at most a third of the height and scroll. **Right:** the list groups, in three columns for Deck A, Deck B and Battle. With a score open they go two by two, A and B over the score and Battle. The layout follows the width of the lists pane, not the window, and keeps every list about 170px wide or more: under 550px the groups make one scrolling column; at 1080px and up each group's two lists sit side by side. At the default drawer width (860px) the pane is about 560px, so the lists are in their group columns; the drawer goes to one column below about 845px and puts the lists side by side from about 1650px.
 - **Shared parts:** the list row, the Score row and the undo strip are the tab's own templates (`templates/parts/`), so the two surfaces can't drift. Icons agree: feather for a Calm list, eye for a Tense one, khanda for the Battle deck, book for scores, table columns for the Builder. A Calm list's icon and the tint of its header are Calm Cyan, a Tense list's Tense Gold. The Battle deck's header has no tint.
 - **Organising the Library:** on the Playlists source each row's actions end in a menu button (Track info, Rename, Move to, Delete), and they stay up while its menu is open. **New folder** and **New playlist** are link buttons at the end of the source line. On Files the menu holds Track info and "Make a playlist from this folder", and one line says files are read-only.

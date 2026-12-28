@@ -74,7 +74,7 @@ export async function runCommand(cmd: DeckCommand): Promise<void> {
     case "ambient.vol.nudge": mixer.nudgeAmbientVol(cmd.delta); return;
     case "ambient.mute": mixer.toggleAmbientMute(); return;
     case "ambient.toggle": await layers.toggleAmbient(); return;
-    case "sfx.play": await layers.playPad(cmd.soundId); return;
+    case "sfx.play": await layers.pressPad(cmd.soundId); return;
     case "sfx.vol.nudge": mixer.nudgeSfxVol(cmd.delta); return;
     case "sfx.mute": mixer.toggleSfxMute(); return;
     case "sfx.stop": await layers.stopPads(); return;

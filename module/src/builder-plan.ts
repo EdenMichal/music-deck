@@ -260,6 +260,12 @@ export interface SidebarNow {
 /** The drawer can show: the sidebar is open on the Playlists tab, in the Music Deck view. */
 export const dockShows = (s: SidebarNow): boolean => s.expanded && s.tab === "playlists" && s.deckView;
 
+/**
+ * The Builder button shows with the Playlists tab only, in either view and with the sidebar open or collapsed. Other
+ * modules put their own Builder in the same strip (Encounter Deck's comes with the Combat tab), so two never show at once.
+ */
+export const buttonShows = (s: SidebarNow): boolean => s.tab === "playlists";
+
 /** What pressing the sidebar's Builder button does: close the drawer that shows, or bring the dock up and open it. */
 export interface ButtonPlan {
   close: boolean;

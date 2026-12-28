@@ -14,7 +14,7 @@
  * writes it.
  */
 import {
-  BUILDER_MIN_WIDTH, BUILDER_WIDTH_STEP, LIST_IDS, LIST_META, listLevel, builderButtonPlan, clampWidth, dockShows, deckDropPlan, dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex,
+  BUILDER_MIN_WIDTH, BUILDER_WIDTH_STEP, LIST_IDS, LIST_META, listLevel, builderButtonPlan, buttonShows, clampWidth, dockShows, deckDropPlan, dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex,
   isListId, isScoreList, openScoreOf, payloadName, playingOn, readBuilderState, stepIndex, whereOf, type BuilderState, type DeckNow, type DragPayload, type DropPlan,
   type ListId, type SidebarNow,
 } from "../builder-plan";
@@ -266,7 +266,8 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
 
   /**
    * The Builder button: our own item at the foot of the sidebar's tab icons, after Foundry's collapse button. It's put
-   * back after the sidebar renders its tabs again, and there is only ever one. Lit while the drawer is open and shows.
+   * back after the sidebar renders its tabs again, and there is only ever one. It shows with the Playlists tab, lit
+   * while the drawer is open.
    */
   syncButton(shows = dockShows(sidebarNow())): void {
     const menu = document.querySelector("#sidebar-tabs > menu");
@@ -284,6 +285,7 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     }
     for (const other of document.querySelectorAll(`li.${TAB_CLASS}`)) if (other !== li) other.remove();
     if (li.parentElement !== menu || menu.lastElementChild !== li) menu.append(li);
+    li.hidden = !buttonShows(sidebarNow());
     const on = shows && this.state.open;
     const button = li.querySelector<HTMLElement>("button")!;
     button.classList.toggle("active", on);
