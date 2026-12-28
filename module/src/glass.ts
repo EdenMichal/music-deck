@@ -25,7 +25,11 @@ export function brightnessOf(pixels: Uint8ClampedArray): number {
 /** Where a scene's thumbnail is served. A full web address or a data: one is used as it is. */
 export const thumbUrl = (thumb: string): string => /^([a-z][a-z\d+.-]*:|\/\/)/i.test(thumb) ? thumb : foundry.utils.getRoute(thumb);
 
-async function measure(src: string): Promise<number> {
+/** Foundry's own grey, for a scene with no background colour. */
+const NO_COLOR = "#999999";
+
+/** A thumbnail is see-through where the scene has no map, so the scene's colour goes under it. */
+async function measure(src: string, color: string): Promise<number> {
   const img = new Image();
   img.crossOrigin = "anonymous";
   img.src = src;
@@ -33,6 +37,8 @@ async function measure(src: string): Promise<number> {
   const size = 24;
   const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
   const g = canvas.getContext("2d", { willReadFrequently: true })!;
+  g.fillStyle = color;
+  g.fillRect(0, 0, size, size);
   g.drawImage(img, 0, 0, size, size);
   return brightnessOf(g.getImageData(0, 0, size, size).data);
 }
@@ -44,8 +50,9 @@ let latest = 0;
 /** Measure the scene on screen by its thumbnail. A slow answer for a scene you have since left is dropped. */
 async function followScene(): Promise<void> {
   const mine = ++latest;
-  const thumb = canvas.scene?.thumb;
-  const brightness = thumb ? await measure(thumbUrl(thumb)).catch(() => UNKNOWN) : UNKNOWN;
+  const scene = canvas.scene, thumb = scene?.thumb;
+  const color = String(scene?.initialLevel?.background?.color ?? NO_COLOR);
+  const brightness = thumb ? await measure(thumbUrl(thumb), color).catch(() => UNKNOWN) : UNKNOWN;
   if (mine === latest) document.documentElement.style.setProperty("--md-dim", String(dimFor(brightness)));
 }
 

@@ -86,7 +86,7 @@ The three modules share a look and no files. `module/styles/deck-look.css` is Mu
 A pane is the tab, the big mixer, the Builder drawer, a window, a dialog or the players' sound banner. It has the class `md-pane` and is the only thing with `backdrop-filter`. Glass never sits on glass, so a menu that opens over a pane is solid (`menu-solid`).
 
 - **Recipe.** The scene behind is blurred by 24px, saturated to 150% and multiplied by `--md-dim`. A warm black tint at 72% goes over it, then a faint warm light from the top left. The rim is one bright line along the top.
-- **Follows the scene.** `glass.ts` measures the scene's thumbnail and sets `--md-dim` between .3 and .7, darker for a brighter scene. A scene it can't measure counts as bright.
+- **Follows the scene.** `glass.ts` measures the scene's thumbnail over its background colour and sets `--md-dim` between .3 and .7, darker for a brighter scene. A scene it can't measure counts as bright.
 - **Off.** The client setting "Frosted glass", or the system's "reduce transparency", makes every pane a solid warm black.
 
 ### Surfaces
