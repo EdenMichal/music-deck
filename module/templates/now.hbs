@@ -1,13 +1,12 @@
 {{#*inline "deck"}}
 <div class="md-deck {{css}} {{#if playing}}playing{{/if}} {{#unless audible}}off-air{{/unless}}" data-deck="{{id}}" data-state="{{state}}" {{#if soundId}}data-sound-id="{{soundId}}"{{/if}}>
-  <span class="md-tag" aria-label="{{label}}">{{tag}}</span>
+  <span class="md-tag" aria-label="{{label}}">{{#if battle}}<i class="fa-solid fa-khanda" aria-hidden="true"></i>{{else}}{{id}}{{/if}}</span>
   <div class="md-info">
     <div class="md-title-line">
       <span class="md-title" data-tooltip="{{title}}">{{title}}</span>
       {{#if tense}}<span class="md-tense-tag" data-tooltip="Playing from deck {{id}}'s Tense queue"><i class="fa-solid fa-eye" aria-hidden="true"></i> Tense</span>{{/if}}
-      <span class="md-air" data-tooltip="The players hear this deck">On air</span>
     </div>
-    <div class="md-readout"><i class="md-state fa-solid {{stateIcon}}" aria-hidden="true"></i><span class="md-status">{{status}}</span></div>
+    <div class="md-readout"><i class="md-state fa-solid {{stateIcon}}" aria-hidden="true"></i><span class="md-status">{{status}}</span><span class="md-air" data-tooltip="The players hear this deck">On air</span></div>
     <div class="md-bar" role="slider" aria-label="Position on {{label}}" aria-valuemin="0" aria-valuemax="{{seek.max}}" aria-valuenow="{{seek.now}}"
       aria-valuetext="{{seek.text}}" {{#if seek.on}}tabindex="0"{{else}}aria-disabled="true"{{/if}}><i style="width: {{progress}}%"></i></div>
   </div>
@@ -121,7 +120,7 @@
         <input type="range" min="0" max="100" value="{{fader}}" data-slider="fader" aria-label="Crossfader, A to B">
         <span class="md-key b" aria-hidden="true">B</span>
         <button type="button" class="md-fade-btn" data-action="mdFade" data-tooltip="Fade to the other deck over {{fadeSeconds}} s">
-          <i class="fa-solid fa-right-left" aria-hidden="true"></i> Fade to <span class="md-fade-to">{{fadeTo}}</span>
+          <i class="fa-solid fa-right-left" aria-hidden="true"></i> <span>Fade to <span class="md-fade-to">{{fadeTo}}</span></span>
         </button>
       </div>
       {{> deck decks.[1]}}
@@ -151,15 +150,15 @@
         </div>
         <div class="md-mode" data-deck="battle" role="group" aria-label="Battle deck play mode">
           {{#each battle.modes}}<button type="button" class="md-pm {{#if on}}on{{/if}}" data-action="mdDeckMode" data-mode="{{mode}}" aria-pressed="{{#if on}}true{{else}}false{{/if}}" data-tooltip="{{tip}}">
-            <span class="md-pm-icon" aria-hidden="true"><i class="fa-solid {{icon}}"></i>{{#if one}}<b>1</b>{{/if}}</span>{{label}}</button>{{/each}}
+            <span class="md-pm-icon" aria-hidden="true"><i class="fa-solid {{icon}}"></i></span>{{label}}</button>{{/each}}
         </div>
         <ol class="md-queue md-bdeck-queue" data-deck="battle" aria-label="Battle deck queue">
           {{#each battle.rows}}{{> md-queue-row}}
           {{else}}
-          <li class="md-empty">No battle music yet. Add tracks with ＋⚔ in the Library, or right-click a Library folder › Use for battle music and press ▶.</li>
+          <li class="md-empty">No battle music yet. Add tracks with the crossed-swords button in the Library. Or right-click a Library folder, pick “Use for battle music” and press Play.</li>
           {{/each}}
         </ol>
-        <button type="button" class="md-add md-add-sm" data-action="mdGoLibrary" data-tooltip="＋⚔ on a track puts it on the Battle deck"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add tracks from Library</button>
+        <button type="button" class="md-add md-add-sm" data-action="mdGoLibrary" data-tooltip="In the Library, the crossed-swords button puts a track on the Battle deck"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add tracks from Library</button>
       </div>
     </div>
   </section>

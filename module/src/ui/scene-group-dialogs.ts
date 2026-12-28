@@ -5,6 +5,7 @@
  */
 import { GROUP_MAX, cleanGroup, mergeNote, suggestedGroupName } from "../scene-groups";
 import * as scenes from "../scenes";
+import { promptDialog } from "./look";
 
 const esc = (s: string) => foundry.utils.escapeHTML(s);
 
@@ -23,7 +24,7 @@ export function groupNameHtml(value: string, note: string, lead = ""): string {
  * as it will be kept, or null when the dialog was closed or the field left empty.
  */
 async function askGroupName(title: string, okLabel: string, value: string, noteFor: (typed: string) => string, lead = ""): Promise<string | null> {
-  const typed = await foundry.applications.api.DialogV2.prompt({
+  const typed = await promptDialog({
     window: { title, icon: "fa-solid fa-folder" },
     content: groupNameHtml(value, noteFor(value), lead),
     ok: { label: okLabel, callback: (_e: Event, button: any) => String(button.form.elements.name.value ?? "") },
@@ -39,7 +40,6 @@ async function askGroupName(title: string, okLabel: string, value: string, noteF
         note.hidden = !text;
       });
     },
-    rejectClose: false,
   });
   if (typeof typed !== "string") return null;
   const name = cleanGroup(typed);

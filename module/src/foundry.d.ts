@@ -5,3 +5,4 @@ declare const CONFIG: any;
 declare const CONST: any;
 declare const foundry: any;
 declare const ui: any;
+declare const canvas: any;

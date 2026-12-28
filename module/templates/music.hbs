@@ -8,7 +8,7 @@
   </div>
   <div class="md-mode" data-deck="{{deck}}" role="group" aria-label="Deck {{deck}} play mode">
     {{#each modes}}<button type="button" class="md-pm {{#if on}}on{{/if}}" data-action="mdDeckMode" data-mode="{{mode}}" aria-pressed="{{#if on}}true{{else}}false{{/if}}" data-tooltip="{{tip}}">
-      <span class="md-pm-icon" aria-hidden="true"><i class="fa-solid {{icon}}"></i>{{#if one}}<b>1</b>{{/if}}</span>{{label}}</button>{{/each}}
+      <span class="md-pm-icon" aria-hidden="true"><i class="fa-solid {{icon}}"></i></span>{{label}}</button>{{/each}}
   </div>
   {{#unless popout}}<div class="md-q-tools">
     <button type="button" class="md-link" data-action="mdBuilderAt" data-list="{{listId}}" aria-controls="music-deck-builder" data-tooltip="Fill this queue in the Builder: drag from the Library, reorder, move between lists"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Edit in Builder</button>

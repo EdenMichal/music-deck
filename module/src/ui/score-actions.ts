@@ -8,17 +8,17 @@ import {
 } from "../score-deck";
 import { scoreName } from "../scores";
 import { activeGMOnly, history } from "./shared";
+import { confirmDialog, promptDialog } from "./look";
 
 const escape = (s: string) => foundry.utils.escapeHTML(s);
 const scoreBy = (id: string) => scoresOf().find(s => s.id === id);
 
 /** A one-field dialog for a Score's name. Null when cancelled. */
 export async function askName(title: string, value: string, label: string): Promise<string | null> {
-  const name = await foundry.applications.api.DialogV2.prompt({
+  const name = await promptDialog({
     window: { title },
     content: `<div class="form-group"><label for="md-score-name">Name</label><input id="md-score-name" name="name" type="text" value="${escape(value)}" placeholder="Forest score" autofocus></div>`,
     ok: { label, callback: (_e: Event, button: any) => String(button.form.elements.name.value ?? "") },
-    rejectClose: false,
   });
   return typeof name === "string" ? name : null;
 }
@@ -82,10 +82,9 @@ export async function updateFrom(id: string, deck: DeckId): Promise<void> {
 export async function deleteWithConfirm(id: string): Promise<boolean> {
   const s = scoreBy(id);
   if (!s || !activeGMOnly("delete scores")) return false;
-  const ok = await foundry.applications.api.DialogV2.confirm({
-    window: { title: "Delete score" },
+  const ok = await confirmDialog({
+    title: "Delete score", yes: "Delete score", no: "Keep it", risky: true,
     content: `<p>Delete <strong>${escape(s.name)}</strong>? The decks keep what's on them. Stream Deck keys set to it will stop working.</p>`,
-    rejectClose: false,
   });
   if (!ok) return false;
   if (await removeScore(s.id)) return true;

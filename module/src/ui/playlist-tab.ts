@@ -38,6 +38,7 @@ import { openTrackEditor } from "./track-editor";
 import { getSheet } from "../cue-sheets";
 import { mayTakeFocus } from "./focus";
 import { keepLast, partFix } from "./part-order";
+import { confirmDialog, dress, lookMenu } from "./look";
 import { CUE_PLAYING_HOOK, cueOf } from "../cue-player";
 import {
   GENERAL_FOLD, ambientContext, ambientTargetOf, battleSummary, deckCard, saveSceneFolds, savedSceneFolds, decksSummary, fadeTarget, saveFolds, savedFolds, volumesSummary, type Fold, libraryContext, libraryListContext, musicContext, nowContext, saveSource, savedSource, sfxContext,
@@ -274,7 +275,7 @@ export function createTabClass(Base: any) {
       });
       this.#ticker = setInterval(() => this.syncLive(), 1000);
       const menu = (selector: string, items: any[], onOpen?: (t: HTMLElement) => void) =>
-        new foundry.applications.ux.ContextMenu.implementation(this.element, selector, items, { jQuery: false, fixed: true, onOpen });
+        lookMenu(this.element, selector, items, onOpen);
       // A cue chip sits inside a deck card, so its menu is registered first and wins.
       menu(".md-cue[data-cue]", cueChipMenu());
       const queueItems: any[] = [];
@@ -294,9 +295,9 @@ export function createTabClass(Base: any) {
         ["updateScene", Hooks.on("updateScene", (_map: any, changed: any) =>
           this.deckView && ("active" in (changed ?? {}) || changed?.flags?.[MODULE_ID]) && this.render({ parts: ["now"] }))],
       ];
-      new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-scene-group[data-scene-id] .md-scene-head", sceneMenu(this), { jQuery: false, fixed: true });
-      new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-group[data-group] > .md-group-head", groupMenu(this), { jQuery: false, fixed: true });
-      new foundry.applications.ux.ContextMenu.implementation(this.element, ".md-lib-folder", battleMenu(), { jQuery: false, fixed: true });
+      menu(".md-scene-group[data-scene-id] .md-scene-head", sceneMenu(this));
+      menu(".md-group[data-group] > .md-group-head", groupMenu(this));
+      menu(".md-lib-folder", battleMenu());
     }
 
     _onClose(options: any) {
@@ -346,6 +347,8 @@ export function createTabClass(Base: any) {
         if (part) content.append(part);
       }
       el.classList.toggle("md-deck-view", this.deckView);
+      // The deck view has the module's look, always dark. The classic view keeps Foundry's own look and theme.
+      dress(el, this.deckView, this.isPopout, this.options.classes);
       // A click on a part of the deck view that takes no focus puts it on the tab, so ⌘Z still reaches its undo.
       if (this.deckView && !el.hasAttribute("tabindex")) { el.tabIndex = -1; el.dataset.mdFocus = ""; }
       else if (!this.deckView && el.dataset.mdFocus !== undefined) { el.removeAttribute("tabindex"); delete el.dataset.mdFocus; }
@@ -928,7 +931,8 @@ export function createTabClass(Base: any) {
         const card = el.querySelector<HTMLElement>(`.md-deck[data-deck=${deck}]`);
         if (!card) continue;
         const info = deckCard(deck);
-        card.style.setProperty("--md-presence", String(0.4 + 0.6 * (deck === "battle" ? battleIn : presence[deck])));
+        // Faded right out it keeps 72%, so its title still reads at 4.5:1 over a white scene.
+        card.style.setProperty("--md-presence", String(0.72 + 0.28 * (deck === "battle" ? battleIn : presence[deck])));
         card.classList.toggle("off-air", !info.audible);
         card.dataset.state = info.state;
         card.querySelector(".md-state")!.className = `md-state fa-solid ${info.stateIcon}`;
@@ -1185,10 +1189,9 @@ function sceneMenu(app: { stepScene(id: string, by: -1 | 1): void; moveScene(id:
         const s = scene(t);
         if (!s) return;
         const count = s.layers.filter(l => playlistFor("ambient")?.sounds.has(l.id)).length;
-        const ok = await foundry.applications.api.DialogV2.confirm({
-          window: { title: "Delete sound scene" },
+        const ok = await confirmDialog({
+          title: "Delete sound scene", yes: "Delete scene", no: "Keep it", risky: true,
           content: `<p>Delete <strong>${foundry.utils.escapeHTML(s.name)}</strong>${count ? ` and its ${count} layer${count === 1 ? "" : "s"}` : ""}? Stream Deck keys set to it will stop working.</p>`,
-          rejectClose: false,
         });
         if (ok) await scenes.deleteScene(s.id);
       },

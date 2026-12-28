@@ -64,7 +64,7 @@ export function registerCombatSettings(): void {
   });
   game.settings.register(MODULE_ID, START_VOL, {
     name: "Battle deck starting level (%)",
-    hint: "The Battle deck's level each time it comes in (Begin Combat, or its ▶). Turn it up or down from there as the fight goes.",
+    hint: "The Battle deck's level each time it comes in (Begin Combat, or its Play button). Turn it up or down from there as the fight goes.",
     scope: "world", config: true, type: Number, range: { min: 0, max: 100, step: 5 }, default: 30,
   });
   game.settings.register(MODULE_ID, SOURCE, { scope: "world", config: false, type: String, default: "",
@@ -138,7 +138,7 @@ function warnNoMusic(): void {
     return void ui.notifications.warn("Music Deck: no battle music chosen, so the Battle deck is empty. In the Library, right-click a playlist or folder › Use for battle music.");
   }
   ui.notifications.warn(battleIsDefault()
-    ? "Music Deck: the Music Deck – Combat playlist is empty, so the Battle deck is empty. Add tracks with ＋⚔ in the Library."
+    ? "Music Deck: the Music Deck – Combat playlist is empty, so the Battle deck is empty. Add tracks with the crossed-swords button in the Library."
     : "Music Deck: the battle music folder is empty or gone.");
 }
 

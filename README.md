@@ -85,7 +85,7 @@ The Playlists tab is where you run the game. The **Builder** is where you prepar
 - **Dragging.** Drag a track, a cue, a folder or a playlist from the Library onto a list, where the amber line shows. Drag a row within its list to reorder it, or onto another list to move it there. Hold Alt (Option) as you drop to copy it instead. The line at the bottom says what the drop will do.
 - **The keyboard.** Every drag has a button. **Add** on a Library row opens a menu of lists. On a row, the arrows move it up and down, and **Move or copy to…** opens a menu of the other lists. Arrow keys move through a menu, Enter picks, and Esc closes it.
 - **A playing track** can be copied but stays on its list. Stop it first to move it. Removing it stops it, as in the tab. **Clear** on a list asks first and won't clear one with a track playing.
-- **Undo.** Adds, moves, copies, removes, clears, score loads and updates from a deck go into the same history as the tab's, with the same Undo strip. ⌘Z (Ctrl+Z) works in the drawer too.
+- **Undo.** Adds, moves, copies, removes, clears, score loads and updates from a deck go into the same history as the tab's, with the same Undo button at the bottom left. ⌘Z (Ctrl+Z) works in the drawer too.
 - **Undo never cuts the music.** If undo or redo would take off a track that's playing, it tells you which deck and waits until you stop it. The step stays where it was. Each browser keeps its own history. If a score's list was changed from another browser after your edit to it, undoing yours would wipe out that change, so Music Deck drops your step and says so.
 - **Only the active GM edits the music lists**: the deck queues, the Battle deck, the Combat playlist and the scores. That covers adds, ＋⚔, moves, reorders, removes and clears, in the tab and in the Builder. Another GM gets a message saying so.
 
@@ -195,7 +195,7 @@ You can add more steps, such as an **SFX Pad** or **Auto-fade**. One press then 
 
 A colour helps you find a scene in a long list. Open the scene's editor and pick one of the eight swatches under its name, or **None**. Each swatch has a number and a name, such as "1, Clay", and the arrow keys move between them.
 
-In the Ambient tab the left of the scene's header takes a soft wash of the colour, with a dot before the name. The wash fades out before the layer count and the buttons. The green border still means the scene is playing.
+In the Ambient tab the left of the scene's header takes a soft wash of the colour, with a dot before the name. The wash fades out before it reaches the buttons. The green border still means the scene is playing.
 
 - **Eight colours.** Clay, Ochre, Sand, Moss, Slate, Heather, Quartz and Ash. They are earth and stone tones, duller than the deck, play mode and Tension colours on purpose, so you won't take a scene's colour for one of those.
 - **Per scene.** Forest Day and Forest Night can share a colour or differ. A new scene has none, and scenes you made before stay as they were.
@@ -322,6 +322,7 @@ Tension changes how Foundry and the Stream Deck plugin talk to each other, so th
 | Duck music under SFX | World | The music dips while an SFX pad plays. On by default. |
 | Duck music to (%) | World | How loud the music stays while an SFX plays. Default 50%. |
 | Combat auto-cue | World | Begin Combat fades to your battle music, and ending combat fades back. On by default. It does nothing until you choose battle music in the Library. |
+| Frosted glass | Each browser | Music Deck's panels blur the scene behind them, so the map shows through. On by default. Turn it off for solid panels if Foundry feels slow with them open. They are also solid when your system asks for less transparency. |
 | Use classic Playlists tab | World | Turns the Music Deck tab off and brings back Foundry's own. The decks, the Stream Deck and the shortcuts still work. |
 | Connect to Stream Deck | Each browser | Links this browser to the Stream Deck plugin. Only the GM who runs the mixer connects. |
 

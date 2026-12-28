@@ -10,6 +10,7 @@ import type { Step, Undoable } from "../history";
 import { loadScore, scoresOf } from "../score-deck";
 import { MAX_SCORE_TRACKS } from "../scores";
 import { activeGMOnly, history } from "./shared";
+import { confirmDialog } from "./look";
 
 /** Adding more tracks than this at once asks first. */
 export const CONFIRM_OVER = 100;
@@ -45,10 +46,9 @@ export async function applyPlan(plan: DropPlan, payload: DragPayload): Promise<S
     return void ui.notifications.warn(`Music Deck: a score's list holds at most ${MAX_SCORE_TRACKS} tracks.`), null;
   }
   if (plan.tracks.length > CONFIRM_OVER) {
-    const ok = await foundry.applications.api.DialogV2.confirm({
-      window: { title: "Add tracks" },
+    const ok = await confirmDialog({
+      title: "Add tracks", yes: `Add ${plan.tracks.length} tracks`, no: "Cancel",
       content: `<p>Add all ${plan.tracks.length} tracks to ${foundry.utils.escapeHTML(target)}?</p>`,
-      rejectClose: false,
     });
     if (!ok) return null;
   }

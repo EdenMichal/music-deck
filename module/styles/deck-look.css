@@ -1,0 +1,110 @@
+/* The Deck look: the glass, buttons, fields and dialogs that Music Deck shares with Puzzle Deck and Encounter Deck.
+   The three share a look and no files, so this is Music Deck's own copy, under its own prefix (see DESIGN.md).
+   Always dark, whatever Foundry's theme. music-deck.css loads this file first, then adds the channels' colours.
+
+   md-look   the root: the tokens, and the text they set
+   md-pane   the one thing that is glass: a tab, a window, a dialog, a bar over the scene
+   md-menu   a right-click menu. It opens over a pane, so it is solid */
+
+.md-look {
+  --md-text: #f3eadb;
+  --md-strong: #fff6e6;
+  --md-soft: #dccdb7;
+  --md-gold: #f0c56b;
+  --md-amber: #ee9b3a;
+  --md-on-amber: #1a0f04;
+  --md-good: #97dcb2;
+  --md-bad: #f7ad9b;
+  --md-line: #ffe9c61f;
+  --md-edge: #ffe9c645;
+  --md-raise: #ffe9c612;
+  --md-sink: #0000004d;
+  --md-solid: #211b1d;
+  --md-lit: linear-gradient(#ffc777, #ee9b3a 55%, #e08a26);
+  --md-lit-hover: linear-gradient(#ffd596, #f5a84d 55%, #e8963a);
+  --md-lit-shadow: inset 0 1px 0 #fff3d9, inset 0 -1px 0 #7a430a66, 0 4px 18px #ee9b3a40;
+  --md-picked: #ee9b3a33;
+  --md-picked-ring: inset 0 1px 0 #ffd79bb3, inset 0 0 0 1px #ee9b3a99;
+  --md-rim: inset 0 1px 0 #ffe9c680, inset 1px 0 0 #ffe9c61f, inset -1px 0 0 #ffe9c614, inset 0 -1px 0 #ffe9c626;
+  --md-glass: linear-gradient(160deg, #ffe2b824, #ffe2b808 36%, #ffe2b805 70%, #ffe2b817), #140f12b8;
+  --md-frost: blur(24px) saturate(150%) brightness(var(--md-dim, .6));
+  --md-body: var(--font-sans, "Signika", sans-serif);
+  /* Foundry's own scrollbars are dark red. */
+  --color-scrollbar: #ffe9c659;
+  --color-scrollbar-track: transparent;
+  --input-focus-outline-color: var(--md-amber);
+  color: var(--md-text);
+  color-scheme: dark;
+  font: 400 14px/1.4 var(--md-body);
+}
+/* The glass off, by the module's Frosted glass setting or by the system's "reduce transparency". */
+.md-solid .md-look { --md-glass: linear-gradient(160deg, #ffe2b814, #ffe2b805 40%), #1b1618; --md-frost: none; }
+@media (prefers-reduced-transparency: reduce) {
+  .md-look { --md-glass: linear-gradient(160deg, #ffe2b814, #ffe2b805 40%), #1b1618; --md-frost: none; }
+}
+/* Foundry rings a button in dark red on every click, not just from the keyboard. The ring for keys is below. */
+.md-look button { --button-focus-outline-color: transparent; --button-hover-border-color: var(--md-edge); }
+.md-look ::selection { background: #ee9b3a66; color: var(--md-strong); }
+
+/* A pane. !important, because Monk's Little Details paints windows and tabs with a heavier selector in this layer. */
+.md-pane { background: var(--md-glass) !important; border: 0; border-radius: 14px; box-shadow: var(--md-rim), 0 18px 46px #000a; -webkit-backdrop-filter: var(--md-frost); backdrop-filter: var(--md-frost); }
+/* A tab docked in the sidebar: its right side meets the sidebar's edge. */
+.md-pane.sidebar-tab:not(.sidebar-popout) { border-radius: 14px 0 0 14px; }
+.md-pane > .window-header { padding-inline: 14px 8px; background: #0000002e; border-bottom: 1px solid var(--md-line); color: var(--md-text); }
+.md-pane > .window-header .window-title { font-weight: 700; }
+.md-pane > .window-header button.header-control { color: var(--md-soft); }
+.md-pane > .window-header button.header-control:hover { color: var(--md-strong); background: #ffe9c61f; }
+/* Foundry blurs the inside of every window too. Glass never sits on glass. */
+.md-pane > .window-content { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: inherit; }
+.md-pane > .window-resize-handle { filter: none; opacity: .6; }
+
+/* Buttons. md-main is the lit one: at most one in a pane. md-small is 28px, for the rows of a live tab. */
+.md-look :is(.md-btn, .form-footer button) { width: auto; height: auto; min-height: 34px; margin: 0; padding: 5px 12px; gap: 7px; display: inline-flex; align-items: center; justify-content: center; font: 700 14px/1.2 var(--md-body); color: var(--md-text); text-shadow: none; cursor: pointer; background: #ffe9c60f; border: 1px solid var(--md-edge); border-radius: 7px; box-shadow: inset 0 1px 0 #ffe9c638; transition: background-color .12s; }
+.md-look :is(.md-btn, .form-footer button):hover:not(:disabled) { background: #ffe9c629; border-color: var(--md-edge); color: var(--md-strong); }
+.md-look :is(.md-btn, .form-footer button):active:not(:disabled) { background: #ffe9c60a; box-shadow: inset 0 2px 5px #0006; }
+.md-look :is(.md-btn.md-main, .form-footer button:is([autofocus], .default)) { background: var(--md-lit); border-color: transparent; color: var(--md-on-amber); box-shadow: var(--md-lit-shadow); }
+.md-look :is(.md-btn.md-main, .form-footer button:is([autofocus], .default)):hover:not(:disabled) { background: var(--md-lit-hover); border-color: transparent; color: var(--md-on-amber); }
+.md-look :is(.md-btn.md-main, .form-footer button:is([autofocus], .default)):active:not(:disabled) { background: #d98526; box-shadow: inset 0 2px 5px #0006; }
+.md-look .md-btn.md-small { min-height: 28px; padding: 3px 9px; font-size: 13px; }
+.md-look :is(.md-btn.md-risky, .form-footer button.md-risky) { color: var(--md-bad); }
+.md-look :is(.md-btn.md-risky, .form-footer button.md-risky):hover:not(:disabled) { background: #e8846f33; color: #ffd0c4; }
+.md-look :is(.md-btn, .form-footer button):disabled { opacity: .4; cursor: default; }
+
+/* Fields: sunk into the pane. */
+.md-look :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea) { width: 100%; height: auto; min-height: 34px; margin: 0; padding: 6px 10px; font: 400 14px/1.3 var(--md-body); color: var(--md-strong); background-color: var(--md-sink); border: 1px solid transparent; border-radius: 6px; box-shadow: inset 0 1px 3px #0007, 0 1px 0 #ffe9c61a; }
+.md-look select { text-overflow: ellipsis; }
+.md-look :is(option, optgroup) { background: var(--md-solid); color: var(--md-text); }
+.md-look :is(input, textarea)::placeholder { color: var(--md-soft); opacity: .8; }
+.md-look :is(input, textarea) { caret-color: var(--md-amber); }
+.md-look input[type=checkbox] { appearance: auto; accent-color: var(--md-amber); width: 18px; height: 18px; margin: 0; }
+.md-look input[type=checkbox]:is(::before, ::after) { content: none; }
+.md-look :is(button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--md-amber); outline-offset: 2px; }
+/* An amber ring on an amber button would vanish. */
+.md-look :is(.md-main, .form-footer button:is([autofocus], .default)):focus-visible { outline-color: var(--md-strong); }
+
+/* One choice out of a few: a sunken strip, the picked one raised. */
+.md-look .md-seg { display: flex; gap: 2px; padding: 2px; background: #00000047; border-radius: 8px; box-shadow: inset 0 0 0 1px #ffe9c61a; }
+.md-look .md-seg button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 0; height: auto; min-height: 28px; margin: 0; padding: 3px 7px; background: none; border: 0; border-radius: 6px; box-shadow: none; color: var(--md-soft); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.md-look .md-seg button:hover:not(:disabled) { background: #ffe9c617; color: var(--md-strong); }
+.md-look .md-seg button:is([aria-pressed=true], [aria-checked=true]) { background: #ffe9c62e; color: var(--md-strong); box-shadow: inset 0 1px 0 #ffe9c680; }
+.md-look .md-seg button:disabled { opacity: .4; cursor: default; }
+
+/* Dialogs */
+.md-dialog .window-content { padding: 14px 16px 16px; }
+.md-dialog .dialog-form { gap: 14px; }
+.md-dialog .dialog-content { gap: 10px; font: 400 14px/1.45 var(--md-body); color: var(--md-text); }
+.md-dialog .dialog-content > p { margin: 0; }
+.md-dialog .form-footer { margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.md-dialog .hint { margin: 0; color: var(--md-soft); font-size: 13px; line-height: 1.4; }
+.md-dialog .form-group { display: grid; gap: 5px; margin: 0; }
+.md-dialog .form-group label { flex: none; line-height: 1.3; font-weight: 600; color: var(--md-text); }
+
+/* A right-click menu: Foundry's own, in the look. Solid, as it opens over a pane. */
+#context-menu.md-menu { min-width: 190px; padding: 4px; background: var(--md-solid); border: 0; border-radius: 10px; color: var(--md-text); box-shadow: var(--md-rim), 0 12px 32px #000a; font: 400 14px/1.3 var(--md-body); }
+#context-menu.md-menu li.context-item { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border: 0; border-radius: 6px; font-size: 14px; line-height: 1.25; }
+#context-menu.md-menu li.context-item > i { flex: none; margin: 0; color: var(--md-soft); }
+#context-menu.md-menu li.context-item:hover { background: #ffe9c61f; color: var(--md-strong); }
+
+@media (prefers-reduced-motion: reduce) {
+  .md-look, .md-look *, .md-look *::before, .md-look *::after { transition: none !important; }
+}

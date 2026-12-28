@@ -10,6 +10,7 @@ import { deckTrackChoices } from "./library-sources";
 import { MIX_HOOK, MODULE_ID } from "./live-gain";
 import { CUE_PLAYING_HOOK } from "./cue-player";
 import { SCORES_HOOK } from "./score-deck";
+import { promptDialog } from "./ui/look";
 
 /** "elsewhere": another Foundry window took the deck, and this one waits for the GM to come back to it. */
 export type LinkStatus = "off" | "connecting" | "offline" | "elsewhere" | "pairing" | "connected";
@@ -216,12 +217,11 @@ async function askForCode(): Promise<void> {
   if (asking || status !== "pairing") return;
   asking = true;
   try {
-    const code = await foundry.applications.api.DialogV2.prompt({
+    const code = await promptDialog({
       window: { title: "Pair your Stream Deck", icon: "fa-solid fa-sliders" },
       content: `<p>Your Stream Deck shows a 4-digit code on its Music Deck dials and keys. Type it here to link it to this browser. You only do this once.</p>
         <input name="code" type="text" inputmode="numeric" maxlength="4" autocomplete="off" autofocus>`,
       ok: { label: "Pair", callback: (_event: Event, button: any) => button.form.elements.code.value.trim() },
-      rejectClose: false,
     });
     if (code && status === "pairing") send({ type: "pair", code });
   } finally {

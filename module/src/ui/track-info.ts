@@ -10,6 +10,7 @@ import { PREVIEW_HOOK, previewingPath, togglePreview } from "../library";
 import { SOURCE_MAX, TEXT_MAX, cleanText, infoKey, isNoEdit, same, summarize, type InfoEdit, type Share, type Summary, type Vocabulary } from "../track-info";
 import { InfoError, infoFor, infoVocabulary, loadInfo, saveInfo } from "../track-info-store";
 import { activeGMOnly, guard, history } from "./shared";
+import { PANE } from "./look";
 
 /** `sound` is its id when it's a playlist's: the same file can be in two. */
 export interface InfoTrack { path: string; name: string; sound?: string }
@@ -259,11 +260,11 @@ function openWindow(tracks: readonly InfoTrack[], { title, list = [], at = -1, p
   const dialog = new foundry.applications.api.DialogV2({
     window: { title: "Track info", icon: "fa-solid fa-tags" },
     position: { width: 440, ...position },
-    classes: ["md-scene-editor", "md-info-editor", MODULE_ID],
+    classes: [...PANE, "md-dialog", "md-scene-editor", "md-info-editor", MODULE_ID],
     content: infoHtml(name, tracks.length, summarize(tracks.map(t => infoFor(t.path)), known), `md-info-${++opened}`),
     buttons: [
-      { action: "save", label: one ? "Save" : `Save ${tracks.length} tracks`, icon: "fa-solid fa-check", default: true },
-      ...(next >= 0 ? [{ action: "next", label: "Save and next", icon: "fa-solid fa-forward-step" }] : []),
+      { action: "save", label: one ? "Save" : `Save ${tracks.length} tracks`, default: true },
+      ...(next >= 0 ? [{ action: "next", label: "Save and next" }] : []),
     ],
     // The window closes itself, once the save has gone through.
     form: { closeOnSubmit: false },
