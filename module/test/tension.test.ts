@@ -180,7 +180,7 @@ describe("the tab", () => {
     const css = readFileSync(new URL("../styles/music-deck.css", import.meta.url), "utf8");
     // `.music-deck-tab.md-deck-view button:where(...)` sets font: inherit at (0,2,1); a class-only rule loses to it.
     expect(css).toMatch(/\.md-deck-view button\.md-tension-btn \{[^}]*font-size: var\(--md-fs-meta\)/);
-    expect(css).toMatch(/\.md-deck-view button\.md-time-follow \{[^}]*flex: 1\.5 1 0/);
+    expect(css).toMatch(/\.md-deck-view button\.md-time-follow \{[^}]*flex: 1 1 auto/);
     expect(css).not.toMatch(/\.md-deck-view \.md-tension-btn \{/);
     expect(css).not.toMatch(/\.md-deck-view \.md-time-follow \{/);
   });

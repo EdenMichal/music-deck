@@ -27,6 +27,7 @@ import { TENSION_HOOK, setTension, tensionLevel } from "./tension";
 import { startTrackInfo } from "./track-info-store";
 import { startBuilder } from "./ui/builder";
 import { registerPartials } from "./ui/shared";
+import { registerGlass } from "./glass";
 import { createTabClass, registerTabSettings } from "./ui/playlist-tab";
 import { openTrackEditor } from "./ui/track-editor";
 
@@ -46,6 +47,7 @@ Hooks.once("init", () => {
   registerCueSettings();
   registerSceneSound();
   registerScoreSettings();
+  registerGlass();
   if (!game.settings.get(MODULE_ID, "useClassicTab")) CONFIG.ui.playlists = createTabClass(CONFIG.ui.playlists);
   registerPartials();
 

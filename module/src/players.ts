@@ -153,6 +153,7 @@ function updateBanner(): void {
   if (existing) return;
   const banner = document.createElement("div");
   banner.id = BANNER_ID;
+  banner.className = "md-look md-pane";
   banner.setAttribute("role", "status");
   banner.innerHTML = `<i class="fa-solid fa-volume-xmark" aria-hidden="true"></i>
     <span>Click anywhere to turn on the game's music and sound.</span>`;
@@ -163,7 +164,7 @@ function updateBanner(): void {
 function addTableNote(html: HTMLElement): void {
   if (game.user.isGM || !html) return;
   if (!html.querySelector(".md-table-note")) {
-    html.insertAdjacentHTML("afterbegin", `<p class="md-table-note"><i class="fa-solid fa-people-roof" aria-hidden="true"></i>
+    html.insertAdjacentHTML("afterbegin", `<p class="md-look md-table-note"><i class="fa-solid fa-people-roof" aria-hidden="true"></i>
       <span><strong>Table play</strong> The music plays from the GM's speakers, so Foundry is quiet on this device.</span></p>`);
   }
   syncTableNotes();

@@ -15,6 +15,7 @@ import {
 import { nodeFor } from "../library-sources";
 import { tracksUnder } from "../library-tree";
 import { activeGMOnly, history } from "./shared";
+import { confirmDialog } from "./look";
 
 const GM_ONLY = "change the Library";
 const KIND = { folder: "the folder ", playlist: "the playlist ", track: "" } as const;
@@ -98,10 +99,10 @@ export async function deleteFromLibrary(target: LibTarget): Promise<boolean> {
   if (plan.kind === "refuse") return void ui.notifications.warn(plan.reason), false;
   if (plan.confirm) {
     const lines = [deleteQuestion(plan), ...plan.warnings, "Undo puts it back, until you reload Foundry or make 25 more changes."];
-    const ok = await foundry.applications.api.DialogV2.confirm({
-      window: { title: target.type === "folder" ? "Delete folder" : "Delete playlist" },
+    const title = target.type === "folder" ? "Delete folder" : "Delete playlist";
+    const ok = await confirmDialog({
+      title, yes: title, no: "Keep it", risky: true,
       content: lines.map(line => `<p>${escape(line)}</p>`).join(""),
-      rejectClose: false,
     });
     if (!ok) return false;
   }
@@ -130,10 +131,9 @@ export async function playlistFromFolder(node: string): Promise<LibTarget | null
   if (plan.kind === "refuse") return void ui.notifications.warn(plan.reason), null;
   const files = plural(plan.tracks.length, "file");
   if (plan.confirm) {
-    const ok = await foundry.applications.api.DialogV2.confirm({
-      window: { title: "Make a playlist" },
+    const ok = await confirmDialog({
+      title: "Make a playlist", yes: "Make playlist", no: "Cancel",
       content: `<p>${escape(`Make the playlist ${quoted(plan.name)} from all ${files}?`)}</p>`,
-      rejectClose: false,
     });
     if (!ok) return null;
   }

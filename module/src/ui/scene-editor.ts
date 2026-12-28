@@ -31,6 +31,7 @@ import { SCENE_COLORS } from "../scene-colors";
 import { TIMES, TIME_NAMES, clashOf, cleanLocation, isTime, locationKey, locationsOf, type TimeOfDay } from "../time-of-day";
 import { GROUP_MAX, cleanGroup, groupKey, groupsOf } from "../scene-groups";
 import { forgetGroupFold } from "./view-model";
+import { promptDialog } from "./look";
 
 const pct = (volume: number) => Math.round(volume * 100);
 const esc = (s: string) => foundry.utils.escapeHTML(s);
@@ -157,7 +158,7 @@ export async function editScene(id?: string): Promise<void> {
     .filter(Boolean)
     .map((s: any) => ({ id: s.id, name: s.name, level: pct(s.volume), at: existing?.layers.find(l => l.id === s.id)?.at }));
 
-  const result = await foundry.applications.api.DialogV2.prompt({
+  const result = await promptDialog({
     window: { title: existing ? "Edit sound scene" : "New sound scene", icon: "fa-solid fa-layer-group" },
     position: { width: 440 },
     classes: ["md-scene-editor"],
@@ -204,7 +205,6 @@ export async function editScene(id?: string): Promise<void> {
       },
     },
     render: (_event: Event, dialog: any) => wire(dialog.element, layers, existing?.id),
-    rejectClose: false,
   });
   if (!result) return;
 

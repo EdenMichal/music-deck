@@ -161,9 +161,8 @@ export function deckCard(deck: PlayDeck) {
   return {
     id: deck,
     css: deck.toLowerCase(),
-    // The Battle deck's tag is a sword, and its play button never fades the A/B crossfader.
-    tag: battle ? "⚔" : deck,
     label: battle ? "the Battle deck" : `deck ${deck}`,
+    // The Battle deck's tile shows a weapon in place of a letter, and its play button never fades the A/B crossfader.
     battle,
     // Matches deckPlay: a playing deck pauses; a stopped one plays if the fader has it on air (Music level aside).
     playTip: battle && !inBattle() ? "Fade to the Battle deck (A and B pause)"
@@ -380,7 +379,7 @@ export function battleContext() {
     vol: pct(mix.battleVol),
     on: inBattle(),
     summary: battleSummary(inBattle(), current?.playing ? current.name : null, p.sounds.size, mix.battleVol, mix.muted),
-    note: !inBattle() ? (p.sounds.size ? "Ready · ▶ or Play now brings it in" : "Empty · ▶ loads your battle music")
+    note: !inBattle() ? (p.sounds.size ? "Ready. Press Play to bring it in" : "Empty. Press Play to load your battle music")
       : combatBattle() ? "Combat · A and B resume after" : "On · A and B resume after",
     rows: soundRows(queueOf(p), current, { listLabel: "the Battle deck" }),
     modes: deckModes("battle"),
@@ -479,7 +478,7 @@ function deckModes(deck: PlayDeck) {
   return [
     { mode: "shuffle", on: play === "shuffle", icon: "fa-shuffle", label: "Shuffle", tip: play === "shuffle" ? "Shuffle is on: the queue plays in a random order" : "Shuffle: play the queue in a random order" },
     { mode: "repeat", on: loop, icon: "fa-repeat", label: "Repeat", tip: loop ? "Repeat is on: after the last track the queue starts over" : "Repeat the queue (off: the deck stops after the last track)" },
-    { mode: "repeatOne", on: play === "repeat", icon: "fa-repeat", one: true, label: "Repeat one", tip: play === "repeat" ? "Repeat one is on: the current track plays again and again" : "Repeat one: play the current track again and again" },
+    { mode: "repeatOne", on: play === "repeat", icon: "fa-repeat-1", label: "Repeat one", tip: play === "repeat" ? "Repeat one is on: the current track plays again and again" : "Repeat one: play the current track again and again" },
   ];
 }
 

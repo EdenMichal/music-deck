@@ -40,6 +40,7 @@ import { deleteFromLibrary, moveInLibrary, newInLibrary, playlistFromFolder, ren
 import { applyPlan, loadScoreOnto, menuLabel, removeFromList } from "./list-actions";
 import { BUILDER_ICON, newScore, rename, saveDeckDialog, scoreActions } from "./score-actions";
 import { mayTakeFocus } from "./focus";
+import { PANE, confirmDialog } from "./look";
 import { activeGMOnly, guard, history, historyContext, loadVisibleDurations, partialsLoaded, undoOrRedoStep } from "./shared";
 import { libraryContext, libraryListContext, rowContext, saveSource, savedSource, scoresContext, type UiState } from "./view-model";
 
@@ -151,11 +152,14 @@ export function focusKey(el: Element): string {
     h.dataset?.action ?? "", h.dataset?.source ?? "", h.dataset?.node ?? "", h.dataset?.kind ?? "", h.dataset?.value ?? "", h.getAttribute("name") ?? "", h.classList.contains("md-b-grip") ? "grip" : ""].join("|");
 }
 
+/** The gap between the drawer and the sidebar, in px, as in music-deck.css: two panes side by side, never one on the other. */
+const BUILDER_GAP = 6;
+
 class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "music-deck-builder",
     tag: "aside",
-    classes: ["md-builder", "md-deck-view"],
+    classes: [...PANE, "md-builder", "md-deck-view"],
     window: { frame: false, positioned: false },
     actions: {
       mdbClose: act(app => { app.setOpen(false); app.focusButton(); }),
@@ -305,10 +309,10 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     setTimeout(() => this.#tab?.querySelector<HTMLElement>("button")?.focus(), 0);
   }
 
-  /** The room to the left of the sidebar. */
+  /** The room to the left of the sidebar, less the gap the drawer keeps from it. */
   room(): number {
     const left = document.getElementById("sidebar")?.getBoundingClientRect().left ?? window.innerWidth;
-    return Math.max(0, left - 8);
+    return Math.max(0, left - BUILDER_GAP - 8);
   }
 
   /** Set the drawer's width from the remembered one, kept inside the room there is. */
@@ -1099,10 +1103,9 @@ class Builder extends foundry.applications.api.HandlebarsApplicationMixin(foundr
     const refused = () => ui.notifications.warn(`Music Deck: ${playingOn(whereOf(list, label))}`);
     if (rows.some(r => r.playing)) return void refused();
     const n = `${rows.length} track${rows.length === 1 ? "" : "s"}`;
-    const ok = await foundry.applications.api.DialogV2.confirm({
-      window: { title: "Clear list" },
+    const ok = await confirmDialog({
+      title: "Clear list", yes: "Clear list", no: "Keep it", risky: true,
       content: `<p>Take all ${n} off ${foundry.utils.escapeHTML(label)}? Undo puts them back.</p>`,
-      rejectClose: false,
     });
     if (!ok) return;
     let edit;

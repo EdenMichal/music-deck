@@ -1,7 +1,6 @@
-/* Track editor window (T2). Tokens follow DESIGN.md "The Booth at Night"; cue colours always carry a number.
-   The window is Foundry's own, so it follows the applications theme: no background of ours, and the shared tokens
-   come from music-deck.css (.mdte is one of their roots). Cue colours are saved data and stay bright in both
-   themes, so whatever is drawn on one uses the dark ink. */
+/* Track editor window (T2). The window's glass, its fields and the shared tokens come from deck-look.css and
+   music-deck.css (see DESIGN.md at the repo root). Cue colours are saved data and always carry a number; whatever is
+   drawn on one uses the dark ink. */
 .application.md-track-editor .window-content { padding: 0; overflow: hidden; }
 
 .mdte {
@@ -10,61 +9,53 @@
   --mdte-wave-dim: var(--md-muted);
   display: flex; flex-direction: column; gap: 10px;
   height: 100%; padding: 12px 14px 10px; box-sizing: border-box;
-  color: var(--md-text);
   font-size: 13px; line-height: 1.3; outline: none;
 }
-.mdte :is(button, input, select):focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 1px; box-shadow: none; }
 .mdte-probe { display: none; color: var(--mdte-wave); background-color: var(--mdte-wave-dim); border-color: var(--md-line); }
 .mdte i[class*="fa-"] { font-size: 12px; }
 
 /* Header */
 .mdte-head { display: flex; align-items: center; gap: 12px; flex: none; }
 .mdte-id { flex: 1; min-width: 0; }
-.mdte-title { margin: 0; border: 0; font-family: var(--font-body, sans-serif); font-size: 15px; font-weight: 600; line-height: 1.25; color: var(--md-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mdte-meta { color: var(--md-text-2); font-variant-numeric: tabular-nums; font-size: 12px; margin-top: 2px; }
-.mdte-bpm { display: flex; align-items: center; gap: 6px; color: var(--md-muted); font-size: 12px; font-weight: 600; }
-.mdte-note { flex: none; margin: -2px 0 0; padding: 6px 10px; border: 1px solid var(--md-line); border-radius: 6px; color: var(--md-text-2); font-size: 12px; }
+.mdte-title { margin: 0; border: 0; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; color: var(--md-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mdte-meta { color: var(--md-text-2); font-variant-numeric: tabular-nums; font-size: 13px; margin-top: 2px; }
+.mdte-bpm { display: flex; align-items: center; gap: 7px; color: var(--md-text-2); font-size: 13px; font-weight: 600; }
+.mdte-note { flex: none; margin: -2px 0 0; padding: 7px 10px; border-radius: 10px; background: var(--md-panel); box-shadow: inset 0 1px 0 var(--md-line); color: var(--md-text-2); font-size: 13px; }
 
-/* Controls: Foundry's own input and button colours, in our sizes. Hover stays tonal (one step up), not Foundry's
-   rust, which sits too close to SFX coral. */
-.mdte input[type=text], .mdte input[type=number], .mdte select {
-  height: 26px; padding: 0 7px; border: 1px solid var(--input-border-color); border-radius: 5px;
-  background: var(--input-background-color); color: var(--input-text-color); font-size: 13px; box-shadow: none;
-}
-.mdte input[type=number] { width: 70px; font-variant-numeric: tabular-nums; }
-.mdte input:focus, .mdte select:focus { border-color: var(--md-accent-line); }
-/* Placeholders: Foundry's own in the light theme; in the dark one its grey is too faint on its input, so ours. */
-.mdte input::placeholder { color: var(--md-muted); color: light-dark(var(--input-placeholder-color), var(--md-muted)); opacity: 1; }
-.mdte input:invalid { border-color: var(--md-danger); }
+/* Controls: the shared fields and buttons, a little tighter in a cue's row so its two times fit side by side. */
+.md-look .mdte :is(input[type=text], input[type=number], select) { padding-inline: 8px; }
+.md-look .mdte input[type=number] { width: 78px; font-variant-numeric: tabular-nums; }
+.md-look .mdte select { width: auto; }
+.md-look .mdte input:invalid { border-color: var(--md-danger); }
 .mdte-btn {
-  display: inline-flex; align-items: center; gap: 6px; flex: none; width: auto; height: 28px; margin: 0; padding: 0 11px;
-  border: 1px solid var(--button-border-color); border-radius: 6px; background: var(--button-background-color); color: var(--button-text-color);
-  font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; width: auto; height: auto; min-height: 34px; margin: 0; padding: 5px 12px;
+  border: 1px solid var(--md-edge); border-radius: 7px; background: #ffe9c60f; box-shadow: inset 0 1px 0 #ffe9c638; color: var(--md-text);
+  font-size: 14px; font-weight: 700; line-height: 1.2; cursor: pointer; white-space: nowrap; transition: background-color .12s;
 }
-.mdte-btn:hover:not(:disabled) { background: var(--md-line); border-color: var(--button-border-color); color: var(--md-text); }
+.mdte-btn:hover:not(:disabled) { background: #ffe9c629; border-color: var(--md-edge); color: var(--md-strong); }
 .mdte-btn:disabled { opacity: .4; cursor: default; }
-/* Accent fills are Foundry's bright button: warm orange, dark ink and a dark rim. */
-.mdte-btn.on, .mdte-btn.on:hover:not(:disabled) { background: var(--md-accent); border-color: var(--color-cool-5); color: var(--md-ink-dark); }
+/* Playing, or looping a cue: the amber wash of a current choice. The lit amber is kept for Save. */
+.mdte-btn.on, .mdte-btn.on:hover:not(:disabled) { background: var(--md-picked); border-color: transparent; box-shadow: var(--md-picked-ring); color: var(--md-strong); }
 .mdte-icon {
-  display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; margin: 0; padding: 0;
-  border: 0; border-radius: 5px; background: transparent; color: var(--md-muted); cursor: pointer; line-height: 1;
+  display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 7px; background: transparent; box-shadow: none; color: var(--md-text-2); cursor: pointer; line-height: 1;
 }
-.mdte-icon:hover:not(:disabled) { background: var(--md-line); color: var(--md-text); }
-.mdte-icon[aria-expanded=true] { background: var(--md-line); color: var(--md-text); }
-.mdte-danger { color: var(--md-danger); border-color: var(--md-danger); background: transparent; }
-.mdte-danger:hover:not(:disabled) { background: var(--md-danger); border-color: var(--md-danger); color: var(--md-ink); }
+.mdte-icon:hover:not(:disabled) { background: var(--md-fill-soft); color: var(--md-strong); }
+.mdte-icon[aria-expanded=true] { background: var(--md-fill-on); color: var(--md-strong); }
+.mdte-danger { color: var(--md-bad); }
+.mdte-danger:hover:not(:disabled) { background: #e8846f33; color: #ffd0c4; }
 
 /* Overview */
 .mdte-overview {
-  position: relative; flex: none; height: 46px; border-radius: 6px; background: var(--md-panel);
+  position: relative; flex: none; height: 46px; border-radius: 8px; background: #00000059; box-shadow: inset 0 1px 3px #0007;
   overflow: hidden; cursor: pointer; touch-action: none;
 }
 .mdte-overview canvas, .mdte-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .mdte-bands { position: absolute; inset: auto 0 0 0; height: 13px; pointer-events: none; }
 .mdte-band {
   position: absolute; bottom: 0; height: 13px; box-sizing: border-box; overflow: hidden;
-  background: color-mix(in oklab, var(--cue) 75%, transparent); color: var(--md-ink-dark);
-  font-size: 10px; font-weight: 800; line-height: 13px; padding-left: 3px;
+  background: color-mix(in oklab, var(--cue) 75%, transparent); color: var(--md-ink);
+  font-size: 12px; font-weight: 800; line-height: 13px; padding-left: 3px;
 }
 .mdte-band.lane2 { height: 6px; bottom: 13px; }
 .mdte-band.lane2 b { display: none; }
@@ -77,21 +68,15 @@
 
 /* Zoomed waveform */
 .mdte-wave {
-  position: relative; flex: none; height: 210px; border-radius: 8px; background: var(--md-panel);
+  position: relative; flex: none; height: 210px; border-radius: 10px; background: #00000059; box-shadow: inset 0 1px 3px #0007;
   overflow: hidden; cursor: text; touch-action: none; user-select: none;
 }
 .mdte-regions { position: absolute; inset: 0; }
-/* A cue's own lines (its start, its edge handles). The raw cue colours are too pale to see on parchment, so in the
-   light theme they are drawn darker, as the tab does for a lit cue. */
 .mdte-region {
-  --cue-line: var(--cue);
   position: absolute; top: 0; bottom: 0; box-sizing: border-box; min-width: 2px;
   background: color-mix(in oklab, var(--cue) 17%, transparent);
-  border-left: 1px solid var(--cue-line); border-right: 1px solid color-mix(in oklab, var(--cue-line) 50%, transparent);
+  border-left: 1px solid var(--cue); border-right: 1px solid color-mix(in oklab, var(--cue) 50%, transparent);
   cursor: pointer;
-}
-@supports (color: light-dark(#000, #fff)) {
-  .mdte-region { --cue-line: light-dark(color-mix(in srgb, var(--cue) 45%, var(--color-dark-1)), var(--cue)); }
 }
 .mdte-region.once { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--cue) 13%, transparent) 0 5px, color-mix(in oklab, var(--cue) 6%, transparent) 5px 10px); }
 .mdte-region.lane2 { top: 58%; }
@@ -99,15 +84,15 @@
 .mdte-flag {
   position: absolute; top: 0; left: 0; height: 20px; box-sizing: border-box;
   display: flex; align-items: center; gap: 5px; padding-right: 7px; overflow: hidden;
-  background: var(--cue); color: var(--md-ink-dark); font-size: 11px; font-weight: 600; white-space: nowrap;
+  background: var(--cue); color: var(--md-ink); font-size: 12px; font-weight: 700; white-space: nowrap;
 }
-.mdte-flag b { flex: none; display: grid; place-items: center; min-width: 20px; height: 20px; background: color-mix(in oklab, var(--md-ink-dark) 22%, var(--cue)); font-size: 12px; font-weight: 800; }
+.mdte-flag b { flex: none; display: grid; place-items: center; min-width: 20px; height: 20px; background: color-mix(in oklab, var(--md-ink) 22%, var(--cue)); font-size: 12px; font-weight: 800; }
 .mdte-flag span { overflow: hidden; text-overflow: ellipsis; }
 .mdte-flag i { font-size: 10px; flex: none; }
 .mdte-edge { position: absolute; top: 0; bottom: 0; width: 11px; cursor: ew-resize; z-index: 2; }
 .mdte-edge.start { left: -6px; }
 .mdte-edge.end { right: -6px; }
-.mdte-edge::after { content: ""; position: absolute; top: 24px; bottom: 6px; left: 4px; width: 3px; border-radius: 2px; background: var(--cue-line); opacity: 0; }
+.mdte-edge::after { content: ""; position: absolute; top: 24px; bottom: 6px; left: 4px; width: 3px; border-radius: 2px; background: var(--cue); opacity: 0; }
 .mdte-region:hover .mdte-edge::after, .mdte-region.sel .mdte-edge::after { opacity: .9; }
 .mdte-edge:hover::after { background: var(--md-accent-line); opacity: 1; }
 .mdte-range {
@@ -116,10 +101,10 @@
 }
 .mdte-playhead { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--md-text); pointer-events: none; z-index: 3; }
 .mdte-playhead::before { content: ""; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--md-text); }
-.mdte-overlay { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: color-mix(in oklab, var(--md-bg) 78%, transparent); }
+.mdte-overlay { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: #1b1618d9; }
 .mdte-overlay[hidden] { display: none; }
 .mdte-loading { display: grid; gap: 8px; justify-items: center; color: var(--md-text-2); font-variant-numeric: tabular-nums; }
-.mdte-bar { width: 260px; height: 4px; border-radius: 2px; background: var(--md-line); overflow: hidden; }
+.mdte-bar { width: 260px; height: 4px; border-radius: 2px; background: var(--md-track); overflow: hidden; }
 .mdte-bar i { display: block; height: 100%; background: var(--md-accent-line); transition: width .2s ease-out; }
 .mdte-bar-busy i { width: 35%; }
 .mdte-error { display: flex; align-items: center; gap: 10px; max-width: 80%; color: var(--md-text); }
@@ -131,70 +116,70 @@
 .mdte-clock { font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 500; min-width: 170px; }
 .mdte-of { color: var(--md-text-2); font-size: 13px; }
 .mdte-spacer { flex: 1; }
-.mdte-snap { display: flex; align-items: center; gap: 6px; color: var(--md-muted); font-size: 12px; font-weight: 600; }
+.mdte-snap { display: flex; align-items: center; gap: 7px; color: var(--md-text-2); font-size: 13px; font-weight: 600; }
 .mdte-zoom { display: flex; gap: 2px; }
 
 /* Cue list: the rows are the pads */
-.mdte-list { flex: 1 1 auto; min-height: 110px; overflow-y: auto; border-top: 1px solid var(--md-line); padding-top: 6px; }
+.mdte-list { flex: 1 1 auto; min-height: 110px; overflow-y: auto; border-top: 1px solid var(--md-line); padding-top: 8px; }
 .mdte-row {
-  display: grid; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px;
-  grid-template-columns: 32px minmax(110px, 1fr) 146px 146px 62px 132px minmax(150px, 190px) 26px;
+  display: grid; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px;
+  grid-template-columns: 34px minmax(110px, 1fr) 146px 146px 62px 138px minmax(150px, 190px) 28px;
 }
 .mdte-row:hover { background: var(--md-panel); }
-.mdte-row.sel { background: var(--md-panel); outline: 1px solid var(--md-accent-line); outline-offset: -1px; }
+.mdte-row.sel { background: var(--md-picked); box-shadow: var(--md-picked-ring); }
 .mdte-pad {
-  width: 32px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 5px; cursor: pointer;
-  background: var(--cue); color: var(--md-ink-dark); font-size: 15px; font-weight: 800; line-height: 1;
-  box-shadow: inset 0 3px 0 color-mix(in oklab, white 35%, var(--cue));
+  width: 34px; height: 34px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 8px; cursor: pointer;
+  background: var(--cue); color: var(--md-ink); font-size: 15px; font-weight: 800; line-height: 1;
+  box-shadow: inset 0 1px 0 #ffffff8c;
 }
-.mdte-pad:hover { filter: brightness(1.08); }
-.mdte-row:has(.mdte-pad:not([data-tooltip^="Pad"])) .mdte-pad { background: var(--md-line); color: var(--md-text-2); box-shadow: none; }
+.mdte-pad:hover { background: color-mix(in srgb, var(--cue) 80%, var(--md-strong)); color: var(--md-ink); }
+.mdte-row:has(.mdte-pad:not([data-tooltip^="Pad"])) .mdte-pad { background: var(--md-fill-soft); color: var(--md-text-2); box-shadow: none; }
 .mdte-name { min-width: 0; font-weight: 600; }
 .mdte-time { display: flex; align-items: center; gap: 1px; }
-.mdte-time input { width: 88px; text-align: center; font-variant-numeric: tabular-nums; }
-.mdte-time .mdte-icon { width: 20px; height: 26px; }
+.md-look .mdte-time input { width: 104px; padding-inline: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.mdte-time .mdte-icon { width: 20px; height: 34px; }
 .mdte-len { color: var(--md-text-2); font-variant-numeric: tabular-nums; text-align: right; }
-.mdte-seg { display: flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--md-bg); border: 1px solid var(--md-line); }
+.mdte-seg { display: flex; padding: 2px; gap: 2px; border-radius: 8px; background: #00000047; box-shadow: inset 0 0 0 1px #ffe9c61a; }
 .mdte-seg button {
-  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 22px; margin: 0; padding: 0 6px;
-  border: 0; border-radius: 4px; background: transparent; color: var(--md-muted); font-size: 12px; font-weight: 600; cursor: pointer;
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: auto; min-height: 30px; margin: 0; padding: 3px 6px;
+  border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--md-text-2); font-size: 13px; font-weight: 600; cursor: pointer;
 }
-.mdte-seg button[aria-pressed=true] { background: var(--md-line); color: var(--md-text); }
+.mdte-seg button:hover { background: #ffe9c617; color: var(--md-strong); }
+.mdte-seg button[aria-pressed=true] { background: var(--md-fill-on); box-shadow: inset 0 1px 0 #ffe9c680; color: var(--md-strong); }
 .mdte-seg i { font-size: 10px; }
-.mdte-row select { width: 100%; min-width: 0; }
-.mdte-row select:disabled { color: var(--md-text-2); opacity: 1; border-style: dashed; }
+.md-look .mdte-row select { width: 100%; min-width: 0; }
+.md-look .mdte-row select:disabled { color: var(--md-text-2); opacity: 1; background-color: transparent; border: 1px dashed var(--md-edge); box-shadow: none; }
 .mdte-drawer {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 2px 6px 8px 46px; padding: 8px 10px;
-  border-radius: 6px; background: var(--md-panel); color: var(--md-text-2); font-size: 12px;
+  border-radius: 10px; background: var(--md-panel); color: var(--md-text-2); font-size: 13px;
 }
 .mdte-drawer label { display: flex; align-items: center; gap: 6px; }
 .mdte-drawer .mdte-danger { margin-left: auto; }
 .mdte-swatches { display: flex; gap: 4px; }
 .mdte-swatches button {
-  width: 22px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 5px; cursor: pointer;
-  background: var(--sw); color: var(--md-ink-dark); font-size: 10px; font-weight: 800;
+  width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 6px; cursor: pointer;
+  background: var(--sw); color: var(--md-ink); font-size: 12px; font-weight: 800;
 }
-.mdte-swatches button[aria-checked=true] { outline: 2px solid var(--md-text); outline-offset: 1px; }
-.mdte-check input { margin: 0; width: 16px; height: 16px; accent-color: var(--md-accent); outline: 1px solid var(--md-muted); outline-offset: -1px; border-radius: 3px; }
-.mdte-check input:checked { outline-color: var(--md-accent-line); }
+.mdte-swatches button[aria-checked=true] { outline: 2px solid var(--md-strong); outline-offset: 2px; }
+.mdte-swatches button:focus-visible { outline: 2px solid var(--md-accent-line); outline-offset: 2px; }
 .mdte-empty { margin: 14px 4px; color: var(--md-text-2); display: flex; align-items: center; gap: 8px; }
 .mdte kbd {
   display: inline-block; min-width: 16px; padding: 1px 5px; border: 1px solid var(--md-line); border-radius: 4px;
-  background: var(--md-panel); color: var(--md-text); font: 600 12px/1.2 var(--font-body, sans-serif); font-variant-numeric: tabular-nums; text-align: center; box-shadow: none;
+  background: var(--md-panel); color: var(--md-text); font: 700 12px/1.2 var(--md-body); font-variant-numeric: tabular-nums; text-align: center; box-shadow: none;
 }
 .mdte-add {
-  flex: none; width: 100%; height: 32px; margin: 0; border: 1px dashed var(--md-edge); border-radius: 6px;
-  background: transparent; color: var(--md-muted); font-size: 12px; font-weight: 600; cursor: pointer;
+  flex: none; width: 100%; min-height: 34px; margin: 0; border: 1px dashed var(--md-edge); border-radius: 8px;
+  background: transparent; box-shadow: none; color: var(--md-text-2); font-size: 14px; font-weight: 600; cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: 6px;
 }
-.mdte-add:hover:not(:disabled) { background: transparent; color: var(--md-text); border-color: var(--md-text-2); }
+.mdte-add:hover:not(:disabled) { background: var(--md-panel); color: var(--md-strong); border-color: var(--md-text-2); }
 .mdte-add:disabled { cursor: default; opacity: .7; }
 
 /* Footer */
 .mdte-foot { display: flex; align-items: center; gap: 8px; flex: none; padding-top: 8px; border-top: 1px solid var(--md-line); }
 .mdte-status { flex: 1; min-width: 0; color: var(--md-text-2); }
-.mdte-save.dirty, .mdte-save.dirty:hover:not(:disabled) { background: var(--md-accent); border-color: var(--color-cool-5); color: var(--md-ink-dark); }
-.mdte-save.dirty:hover { filter: brightness(1.06); }
+.mdte-save.dirty { background: var(--md-lit); border-color: transparent; box-shadow: var(--md-lit-shadow); color: var(--md-ink); }
+.mdte-save.dirty:hover:not(:disabled) { background: var(--md-lit-hover); border-color: transparent; color: var(--md-ink); }
 
 @media (prefers-reduced-motion: no-preference) {
   .mdte-pad:active, .mdte-btn:active:not(:disabled) { transform: scale(.96); }
@@ -206,7 +191,7 @@
 /* Narrow window: two lines per cue (pad, name, start, end, more / mode, then) */
 .application.md-track-editor .window-content { container-type: inline-size; }
 @container (max-width: 900px) {
-  .mdte-row { grid-template-columns: 32px minmax(0, 1fr) 146px 146px 26px; row-gap: 4px; }
+  .mdte-row { grid-template-columns: 34px minmax(0, 1fr) 146px 146px 28px; row-gap: 4px; }
   .mdte-row .mdte-pad { grid-area: 1 / 1 / 3 / 2; align-self: start; }
   .mdte-row .mdte-name { grid-area: 1 / 2; }
   .mdte-row .mdte-time:nth-of-type(1) { grid-area: 1 / 3; }

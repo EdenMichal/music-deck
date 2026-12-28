@@ -2,8 +2,8 @@
  * Scene colours: the fixed set a sound scene's colour is picked from in the scene editor. Pure, no Foundry.
  *
  * They are earth and stone tones, greyer than the colours that already mean something in the tab (the decks, Ambient,
- * SFX, the play modes, danger, the tension levels and the accent), and each is measured against all of those in both
- * themes (test/scene-colors.test.ts). A scene stores the hex value, not the swatch's number, so the set can change
+ * SFX, the play modes, danger, the tension levels and the accent), and each is measured against all of those, over a
+ * dark scene and a white one (test/scene-colors.test.ts). A scene stores the hex value, not the swatch's number, so the set can change
  * without touching saved scenes. Always shown beside the scene's name (DESIGN.md "Scene colours", the Letter Rule).
  */
 export interface SceneColor {

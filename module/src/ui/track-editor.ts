@@ -19,6 +19,7 @@ import {
   peakRange, setEdge, snapToBeat, sortCues,
 } from "./editor-model";
 import { cachedPeaks, loadTrack, type LoadedTrack } from "./peaks";
+import { PANE, confirmDialog } from "./look";
 
 type Snap = "zero" | "beat" | "off";
 type Status = { kind: "loading"; received: number; total: number } | { kind: "decoding" } | { kind: "error"; message: string } | { kind: "ready" };
@@ -48,11 +49,11 @@ export function openTrackEditor(path: string, name?: string): void {
 let EditorClass: any;
 function editorClass(): any {
   if (EditorClass) return EditorClass;
-  const { ApplicationV2, DialogV2 } = foundry.applications.api;
+  const { ApplicationV2 } = foundry.applications.api;
 
   EditorClass = class TrackEditor extends ApplicationV2 {
     static DEFAULT_OPTIONS = {
-      classes: ["md-track-editor"],
+      classes: [...PANE, "md-track-editor"],
       window: { title: "Track editor", icon: "fa-solid fa-scissors", resizable: true },
       position: { width: 1000, height: 760 },
     };
@@ -79,9 +80,6 @@ function editorClass(): any {
     el: Record<string, any> = {};
     raf = 0;
     resize?: ResizeObserver;
-    theme?: MutationObserver;
-    /** The colours the canvases were last painted with, so a theme switch can tell whether to repaint. */
-    paintedWith = "";
 
     constructor(path: string, name?: string) {
       super({ id: `md-track-editor-${foundry.utils.randomID()}` });
@@ -115,22 +113,14 @@ function editorClass(): any {
     _onFirstRender() {
       this.resize = new ResizeObserver(() => this.layout());
       this.resize.observe(this.el.wave);
-      // Foundry switches the applications theme with a class on body. Repaint only if the wave colours changed.
-      this.theme = new MutationObserver(() => {
-        const c = this.waveColours();
-        if (`${c.wave} ${c.dim} ${c.line}` !== this.paintedWith) this.draw();
-      });
-      this.theme.observe(document.body, { attributes: true, attributeFilter: ["class"] });
       this.load();
     }
 
     async close(options: any = {}) {
       if (this.dirty && !options.force) {
-        const discard = await DialogV2.confirm({
-          window: { title: "Unsaved cues" },
+        const discard = await confirmDialog({
+          title: "Unsaved cues", yes: "Discard changes", no: "Keep editing", risky: true,
           content: `<p>Your changes to the cues of <strong>${foundry.utils.escapeHTML(this.trackName)}</strong> aren't saved.</p>`,
-          yes: { label: "Discard changes", icon: "fa-solid fa-trash" },
-          no: { label: "Keep editing", default: true },
         });
         if (!discard) return this;
       }
@@ -143,7 +133,6 @@ function editorClass(): any {
       this.stopPreview();
       cancelAnimationFrame(this.raf);
       this.resize?.disconnect();
-      this.theme?.disconnect();
       this.ctx?.close();
       editors.delete(this.path);
     }
@@ -315,7 +304,7 @@ function editorClass(): any {
       this.renderRegions();
     }
 
-    /** The wave, the dimmer overview wave and the centre line, as the browser resolves them in this window's theme. */
+    /** The wave, the dimmer overview wave and the centre line, as the browser resolves them. */
     waveColours(): { wave: string; dim: string; line: string } {
       const css = getComputedStyle(this.el.probe);
       return { wave: css.color, dim: css.backgroundColor, line: css.borderTopColor };
@@ -323,7 +312,6 @@ function editorClass(): any {
 
     draw(): void {
       const colours = this.waveColours();
-      this.paintedWith = `${colours.wave} ${colours.dim} ${colours.line}`;
       this.drawCanvas(this.el.canvas, this.viewStart, this.pps, true, colours.wave, colours.line);
       this.drawCanvas(this.el.ovCanvas, 0, this.el.overview.clientWidth / (this.duration || 1), false, colours.dim, colours.line);
       const ov = this.el.overview.clientWidth / (this.duration || 1);
