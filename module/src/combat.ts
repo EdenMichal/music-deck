@@ -3,7 +3,7 @@
  * and B, holding your battle music in a random order. Begin Combat (or its ▶ / Play now, any time) blends to it:
  * A and B fade out and pause where they were. You see what plays and can skip, pick or level it like a deck.
  * When combat ends (or Back to A/B) it blends back: A and B resume where they paused, and the Battle deck stops,
- * keeping its queue for next time. Active GM only. The battle source is a Library folder or
+ * keeping its queue for next time. Play on A or B during a battle ends it too (deck-play.ts). Active GM only. The battle source is a Library folder or
  * playlist (right-click › Use for battle music), else the Music Deck – Combat playlist.
  *
  * A battle track whose cues have roles (track editor T5) starts on its intro, which chains into the
@@ -20,7 +20,7 @@
 import { activeQueue, addToCombat, combatPlaylist, createdSounds, deckPlaylist, playlistFor, queueOf } from "./channels";
 import type { QueueId } from "./deck-queues";
 import { battleOrder, recovery, reheld, restoreHeld, toResume } from "./combat-pick";
-import type { DeckId, PlayDeck } from "./crossfader";
+import { silentDeck, type DeckId, type PlayDeck } from "./crossfader";
 import * as decks from "./decks";
 import { nodeFor, tracksFor } from "./library-sources";
 import { MODULE_ID, getMix } from "./live-gain";
@@ -45,6 +45,9 @@ const MAX_TRACKS = 100;
  */
 interface Run { held: { deck: DeckId; sound: string; queue?: QueueId }[]; combat?: boolean }
 const LAST = "battleLast";
+
+/** Play pressed on deck A or B during a battle: the deck, and the track for Play now (else the deck's current one). */
+export interface PlayPress { deck: DeckId; sound?: string }
 
 /** Combat has ended and the victory cue is playing; the blend back waits for it (or this fallback timer). */
 let ending: ReturnType<typeof setTimeout> | undefined;
@@ -210,10 +213,11 @@ async function onCombatStart(): Promise<void> {
 /**
  * Back to A/B by hand (the Battle deck's button): blend back now, without waiting for a victory cue. The deck
  * you're hearing always plays afterwards, even if it wasn't playing when the Battle deck came in. The tension level
- * goes back to the one before the battle, or to `to` (Calm or Tense chosen during the battle).
+ * goes back to the one before the battle, or to `to` (Calm or Tense chosen during the battle). `play`: Play was
+ * pressed on that deck during the battle (deck-play.ts), so it's the one that comes back.
  */
-export async function endBattle({ to }: { to?: Exclude<TensionLevel, "battle"> } = {}): Promise<void> {
-  if (isActiveGM()) await fadeBack({ playHeard: true, to });
+export async function endBattle({ to, play }: { to?: Exclude<TensionLevel, "battle">; play?: PlayPress } = {}): Promise<void> {
+  if (isActiveGM()) await fadeBack({ playHeard: true, to, play });
 }
 
 /**
@@ -268,9 +272,13 @@ async function playVictory(): Promise<boolean> {
 /**
  * Blend back to A and B: the tracks the battle paused resume where they were, the Battle deck fades out, and once
  * it's silent it stops. It keeps its queue; the next battle starts on the track after this one's. `playHeard`
- * (Back to A/B): also start the deck you're hearing if nothing was paused on it, so the music comes back.
+ * (Back to A/B): also start the deck you're hearing if nothing was paused on it, so the music comes back. `play`:
+ * bring back this deck, on the track its card shows (or `play.sound`) rather than the one the battle paused, and fade
+ * the crossfader over to it if it was at the other end.
  */
-async function fadeBack({ playHeard = false, to }: { playHeard?: boolean; to?: Exclude<TensionLevel, "battle"> } = {}): Promise<void> {
+async function fadeBack(
+  { playHeard = false, to, play }: { playHeard?: boolean; to?: Exclude<TensionLevel, "battle">; play?: PlayPress } = {},
+): Promise<void> {
   const run = runOf();
   clearTimeout(ending);
   ending = undefined;
@@ -281,10 +289,15 @@ async function fadeBack({ playHeard = false, to }: { playHeard?: boolean; to?: E
   // The ambience goes back with the music: to the level before the battle. The level comes first, so each deck
   // resumes on the queue of the level it comes back to.
   await changeTension(state => battleEnds(state, to));
-  for (const h of toResume(run.held, getMix().fader)) await decks.resumeHeld(h.deck, h.queue ?? "calm", h.sound);
-  const heard: DeckId = getMix().fader < 0.5 ? "A" : "B";
-  if (playHeard && !decks.isPlaying(heard)) await decks.play(heard);
-  await mixer.fadeBattle(0);
+  const crossOver = !!play && silentDeck(getMix().fader) === play.deck;
+  const fader = crossOver ? (play!.deck === "A" ? 0 : 1) : getMix().fader;
+  for (const h of toResume(run.held, fader)) {
+    if (h.deck !== play?.deck) await decks.resumeHeld(h.deck, h.queue ?? "calm", h.sound);
+  }
+  const heard: DeckId = play?.deck ?? (fader < 0.5 ? "A" : "B");
+  if (play?.sound) await decks.playTrack(play.deck, play.sound);
+  else if (playHeard && !decks.isPlaying(heard)) await decks.play(heard);
+  await Promise.all([mixer.fadeBattle(0), crossOver ? mixer.fadeTo(play!.deck) : undefined]);
   // A battle may have started again during the blend; then the deck is playing for it.
   if (!runOf() && getMix().battle <= 0) await decks.stop("battle");
 }
