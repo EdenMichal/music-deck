@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BUILDER_DEFAULT_WIDTH, BUILDER_MIN_WIDTH, EMPTY_REFUSAL, builderButtonPlan, dockShows, LIST_IDS, LIST_META, listLevel, PLAYING_REFUSAL, SCORE_REFUSAL, capital, clampWidth, deckDropPlan,
+  BUILDER_DEFAULT_WIDTH, BUILDER_MIN_WIDTH, EMPTY_REFUSAL, builderButtonPlan, buttonShows, dockShows, LIST_IDS, LIST_META, listLevel, PLAYING_REFUSAL, SCORE_REFUSAL, capital, clampWidth, deckDropPlan,
   dragHint, dropEffectOf, dropPlan, dropVerb, insertionIndex, isListId, isScoreList, listLabel, openScoreOf, readBuilderState, reorderTo, soundOrder,
   stepIndex, type DragPayload, type ListId,
 } from "../src/builder-plan";
@@ -244,6 +244,14 @@ describe("the sidebar's Builder button", () => {
     expect(dockShows({ ...docked, tab: "chat" })).toBe(false);
     expect(dockShows({ ...docked, deckView: false })).toBe(false);
     expect(dockShows({ ...docked, tab: undefined })).toBe(false);
+  });
+
+  it("shows with the Playlists tab and no other, so it never sits beside another module's Builder", () => {
+    expect(buttonShows(docked)).toBe(true);
+    // It can still open the sidebar, or leave the classic view.
+    expect(buttonShows({ ...docked, expanded: false })).toBe(true);
+    expect(buttonShows({ ...docked, deckView: false })).toBe(true);
+    for (const tab of ["combat", "chat", "actors", undefined]) expect(buttonShows({ ...docked, tab })).toBe(false);
   });
 
   it("closes the drawer while it shows", () => {
