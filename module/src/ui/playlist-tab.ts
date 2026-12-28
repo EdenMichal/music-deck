@@ -6,11 +6,12 @@ import { DECKS, deckSound, endModeOf, playModeOf, playlistFor, trackName } from 
 import type { QueueId } from "../deck-queues";
 import { SCORES_HOOK } from "../score-deck";
 import { LINK_HOOK, useDeckHere } from "../deck-client";
-import { battleGain, channelGains, deckGains, type DeckId, type PlayDeck } from "../crossfader";
+import { battleGain, deckGains, type DeckId, type PlayDeck } from "../crossfader";
+import { playNow, pressPlay } from "../deck-play";
 import * as decks from "../decks";
 import { followsFolder, generalSource, setGeneralSource } from "../general";
 import * as layers from "../layers";
-import { addToBattle, battleIsDefault, battleSource, endBattle, inBattle, reloadBattle, setBattleSource, startBattle } from "../combat";
+import { addToBattle, battleIsDefault, battleSource, endBattle, inBattle, reloadBattle, setBattleSource } from "../combat";
 import { PREVIEW_HOOK, libraryScannedAt, scanLibrary, togglePreview } from "../library";
 import { defaultSource, tracksFor } from "../library-sources";
 import { MIX_HOOK, MODULE_ID, channelOf, getMix } from "../live-gain";
@@ -126,7 +127,7 @@ export function createTabClass(Base: any) {
         mdFollowMap: act(() => toggleFollow()),
         mdFade: act(() => mixer.autofade()),
         mdMute: act(() => mixer.toggleMute()),
-        mdDeckPlay: act((_app, t) => deckPlay(deckOf(t))),
+        mdDeckPlay: act((_app, t) => pressPlay(deckOf(t))),
         mdDeckNext: act((_app, t) => decks.next(deckOf(t))),
         mdBattleBack: act(() => endBattle()),
         mdBattleReload: act(() => reloadBattle()),
@@ -943,30 +944,6 @@ export function createTabClass(Base: any) {
       if (deckSum) deckSum.textContent = deckSum.dataset.tooltip = decksSummary(DECKS.map(deckCard), mix.panic);
     }
   };
-}
-
-/**
- * ▶/⏸ on a deck card: a playing deck always pauses. A stopped deck plays if the fader has it on air, or fades
- * over to it if not. On air ignores the Music level, so at 0% the button still pauses and plays.
- */
-async function deckPlay(deck: PlayDeck): Promise<void> {
-  // The Battle deck comes in with combat or its own ▶, not the crossfader.
-  if (deck === "battle") {
-    if (!inBattle()) return startBattle();
-    return deckCard(deck).playing ? decks.pause(deck) : decks.play(deck);
-  }
-  if (deckCard(deck).playing) return decks.pause(deck);
-  const onAir = channelGains({ ...getMix(), musicVol: 1, muted: false, panic: false })[deck] > 0.001;
-  if (!onAir) return mixer.fadeTo(deck);
-  return decks.play(deck);
-}
-
-/** Play now: make it the deck's track and play it; if you can't hear that deck, fade over to it. */
-async function playNow(deck: PlayDeck, soundId: string): Promise<void> {
-  // The Battle deck: in a battle, switch track; outside one, bring it in on that track.
-  if (deck === "battle") return startBattle({ pick: soundId });
-  await decks.playTrack(deck, soundId);
-  if (channelGains({ ...getMix(), muted: false, panic: false })[deck] <= 0.001) await mixer.fadeTo(deck);
 }
 
 /** The queue's Shuffle, Repeat and Repeat one toggles. Shuffle and Repeat one replace each other. */

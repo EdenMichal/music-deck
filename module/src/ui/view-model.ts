@@ -7,6 +7,7 @@ import { QUEUES, QUEUE_NAMES, type QueueId } from "../deck-queues";
 import { loadedScore, scoresOf } from "../score-deck";
 import { scoreCounts } from "../scores";
 import { channelGains, type DeckId, type PlayDeck } from "../crossfader";
+import { onAir } from "../deck-play";
 import { otherDeck, trackDuration } from "../decks";
 import { linkStatus } from "../deck-client";
 import { ambientPlaying, randomSource } from "../layers";
@@ -164,10 +165,11 @@ export function deckCard(deck: PlayDeck) {
     label: battle ? "the Battle deck" : `deck ${deck}`,
     // The Battle deck's tile shows a weapon in place of a letter, and its play button never fades the A/B crossfader.
     battle,
-    // Matches deckPlay: a playing deck pauses; a stopped one plays if the fader has it on air (Music level aside).
+    // Matches pressPlay (deck-play.ts): a playing deck pauses; during a battle A or B ends it; else a stopped one plays if the fader has it on air.
     playTip: battle && !inBattle() ? "Fade to the Battle deck (A and B pause)"
       : playing ? "Pause"
-      : battle || channelGains({ ...getMix(), musicVol: 1, muted: false, panic: false })[deck] > 0.001 ? "Play"
+      : !battle && inBattle() ? `End the battle and play deck ${deck}`
+      : battle || onAir(deck) ? "Play"
       : `Fade to deck ${deck}`,
     title: sound?.name ?? "No track",
     status,
